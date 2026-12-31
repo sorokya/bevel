@@ -47,7 +47,7 @@ fn virtual_clock_drives_timers_and_tooltips_without_wall_time() {
         h.widget_rect(button).expect("button shown").y + 4,
     );
     assert_eq!(h.ui()[label].caption(), "0");
-    h.fire_due_timers();
+    h.run_due_timers();
     assert_eq!(
         h.ui()[label].caption(),
         "0",
@@ -55,22 +55,22 @@ fn virtual_clock_drives_timers_and_tooltips_without_wall_time() {
     );
 
     h.set_elapsed(std::time::Duration::from_millis(100));
-    h.fire_due_timers();
+    h.run_due_timers();
     assert_eq!(h.ui()[label].caption(), "1");
     assert!(!h.ui().has_tooltip());
 
     h.set_elapsed(std::time::Duration::from_millis(200));
     h.pointer_move(point);
-    h.fire_due_timers();
+    h.run_due_timers();
     assert!(!h.ui().has_tooltip(), "tooltip waits for its delay");
     h.set_elapsed(std::time::Duration::from_millis(800));
-    h.fire_due_timers();
+    h.run_due_timers();
     assert!(
         h.ui().has_tooltip(),
         "tooltip shows once the virtual delay passes"
     );
     assert_eq!(h.ui()[label].caption(), "3");
     h.set_elapsed(std::time::Duration::from_millis(900));
-    h.fire_due_timers();
+    h.run_due_timers();
     assert_eq!(h.ui()[label].caption(), "4");
 }

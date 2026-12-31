@@ -106,19 +106,19 @@ impl GridColumn {
     }
 
     /// Sets the column's width.
-    pub fn width(mut self, width: i32) -> Self {
+    pub fn with_width(mut self, width: i32) -> Self {
         self.width = width.max(0);
         self
     }
 
     /// Sets the text alignment inside the column.
-    pub fn alignment(mut self, alignment: Alignment) -> Self {
+    pub fn with_alignment(mut self, alignment: Alignment) -> Self {
         self.alignment = alignment;
         self
     }
 
     /// Sets how cells in the column are edited.
-    pub fn edit(mut self, edit: GridEdit) -> Self {
+    pub fn with_edit(mut self, edit: GridEdit) -> Self {
         self.edit = edit;
         self
     }
@@ -153,24 +153,24 @@ impl GridColumn {
     }
 
     /// The column's width.
-    pub fn get_width(&self) -> i32 {
+    pub fn width(&self) -> i32 {
         self.width
     }
 
     /// The column's text alignment.
-    pub fn get_alignment(&self) -> Alignment {
+    pub fn alignment(&self) -> Alignment {
         self.alignment
     }
 
     /// How cells in the column are edited.
-    pub fn get_edit(&self) -> &GridEdit {
+    pub fn edit(&self) -> &GridEdit {
         &self.edit
     }
 
     fn to_column(&self) -> Column {
         Column::new(self.caption.clone())
-            .width(self.width)
-            .alignment(self.alignment)
+            .with_width(self.width)
+            .with_alignment(self.alignment)
     }
 }
 
@@ -472,7 +472,7 @@ impl<M: 'static> Grid<M> {
     }
 
     /// VCL's `DefaultRowHeight`; every row without its own height uses it.
-    pub fn row_height(mut self, height: i32) -> Self {
+    pub fn with_row_height(mut self, height: i32) -> Self {
         self.row_height = height.max(1);
         self
     }
@@ -598,21 +598,49 @@ impl<M: 'static> Grid<M> {
         self.entry_mode = entry_mode;
     }
 
-    /// Sends a message when Tab past the last cell or Down on the last row asks for a new
+    /// Sends `message` when Tab past the last cell or Down on the last row asks for a new
     /// row in entry mode.
-    pub fn on_append_row(mut self, message: impl Fn() -> M + 'static) -> Self {
+    pub fn on_append_row(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_append_row = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when Tab past the last cell or Down on the
+    /// last row asks for a new row in entry mode.
+    pub fn on_append_row_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_append_row = Some(Box::new(message));
         self
     }
 
-    /// Sends a message when Insert is pressed in entry mode.
-    pub fn on_insert_row(mut self, message: impl Fn() -> M + 'static) -> Self {
+    /// Sends `message` when Insert is pressed in entry mode.
+    pub fn on_insert_row(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_insert_row = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when Insert is pressed in entry mode.
+    pub fn on_insert_row_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_insert_row = Some(Box::new(message));
         self
     }
 
-    /// Sends a message when Ctrl+D is pressed in entry mode.
-    pub fn on_duplicate_row(mut self, message: impl Fn() -> M + 'static) -> Self {
+    /// Sends `message` when Ctrl+D is pressed in entry mode.
+    pub fn on_duplicate_row(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_duplicate_row = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when Ctrl+D is pressed in entry mode.
+    pub fn on_duplicate_row_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_duplicate_row = Some(Box::new(message));
         self
     }
@@ -930,7 +958,7 @@ impl<M: 'static> Grid<M> {
 
     /// Selects a cell (or `None`), scrolling it into view immediately. A cell past the last
     /// row or column is clamped to the last one. No message.
-    pub fn select(&mut self, cell: Option<(usize, usize)>) {
+    pub fn set_selected(&mut self, cell: Option<(usize, usize)>) {
         let (rows, cols) = (self.rows(), self.cols());
         let cell = match cell {
             Some(_) if rows == 0 || cols == 0 => None,
@@ -1030,7 +1058,7 @@ impl<M: 'static> Grid<M> {
     }
 
     /// Row `row`'s height, after any drag or [`set_row_height`](Self::set_row_height).
-    pub fn get_row_height(&self, row: usize) -> i32 {
+    pub fn row_height(&self, row: usize) -> i32 {
         self.row_height_at(row)
     }
 
@@ -2207,7 +2235,7 @@ impl<M: 'static> WidgetImpl<M> for Grid<M> {
                 self.sync(font, &metrics);
             }
             if let Some(HeaderAction::ResizeEnd(col)) = action {
-                let width = self.columns.get(col).map_or(0, GridColumn::get_width);
+                let width = self.columns.get(col).map_or(0, GridColumn::width);
                 if let Some(message) = &self.on_column_resized {
                     cx.emit(message(col, width));
                 }
@@ -2728,9 +2756,9 @@ mod tests {
             .column(GridColumn::new("Size"));
         assert_eq!(grid.rows(), 5);
         assert_eq!(grid.cols(), 2);
-        assert_eq!(grid.columns()[0].get_width(), 64);
+        assert_eq!(grid.columns()[0].width(), 64);
         assert_eq!(grid.row_height, 24);
-        assert_eq!(grid.get_row_height(0), 24);
+        assert_eq!(grid.row_height(0), 24);
     }
 
     #[test]
@@ -2752,9 +2780,9 @@ mod tests {
         ]);
         assert_eq!(grid.cell(1, 1), "d");
         assert_eq!(grid.cell(9, 9), "");
-        grid.select(Some((1, 1)));
+        grid.set_selected(Some((1, 1)));
         assert_eq!(grid.caret(), Some((1, 1)));
-        grid.select(Some((9, 9)));
+        grid.set_selected(Some((9, 9)));
         assert_eq!(grid.caret(), Some((1, 1)), "out of range keeps the caret");
     }
 
@@ -2762,9 +2790,9 @@ mod tests {
     fn cell_colors_are_silent_and_follow_rows() {
         let mut grid = Grid::<u8>::new()
             .column(GridColumn::new("A"))
-            .row_height(20);
+            .with_row_height(20);
         grid.set_cells((0..3).map(|row| vec![format!("row {row}")]));
-        grid.select(Some((2, 0)));
+        grid.set_selected(Some((2, 0)));
         grid.set_cell_color(1, 0, Some(TextColor::Role(ColorRole::ErrorText)));
         grid.set_cell_color(2, 0, Some(TextColor::Rgb(Color::rgb(0x112233))));
         assert_eq!(
@@ -2793,7 +2821,7 @@ mod tests {
     fn cell_hints_are_per_cell_and_follow_rows() {
         let mut grid = Grid::<u8>::new()
             .column(GridColumn::new("A"))
-            .row_height(20);
+            .with_row_height(20);
         grid.set_cells((0..3).map(|row| vec![format!("row {row}")]));
         grid.set_cell_hint(1, 0, Some("syntax for row 1".into()));
         assert_eq!(grid.cell_hint(1, 0), Some("syntax for row 1"));
@@ -2812,9 +2840,9 @@ mod tests {
     fn cell_images_are_silent_and_keep_selection_and_scroll() {
         let mut grid = Grid::<u8>::new()
             .column(GridColumn::new("A"))
-            .row_height(20);
+            .with_row_height(20);
         grid.set_cells((0..40).map(|row| vec![format!("row {row}")]));
-        grid.select(Some((30, 0)));
+        grid.set_selected(Some((30, 0)));
         grid.sync(None, &ThemeMetrics::default());
         grid.scroll.set_pos(400);
         assert_eq!(grid.scroll.pos(), 400);

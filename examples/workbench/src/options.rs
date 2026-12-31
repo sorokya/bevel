@@ -316,7 +316,7 @@ impl OptionsDialog {
             general,
             SpinEdit::new()
                 .range(0, 20)
-                .value(state.recent_files)
+                .with_value(state.recent_files)
                 .bounds(94, 108, 54, 21)
                 .on_change(|value| Msg::Options(OptionsAction::RecentFiles(value))),
         );
@@ -329,7 +329,7 @@ impl OptionsDialog {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["At startup", "Never", "Always"])
-                .selected(if state.show_start_page { 0 } else { 1 })
+                .with_selected(if state.show_start_page { 0 } else { 1 })
                 .bounds(110, 138, 170, 21)
                 .on_change(|row| Msg::Options(OptionsAction::ShowStartPage(row))),
         );
@@ -348,7 +348,7 @@ impl OptionsDialog {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Text Editor", "Printer"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(118, 4, 200, 21),
         );
         form.add_to(fonts, Label::new("&Font:").bounds(8, 36, 40, 14));
@@ -357,7 +357,7 @@ impl OptionsDialog {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(names)
-                .selected(selected_font)
+                .with_selected(selected_font)
                 .bounds(52, 32, 214, 21)
                 .on_change(|row| Msg::Options(OptionsAction::Font(row))),
         );
@@ -367,7 +367,7 @@ impl OptionsDialog {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(sizes)
-                .selected(selected_size)
+                .with_selected(selected_size)
                 .bounds(314, 32, 66, 21)
                 .on_change(|row| Msg::Options(OptionsAction::Size(row))),
         );
@@ -375,7 +375,7 @@ impl OptionsDialog {
             fonts,
             ListBox::new()
                 .items(ELEMENTS.iter().map(|(name, _)| *name))
-                .selected(0)
+                .with_selected(0)
                 .bounds(8, 68, 160, 130)
                 .on_change(|row| Msg::Options(OptionsAction::Element(row))),
         );
@@ -388,7 +388,7 @@ impl OptionsDialog {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(color_names.clone())
-                .selected(color_index(state.elements[0].fg))
+                .with_selected(color_index(state.elements[0].fg))
                 .bounds(284, 64, 108, 21)
                 .on_change(|row| Msg::Options(OptionsAction::Foreground(row))),
         );
@@ -401,7 +401,7 @@ impl OptionsDialog {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(color_names)
-                .selected(color_index(state.elements[0].bg))
+                .with_selected(color_index(state.elements[0].bg))
                 .bounds(284, 92, 108, 21)
                 .on_change(|row| Msg::Options(OptionsAction::Background(row))),
         );
@@ -457,7 +457,7 @@ impl OptionsDialog {
             editor,
             SpinEdit::new()
                 .range(1, 16)
-                .value(state.tab_size)
+                .with_value(state.tab_size)
                 .bounds(78, 76, 54, 21)
                 .on_change(|value| Msg::Options(OptionsAction::TabSize(value))),
         );
@@ -466,7 +466,7 @@ impl OptionsDialog {
             editor,
             SpinEdit::new()
                 .range(1, 16)
-                .value(state.indent_size)
+                .with_value(state.indent_size)
                 .bounds(86, 106, 54, 21)
                 .on_change(|value| Msg::Options(OptionsAction::IndentSize(value))),
         );
@@ -501,7 +501,7 @@ impl OptionsDialog {
             designer,
             SpinEdit::new()
                 .range(2, 32)
-                .value(state.grid)
+                .with_value(state.grid)
                 .bounds(76, 30, 54, 21)
                 .on_change(|value| Msg::Options(OptionsAction::Grid(value))),
         );
@@ -714,7 +714,7 @@ impl OptionsDialog {
             return;
         };
         if let Some(tree) = ui.get(self.tree) {
-            tree.select(Some(node));
+            tree.set_selected(Some(node));
         }
         self.page = match page_key(&key) {
             Some(0) => Page::General,
@@ -778,16 +778,16 @@ impl OptionsDialog {
     fn refresh_fonts(&mut self, ui: &mut Ui<Msg>) {
         let style = self.state.elements[self.selected];
         if let Some(foreground) = ui.get(self.foreground) {
-            foreground.select(Some(color_index(style.fg)));
+            foreground.set_selected(Some(color_index(style.fg)));
         }
         if let Some(background) = ui.get(self.background) {
-            background.select(Some(color_index(style.bg)));
+            background.set_selected(Some(color_index(style.bg)));
         }
         if let Some(bold) = ui.get(self.bold) {
             bold.set_checked(style.bold);
         }
         if let Some(elements) = ui.get(self.elements) {
-            elements.select(Some(self.selected));
+            elements.set_selected(Some(self.selected));
         }
         if let Some(sample) = ui.get(self.sample) {
             sample.set_highlighter(Some(highlighter(&self.state)));
@@ -804,7 +804,7 @@ impl OptionsDialog {
                 .sample_sizes()
                 .iter()
                 .position(|size| *size == self.state.font_size);
-            size.select(index);
+            size.set_selected(index);
         }
         if let Some(tab) = ui.get(self.tab_size) {
             tab.set_value(self.state.tab_size);
@@ -857,7 +857,7 @@ fn build_tree(ui: &mut Ui<Msg>, tree: Handle<TreeView<Msg>>) {
         &WINDOWS_FORMS,
     );
     if let Some(node) = ui[tree].find("general") {
-        ui[tree].select(Some(node));
+        ui[tree].set_selected(Some(node));
     }
 }
 

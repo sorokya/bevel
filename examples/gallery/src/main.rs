@@ -74,8 +74,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             ThemeChoice::Classic => Theme::classic(),
-            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 }
@@ -336,7 +336,7 @@ impl Gallery {
             items.iter().position(|item| item == scheme_name)
         };
         ui[self.scheme_box].set_items(items);
-        ui[self.scheme_box].select(selected);
+        ui[self.scheme_box].set_selected(selected);
     }
 
     fn change_theme(&mut self, ui: &mut Ui<Msg>, choice: ThemeChoice) -> String {
@@ -422,7 +422,7 @@ impl Gallery {
             return;
         }
         let options = FileDialogOptions::new()
-            .title(if save { "Save As" } else { "Open" })
+            .caption(if save { "Save As" } else { "Open" })
             .initial_dir("/Documents")
             .initial_name("readme.txt")
             .view(FileView::List)
@@ -572,7 +572,7 @@ impl Gallery {
             let mut images = ImageList::new(16, 16);
             let first = images.push(demo_icon([190, 70, 70, 255]));
             let mut tree = TreeView::new()
-                .images(images)
+                .with_images(images)
                 .hide_selection(false)
                 .bounds(12, 248, 230, 130);
             let gold = tree.add_root(
@@ -586,7 +586,7 @@ impl Gallery {
                 .add_child(gold, TreeNode::new("Silver").detail("#2").image(first))
                 .expect("the root exists");
             tree.add_root(TreeNode::new("Bronze").detail("#3").image(first));
-            let mut images = tree.image_list().expect("images were set").clone();
+            let mut images = tree.images().expect("images were set").clone();
             let second = images.push(demo_icon([70, 100, 210, 255]));
             tree.set_images(images);
             tree.set_node_image(silver, second);
@@ -596,8 +596,8 @@ impl Gallery {
                 .row_select(true)
                 .hide_selection(false)
                 .bounds(252, 248, 276, 130)
-                .column(GridColumn::new("Name").width(150))
-                .column(GridColumn::new("State").width(90));
+                .column(GridColumn::new("Name").with_width(150))
+                .column(GridColumn::new("State").with_width(90));
             grid.set_cells([
                 vec!["normal".into(), "ready".into()],
                 vec!["missing: key".into(), "error".into()],
@@ -608,7 +608,7 @@ impl Gallery {
             grid.set_cell_color(1, 1, Some(TextColor::Role(ColorRole::ErrorText)));
             grid.set_cell_color(2, 0, Some(TextColor::Rgb(Color::rgb(0xaa0033))));
             grid.set_cell_color(3, 0, Some(TextColor::Rgb(Color::rgb(0x996600))));
-            grid.select(Some((1, 0)));
+            grid.set_selected(Some((1, 0)));
             form.add(grid);
             (form.id(), pick, open_button, status, toggle)
         };
@@ -641,12 +641,13 @@ impl Gallery {
                     }
                 }
             }
-            FileDialogResult::Cancelled => {
+            FileDialogResult::Canceled => {
                 ui[self.status].set_caption("File dialog canceled");
             }
             FileDialogResult::Failed { message } => {
                 ui[self.status].set_caption(message);
             }
+            _ => {}
         }
     }
 }
@@ -896,7 +897,7 @@ impl Application for Gallery {
             edits,
             SpinEdit::new()
                 .range(0, 100)
-                .value(42)
+                .with_value(42)
                 .anchors(stretch)
                 .bounds(80, 124, 216, 21)
                 .on_change(Msg::Spin),
@@ -910,19 +911,19 @@ impl Application for Gallery {
         );
         form.add_to(
             panels,
-            Panel::new().caption("Raised").bounds(12, 20, 90, 32),
+            Panel::new().with_caption("Raised").bounds(12, 20, 90, 32),
         );
         form.add_to(
             panels,
             Panel::new()
-                .caption("Lowered")
+                .with_caption("Lowered")
                 .bevel_outer(Bevel::Lowered)
                 .bounds(108, 20, 90, 32),
         );
         form.add_to(
             panels,
             Panel::new()
-                .caption("Frame")
+                .with_caption("Frame")
                 .bevel_inner(Bevel::Lowered)
                 .border_width(2)
                 .bounds(204, 20, 90, 32),
@@ -944,7 +945,7 @@ impl Application for Gallery {
                 "A Memo keeps the caret in view.\r\nArrows, Home/End, the wheel and Ctrl+Z \
                  all work.",
             )
-            .scroll_bars(ScrollBars::Vertical)
+            .with_scroll_bars(ScrollBars::Vertical)
             .bounds(150, 60, 138, 48),
         );
 
@@ -958,7 +959,7 @@ impl Application for Gallery {
             dates,
             MonthCalendar::new()
                 .today(Date::new(2026, 12, 12))
-                .date(Date::new(2026, 12, 12))
+                .with_date(Date::new(2026, 12, 12))
                 .bounds(18, 16, 160, 147)
                 .on_change(Msg::Calendar),
         );
@@ -966,7 +967,7 @@ impl Application for Gallery {
             dates,
             DateTimePicker::new(DtpStyle::ShortDate)
                 .today(Date::new(2026, 12, 12))
-                .date(Some(Date::new(2026, 12, 12)))
+                .with_date(Some(Date::new(2026, 12, 12)))
                 .bounds(18, 172, 160, 21)
                 .on_change(Msg::Picked),
         );
@@ -974,14 +975,14 @@ impl Application for Gallery {
             dates,
             DateTimePicker::new(DtpStyle::LongDate)
                 .today(Date::new(2026, 12, 12))
-                .date(Some(Date::new(2026, 12, 12)))
+                .with_date(Some(Date::new(2026, 12, 12)))
                 .bounds(18, 202, 160, 21)
                 .on_change(Msg::Picked),
         );
         form.add_to(
             dates,
             DateTimePicker::new(DtpStyle::Time)
-                .time(Some(Time::new(10, 4, 1)))
+                .with_time(Some(Time::new(10, 4, 1)))
                 .bounds(18, 232, 160, 21)
                 .on_change(Msg::Picked),
         );
@@ -989,7 +990,7 @@ impl Application for Gallery {
             dates,
             DateTimePicker::new(DtpStyle::ShortDate)
                 .today(Date::new(2026, 12, 12))
-                .date(Some(Date::new(2026, 12, 12)))
+                .with_date(Some(Date::new(2026, 12, 12)))
                 .show_none(true)
                 .bounds(18, 262, 160, 21)
                 .on_change(Msg::Picked),
@@ -1255,12 +1256,12 @@ fn menu_bar(
             Menu::new()
                 .item(
                     MenuItem::new("&Open...")
-                        .shortcut(Shortcut::ctrl('o'))
+                        .with_shortcut(Shortcut::ctrl('o'))
                         .on_click(Msg::ShowOpen),
                 )
                 .item(
                     MenuItem::new("Save &As...")
-                        .shortcut(Shortcut::ctrl('s'))
+                        .with_shortcut(Shortcut::ctrl('s'))
                         .on_click(Msg::ShowSaveAs),
                 )
                 .separator()
@@ -1355,7 +1356,7 @@ mod tests {
     /// the desktop-drive screenshot comparison (see docs/themes.md).
     #[test]
     fn classic_colors_are_exact_in_offscreen_readback() {
-        let mut h = Harness::<Gallery>::with_scale(740, 420, 2).expect("a GPU adapter");
+        let mut h = Harness::<Gallery>::scaled(740, 420, 2).expect("a GPU adapter");
         let image = h.render();
         let has = |rgb: [u8; 3]| {
             image
@@ -1403,7 +1404,7 @@ mod tests {
         h.focus_widget(spin);
         h.press_key(Key::Up, Modifiers::NONE);
         h.render();
-        assert_eq!(h.ui()[spin].get_value(), 43);
+        assert_eq!(h.ui()[spin].value(), 43);
     }
 
     #[test]

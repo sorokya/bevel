@@ -73,7 +73,7 @@ impl Application for App {
                     Menu::new()
                         .item(
                             MenuItem::new("Toggle &Breakpoint")
-                                .shortcut(Shortcut::key(Key::F(5)))
+                                .with_shortcut(Shortcut::key(Key::F(5)))
                                 .on_click(Msg::ToggleCaret),
                         )
                         .item(MenuItem::new("&Reset")),
@@ -86,7 +86,7 @@ impl Application for App {
                 .mark_margin(24)
                 .line_numbers(true)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .bounds(8, 8, 316, 216)
                 .on_gutter_click(Msg::Gutter)
                 .hover_hint(|text, index| {
@@ -242,7 +242,7 @@ fn mark_center(h: &mut Harness<App>, line: usize) -> Point {
 }
 
 #[test]
-fn f5_and_a_gutter_click_toggle_a_mark_and_its_line_colour() {
+fn f5_and_a_gutter_click_toggle_a_mark_and_its_line_color() {
     let mut h = harness();
     h.render();
     let memo = h.app().memo;
@@ -300,12 +300,13 @@ fn f5_and_a_gutter_click_toggle_a_mark_and_its_line_colour() {
 #[test]
 fn a_hover_hint_shows_the_word_under_the_pointer() {
     let mut h = harness();
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        reshow: Duration::ZERO,
-        autopop: Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(Duration::ZERO)
+            .reshow(Duration::ZERO)
+            .autopop(Duration::ZERO)
+            .max_width(0),
+    );
     h.render();
     let point = line_point(&mut h, 3, 30);
     h.pointer_move(point);
@@ -360,11 +361,12 @@ fn marks_and_highlights_are_drawn_in_each_theme() {
     h.render();
     h.assert_snapshot("memo_marks");
 
-    h.ui().set_theme(Theme::xp().expect("the XP theme loads"));
+    h.ui()
+        .set_theme(Theme::try_xp().expect("the XP theme loads"));
     h.render();
     h.assert_snapshot("memo_marks_xp");
     h.ui()
-        .set_theme(Theme::vista().expect("the Vista theme loads"));
+        .set_theme(Theme::try_vista().expect("the Vista theme loads"));
     h.render();
     h.assert_snapshot("memo_marks_vista");
 }

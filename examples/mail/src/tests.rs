@@ -22,7 +22,7 @@ fn select_folder(h: &mut Harness<Mail>, key: &str) {
 
 fn select_row(h: &mut Harness<Mail>, row: usize) {
     let list = h.app().list;
-    h.ui()[list].select(Some(row));
+    h.ui()[list].set_selected(Some(row));
     h.send(Msg::ListSelected(Some(row)));
 }
 
@@ -173,7 +173,7 @@ fn the_received_column_fits_a_bold_date_and_keeps_the_sort_arrow() {
     let (width, bold, columns) = {
         let ui = h.ui();
         (
-            ui[list].columns()[6].get_width(),
+            ui[list].columns()[6].width(),
             ui.text_size("14/12/2026 09:12", true).width,
             ui[list].columns().len(),
         )
@@ -183,7 +183,7 @@ fn the_received_column_fits_a_bold_date_and_keeps_the_sort_arrow() {
         width >= bold + 16,
         "the bold date and the sort arrow fit: {width} >= {bold} + 16"
     );
-    assert!(h.ui()[list].columns()[5].get_width() > 200);
+    assert!(h.ui()[list].columns()[5].width() > 200);
 }
 
 #[test]
@@ -280,9 +280,9 @@ fn the_options_dialog_has_eight_tabs() {
     h.send(Msg::Options);
     let pages = h.app().options.as_ref().expect("the Options dialog").pages;
     assert_eq!(h.ui()[pages].page_count(), 8);
-    assert_eq!(h.ui()[pages].active_page(), 0);
-    h.ui()[pages].set_active_page(1);
-    assert_eq!(h.ui()[pages].active_page(), 1);
+    assert_eq!(h.ui()[pages].selected_index(), 0);
+    h.ui()[pages].set_selected_index(1);
+    assert_eq!(h.ui()[pages].selected_index(), 1);
 }
 
 #[test]

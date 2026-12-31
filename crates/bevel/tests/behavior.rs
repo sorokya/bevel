@@ -8,7 +8,7 @@ use bevel::{
     Application, Button, CheckBox, CheckState, ComboBox, ComboStyle, Edit, FormId, GroupBox,
     Handle, Key, Label, ListBox, Memo, Menu, MenuItem, Modifiers, NodeId, Point, RadioButton,
     ScrollBar, Shortcut, TrackBar, TreeNode, TreeView, Ui,
-    testing::{Harness, Image, command_modifiers},
+    testing::{Harness, Screenshot, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -30,7 +30,7 @@ fn word() -> Modifiers {
     }
 }
 
-fn same(a: &Image, b: &Image) -> bool {
+fn same(a: &Screenshot, b: &Screenshot) -> bool {
     a.width == b.width && a.height == b.height && a.pixels == b.pixels
 }
 
@@ -282,7 +282,7 @@ impl Application for Lists {
         let fruit = form.add(
             ListBox::new()
                 .items(FRUIT)
-                .selected(0)
+                .with_selected(0)
                 .on_change(ListMsg::Fruit)
                 .on_double_click(ListMsg::Double)
                 .bounds(8, 24, 160, 110),
@@ -298,7 +298,7 @@ impl Application for Lists {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["8", "9", "10", "11", "12", "14", "16", "18"])
-                .selected(2)
+                .with_selected(2)
                 .on_change(ListMsg::Size)
                 .bounds(200, 24, 100, 21),
         );
@@ -544,20 +544,20 @@ impl Application for MouseApp {
         let bar = form.add(
             ScrollBar::horizontal()
                 .range(100, 20)
-                .position(40)
+                .with_position(40)
                 .on_change(MouseMsg::Scrolled)
                 .bounds(8, 8, 160, 16),
         );
         let repeat = form.add(
             ScrollBar::horizontal()
                 .range(100, 20)
-                .position(40)
+                .with_position(40)
                 .bounds(200, 8, 160, 16),
         );
         let track = form.add(
             TrackBar::horizontal()
-                .range(0, 10)
-                .position(5)
+                .with_range(0, 10)
+                .with_position(5)
                 .on_change(MouseMsg::Track)
                 .bounds(8, 40, 160, 30),
         );
@@ -1106,7 +1106,8 @@ fn ed_006_ctrl_a_is_ignored_before_vista() {
     );
     #[cfg(feature = "theme-xp")]
     {
-        h.ui().set_theme(bevel::Theme::xp().expect("the XP theme"));
+        h.ui()
+            .set_theme(bevel::Theme::try_xp().expect("the XP theme"));
         h.press_key(Key::Home, Modifiers::NONE);
         h.press_key(Key::Char('a'), ctrl());
         assert_eq!(
@@ -1124,7 +1125,7 @@ fn ed_006_vista_ctrl_a_selects_all_in_a_single_line_edit() {
     let mut h = dialog();
     let name = h.app().name;
     h.ui()
-        .set_theme(bevel::Theme::vista().expect("the Vista theme"));
+        .set_theme(bevel::Theme::try_vista().expect("the Vista theme"));
     h.focus_widget(name);
     h.ui()[name].set_text("hello");
     h.press_key(Key::Home, Modifiers::NONE);
@@ -1140,12 +1141,12 @@ fn ed_007_the_caret_blinks_only_when_focused() {
     let (name, bold) = (h.app().name, h.app().bold);
     h.set_window_focus(true);
     h.focus_widget(name);
-    assert!(h.caret_blinking());
+    assert!(h.is_caret_blinking());
     h.focus_widget(bold);
-    assert!(!h.caret_blinking());
+    assert!(!h.is_caret_blinking());
     h.focus_widget(name);
     h.set_window_focus(false);
-    assert!(!h.caret_blinking(), "an inactive window blinks nothing");
+    assert!(!h.is_caret_blinking(), "an inactive window blinks nothing");
 }
 
 /// The enabled state of one item in the open text menu, by caption.
@@ -1397,17 +1398,17 @@ fn ls_001_type_ahead_builds_a_prefix_and_times_out() {
     let mut h = lists();
     let fruit = h.app().fruit;
     h.focus_widget(fruit);
-    h.ui()[fruit].select(None);
+    h.ui()[fruit].set_selected(None);
     h.type_text("bl");
     assert_eq!(
-        h.ui()[fruit].selection(),
+        h.ui()[fruit].selected(),
         Some(3),
         "the prefix 'bl' picks Blueberry, not Banana"
     );
     std::thread::sleep(std::time::Duration::from_millis(1100));
     h.type_text("c");
     assert_eq!(
-        h.ui()[fruit].selection(),
+        h.ui()[fruit].selected(),
         Some(4),
         "after the timeout 'c' starts a new search from Blueberry"
     );
@@ -1420,9 +1421,9 @@ fn ls_002_home_and_end_select_the_ends() {
     let fruit = h.app().fruit;
     h.focus_widget(fruit);
     h.press_key(Key::End, Modifiers::NONE);
-    assert_eq!(h.ui()[fruit].selection(), Some(11));
+    assert_eq!(h.ui()[fruit].selected(), Some(11));
     h.press_key(Key::Home, Modifiers::NONE);
-    assert_eq!(h.ui()[fruit].selection(), Some(0));
+    assert_eq!(h.ui()[fruit].selected(), Some(0));
 }
 
 /// LS-003: PageDown goes to the bottom of the page first, then down a page; PageUp is the
@@ -1433,21 +1434,21 @@ fn ls_003_page_keys_go_to_the_page_edge_then_a_page() {
     let fruit = h.app().fruit;
     h.focus_widget(fruit);
     h.press_key(Key::PageDown, Modifiers::NONE);
-    assert_eq!(h.ui()[fruit].selection(), Some(7), "the bottom of the page");
+    assert_eq!(h.ui()[fruit].selected(), Some(7), "the bottom of the page");
     h.press_key(Key::PageDown, Modifiers::NONE);
     assert_eq!(
-        h.ui()[fruit].selection(),
+        h.ui()[fruit].selected(),
         Some(11),
         "a page further, clamped"
     );
     h.press_key(Key::PageUp, Modifiers::NONE);
     assert_eq!(
-        h.ui()[fruit].selection(),
+        h.ui()[fruit].selected(),
         Some(4),
         "back to the top of the scrolled page"
     );
     h.press_key(Key::PageUp, Modifiers::NONE);
-    assert_eq!(h.ui()[fruit].selection(), Some(0), "and then to the top");
+    assert_eq!(h.ui()[fruit].selected(), Some(0), "and then to the top");
 }
 
 /// LS-004: in a multi-select list Ctrl+arrow moves the caret without changing the selection
@@ -1492,14 +1493,14 @@ fn ls_006_tree_keys_expand_collapse_and_expand_all() {
         (h.app().tree, h.app().apple, h.app().banana, h.app().cherry);
     h.focus_widget(tree);
     h.press_key(Key::End, Modifiers::NONE);
-    assert_eq!(h.ui()[tree].selection(), Some(banana), "the last root");
+    assert_eq!(h.ui()[tree].selected(), Some(banana), "the last root");
     h.press_key(Key::Right, Modifiers::NONE);
     assert!(h.ui()[tree].is_expanded(banana));
     h.press_key(Key::Down, Modifiers::NONE);
-    assert_eq!(h.ui()[tree].selection(), Some(cherry), "the first child");
+    assert_eq!(h.ui()[tree].selected(), Some(cherry), "the first child");
     h.press_key(Key::Left, Modifiers::NONE);
     assert_eq!(
-        h.ui()[tree].selection(),
+        h.ui()[tree].selected(),
         Some(banana),
         "Left goes to the parent"
     );
@@ -1525,7 +1526,7 @@ fn ls_007_tree_type_ahead_builds_a_prefix() {
     h.focus_widget(tree);
     h.type_text("apr");
     assert_eq!(
-        h.ui()[tree].selection(),
+        h.ui()[tree].selected(),
         Some(apricot),
         "'apr' picks Apricot over Apple"
     );
@@ -1558,7 +1559,7 @@ fn ls_009_escape_closes_the_combo_without_change() {
     h.press_key(Key::Escape, Modifiers::NONE);
     assert!(!h.ui().has_popup());
     assert_eq!(
-        h.ui()[size].selection(),
+        h.ui()[size].selected(),
         Some(2),
         "the selection is put back"
     );
@@ -1579,10 +1580,10 @@ fn ls_010_closed_combo_arrows_change_the_selection() {
     let size = h.app().size;
     h.focus_widget(size);
     h.press_key(Key::Down, Modifiers::NONE);
-    assert_eq!(h.ui()[size].selection(), Some(3));
+    assert_eq!(h.ui()[size].selected(), Some(3));
     assert_eq!(h.app().log, [ListMsg::Size(Some(3))]);
     h.press_key(Key::Up, Modifiers::NONE);
-    assert_eq!(h.ui()[size].selection(), Some(2));
+    assert_eq!(h.ui()[size].selected(), Some(2));
 }
 
 // ==== Menus =================================================================================
@@ -1832,7 +1833,7 @@ fn mo_001_drags_keep_the_mouse_captured() {
     h.pointer_move(Point::new(rect.x + 125, rect.y - 50));
     h.pointer_up();
     assert!(
-        h.ui()[bar].get_position() > 40,
+        h.ui()[bar].position() > 40,
         "the thumb follows the pointer above the bar"
     );
 
@@ -1846,7 +1847,7 @@ fn mo_001_drags_keep_the_mouse_captured() {
     ));
     h.pointer_up();
     assert!(
-        h.ui()[track].get_position() > 5,
+        h.ui()[track].position() > 5,
         "the slider follows the pointer below the track bar"
     );
 }
@@ -1861,13 +1862,13 @@ fn mo_002_scroll_arrow_auto_repeat_timing() {
     let more = Point::new(rect.right() - 8, rect.y + 8);
     h.pointer_move(more);
     h.pointer_down();
-    assert_eq!(h.ui()[repeat].get_position(), 41, "the first click steps");
+    assert_eq!(h.ui()[repeat].position(), 41, "the first click steps");
     h.run_timers_after(std::time::Duration::from_millis(150));
-    assert_eq!(h.ui()[repeat].get_position(), 41, "still inside the delay");
+    assert_eq!(h.ui()[repeat].position(), 41, "still inside the delay");
     h.run_timers_after(std::time::Duration::from_millis(250));
-    assert_eq!(h.ui()[repeat].get_position(), 42, "the first repeat");
+    assert_eq!(h.ui()[repeat].position(), 42, "the first repeat");
     h.run_timers_after(std::time::Duration::from_millis(60));
-    assert_eq!(h.ui()[repeat].get_position(), 43, "the next repeat");
+    assert_eq!(h.ui()[repeat].position(), 43, "the next repeat");
     h.pointer_up();
 }
 
@@ -2073,12 +2074,12 @@ impl Application for AccelBehavior {
             Menu::new()
                 .item(
                     MenuItem::new("&Undo")
-                        .shortcut(Shortcut::command('z'))
+                        .with_shortcut(Shortcut::command('z'))
                         .on_click(AccelBehaviorMsg::Undo),
                 )
                 .item(
                     MenuItem::new("&Copy")
-                        .shortcut(Shortcut::command('c'))
+                        .with_shortcut(Shortcut::command('c'))
                         .on_click(AccelBehaviorMsg::Copy),
                 ),
         );
@@ -2114,7 +2115,7 @@ fn mn_015_accelerators_first_routes_undo_but_keeps_clipboard_local() {
     h.press_key(Key::Char('z'), command_modifiers());
     assert_eq!(h.ui()[edit].text(), "abc", "default: the edit's undo ran");
     assert!(h.app().log.is_empty());
-    h.ui()[edit].select(0, 3);
+    h.ui()[edit].set_selection(0, 3);
     h.press_key(Key::Char('c'), command_modifiers());
     assert_eq!(h.clipboard(), "abc");
     assert!(h.app().log.is_empty());
@@ -2128,7 +2129,7 @@ fn mn_015_accelerators_first_routes_undo_but_keeps_clipboard_local() {
     h.press_key(Key::Char('z'), command_modifiers());
     assert_eq!(h.app().log, [AccelBehaviorMsg::Undo]);
     assert_eq!(h.ui()[edit].text(), "abcd", "the menu undo ran instead");
-    h.ui()[edit].select(0, 4);
+    h.ui()[edit].set_selection(0, 4);
     h.set_clipboard("");
     h.press_key(Key::Char('c'), command_modifiers());
     assert_eq!(h.clipboard(), "abcd", "copy stays with the edit");

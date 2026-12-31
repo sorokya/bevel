@@ -68,7 +68,7 @@ impl Application for App {
             Memo::new("")
                 .bounds(8, 8, 464, 304)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .want_tab(true)
                 .auto_indent(true)
                 .auto_close_braces(true)
@@ -123,14 +123,15 @@ fn chip_clicks_hover_arrow_and_tooltip() {
     let arrow = Point::new(end.x - 3, start.y);
 
     // Hover shows the record card, not the widget hint, and the arrow area has a hand cursor.
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: std::time::Duration::ZERO,
-        reshow: std::time::Duration::ZERO,
-        autopop: std::time::Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(std::time::Duration::ZERO)
+            .reshow(std::time::Duration::ZERO)
+            .autopop(std::time::Duration::ZERO)
+            .max_width(0),
+    );
     h.pointer_move(center);
-    h.fire_due_timers();
+    h.run_due_timers();
     let tooltip = h.ui().tooltip_text().unwrap_or("").to_owned();
     assert!(tooltip.contains("Start state"), "chip tooltip: {tooltip}");
     let widget = h.widget_rect(memo).unwrap();
@@ -301,7 +302,7 @@ fn chip_visual_width_refits_text_and_surroundings() {
     let probe_y = (widget.y + after.y + after.height - 2).max(0) as u32;
     let before_select = h.render().pixel(probe_x, probe_y);
     h.focus_widget(memo);
-    h.ui()[memo].select(6, 8);
+    h.ui()[memo].set_selection(6, 8);
     let selected_image = h.render();
     let after_select = selected_image.pixel(probe_x, probe_y);
     assert_ne!(
@@ -316,12 +317,13 @@ fn chip_visual_width_refits_text_and_surroundings() {
         Decoration::new((0, 6, 8), DecorationStyle::Squiggle(Color::rgb(0xc0_00_00)))
             .hint("suffix mark"),
     ]);
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: std::time::Duration::ZERO,
-        reshow: std::time::Duration::ZERO,
-        autopop: std::time::Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(std::time::Duration::ZERO)
+            .reshow(std::time::Duration::ZERO)
+            .autopop(std::time::Duration::ZERO)
+            .max_width(0),
+    );
     let _ = h.render();
     let suffix = Point::new(widget.x + x[6] + 3, widget.y + after.y + after.height / 2);
     h.pointer_move(suffix);
@@ -424,7 +426,7 @@ fn indent_braces_comments_and_undo_helpers() {
 
     // Tab and Shift+Tab indent and outdent selected lines.
     h.ui()[memo].set_text("one\ntwo");
-    h.ui()[memo].select(0, 7);
+    h.ui()[memo].set_selection(0, 7);
     h.press_key(Key::Tab, Modifiers::NONE);
     assert_eq!(h.ui()[memo].text(), "\tone\n\ttwo");
     h.press_key(Key::Tab, Modifiers::SHIFT);
@@ -432,7 +434,7 @@ fn indent_braces_comments_and_undo_helpers() {
 
     // Ctrl+/ comments and uncomments the selected lines.
     h.ui()[memo].set_text("one\ntwo");
-    h.ui()[memo].select(0, 7);
+    h.ui()[memo].set_selection(0, 7);
     h.press_key(Key::Char('/'), command_modifiers());
     assert_eq!(h.ui()[memo].text(), "// one\n// two");
     h.press_key(Key::Char('/'), command_modifiers());

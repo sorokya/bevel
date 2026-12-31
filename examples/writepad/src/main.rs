@@ -65,8 +65,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             Self::Classic => Theme::classic(),
-            Self::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            Self::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            Self::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            Self::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 
@@ -465,11 +465,11 @@ impl WriteApp {
     fn sync_format(&mut self, ui: &mut Ui<Msg>) {
         let style = self.current_style();
         let face = style.face.min(self.faces.len() as u8 - 1);
-        ui[self.font_combo].select(Some(face as usize));
+        ui[self.font_combo].set_selected(Some(face as usize));
         if let Some(row) = SIZES.iter().position(|size| *size == style.size) {
-            ui[self.size_combo].select(Some(row));
+            ui[self.size_combo].set_selected(Some(row));
         }
-        ui[self.script_combo].select(Some(0));
+        ui[self.script_combo].set_selected(Some(0));
         ui[self.toggles].set_down(0, style.bold);
         ui[self.toggles].set_down(1, style.italic);
         ui[self.toggles].set_down(2, style.underline);
@@ -851,7 +851,7 @@ impl WriteApp {
             }
             None => {
                 self.message = format!("Cannot find \"{}\"", request.what);
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     &self.message,
                     "Bevel Write",
@@ -1103,7 +1103,7 @@ impl WriteApp {
         let Some(dialog) = &self.tabs else {
             return;
         };
-        if let Some(row) = ui[dialog.list].selection()
+        if let Some(row) = ui[dialog.list].selected()
             && let Some(dialog) = &mut self.tabs
             && row < dialog.tabs.len()
         {
@@ -1158,7 +1158,7 @@ impl WriteApp {
                 .bounds(228, 190, 75, 23),
         );
         if !formats.is_empty() {
-            ui[list].select(Some(0));
+            ui[list].set_selected(Some(0));
         }
         self.date = Some(DateDialog { list, formats, ok });
     }
@@ -1166,7 +1166,7 @@ impl WriteApp {
     fn date_done(&mut self, result: ModalResult, ui: &mut Ui<Msg>) {
         if result == ModalResult::Ok
             && let Some(dialog) = self.date.take()
-            && let Some(row) = ui[dialog.list].selection()
+            && let Some(row) = ui[dialog.list].selected()
             && let Some(text) = dialog.formats.get(row).cloned()
         {
             self.typing_run = false;
@@ -1207,7 +1207,7 @@ impl WriteApp {
                 .cancel(true)
                 .bounds(208, 160, 75, 23),
         );
-        ui[list].select(Some(
+        ui[list].set_selected(Some(
             styles
                 .iter()
                 .position(|style| *style == current)
@@ -1219,7 +1219,7 @@ impl WriteApp {
     fn bullets_done(&mut self, result: ModalResult, ui: &mut Ui<Msg>) {
         if result == ModalResult::Ok
             && let Some(dialog) = self.bullets.take()
-            && let Some(row) = ui[dialog.list].selection()
+            && let Some(row) = ui[dialog.list].selected()
             && let Some(style) = dialog.styles.get(row).copied()
         {
             self.snapshot();
@@ -1354,7 +1354,7 @@ impl WriteApp {
     }
 
     fn about(&mut self, ui: &mut Ui<Msg>) {
-        ui.message_box(
+        ui.message_dialog(
             self.main,
             "Bevel Write\nA 2002-era rich-text word processor built from the bevel widgets.\n\nThe sample memo, icons and text are original.",
             "About Bevel Write",
@@ -1366,7 +1366,7 @@ impl WriteApp {
 
     fn unavailable(&mut self, what: &str, ui: &mut Ui<Msg>) {
         self.message = format!("{what} is not available in this demo");
-        ui.message_box(
+        ui.message_dialog(
             self.main,
             &self.message,
             "Bevel Write",
@@ -1466,7 +1466,7 @@ impl Application for WriteApp {
                 .align(Align::None)
                 .style(ComboStyle::DropDownList)
                 .items(names)
-                .selected(0)
+                .with_selected(0)
                 .bounds(
                     FONT_COMBO.x,
                     FONT_COMBO.y,
@@ -1481,7 +1481,7 @@ impl Application for WriteApp {
                 .align(Align::None)
                 .style(ComboStyle::DropDownList)
                 .items(SIZES.iter().map(u16::to_string))
-                .selected(SIZES.iter().position(|size| *size == 10).unwrap_or(0))
+                .with_selected(SIZES.iter().position(|size| *size == 10).unwrap_or(0))
                 .bounds(
                     SIZE_COMBO.x,
                     SIZE_COMBO.y,
@@ -1502,7 +1502,7 @@ impl Application for WriteApp {
                     "Greek",
                     "Turkish",
                 ])
-                .selected(0)
+                .with_selected(0)
                 .bounds(
                     SCRIPT_COMBO.x,
                     SCRIPT_COMBO.y,
@@ -1798,7 +1798,7 @@ impl Application for WriteApp {
             Msg::About => self.about(ui),
             Msg::Help => {
                 self.message = "The demo has no help file".to_owned();
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     &self.message,
                     "Bevel Write Help",
@@ -1910,12 +1910,12 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
         .submenu(
             "&File",
             Menu::new()
-                .item(item("&New", Msg::Tool(Tool::New)).shortcut(Shortcut::ctrl('n')))
-                .item(item("&Open...", Msg::Open).shortcut(Shortcut::ctrl('o')))
-                .item(item("&Save", Msg::Save).shortcut(Shortcut::ctrl('s')))
+                .item(item("&New", Msg::Tool(Tool::New)).with_shortcut(Shortcut::ctrl('n')))
+                .item(item("&Open...", Msg::Open).with_shortcut(Shortcut::ctrl('o')))
+                .item(item("&Save", Msg::Save).with_shortcut(Shortcut::ctrl('s')))
                 .item(item("Save &As...", Msg::SaveAs))
                 .separator()
-                .item(item("&Print...", Msg::Print).shortcut(Shortcut::ctrl('p')))
+                .item(item("&Print...", Msg::Print).with_shortcut(Shortcut::ctrl('p')))
                 .item(item("Print Pre&view", Msg::Preview))
                 .item(item("Page Set&up...", Msg::PageSetup))
                 .separator()
@@ -1924,17 +1924,17 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
         .submenu(
             "&Edit",
             Menu::new()
-                .item(item("&Undo", Msg::Undo).shortcut(Shortcut::ctrl('z')))
+                .item(item("&Undo", Msg::Undo).with_shortcut(Shortcut::ctrl('z')))
                 .separator()
-                .item(item("Cu&t", Msg::Cut).shortcut(Shortcut::ctrl('x')))
-                .item(item("&Copy", Msg::Copy).shortcut(Shortcut::ctrl('c')))
-                .item(item("&Paste", Msg::Paste).shortcut(Shortcut::ctrl('v')))
+                .item(item("Cu&t", Msg::Cut).with_shortcut(Shortcut::ctrl('x')))
+                .item(item("&Copy", Msg::Copy).with_shortcut(Shortcut::ctrl('c')))
+                .item(item("&Paste", Msg::Paste).with_shortcut(Shortcut::ctrl('v')))
                 .item(item("Paste &Special...", Msg::PasteSpecial))
-                .item(item("Select &All", Msg::SelectAll).shortcut(Shortcut::ctrl('a')))
+                .item(item("Select &All", Msg::SelectAll).with_shortcut(Shortcut::ctrl('a')))
                 .separator()
-                .item(item("&Find...", Msg::ShowFind).shortcut(Shortcut::ctrl('f')))
-                .item(item("Find &Next", Msg::FindNext).shortcut(Shortcut::key(Key::F(3))))
-                .item(item("Rep&lace...", Msg::ShowReplace).shortcut(Shortcut::ctrl('h'))),
+                .item(item("&Find...", Msg::ShowFind).with_shortcut(Shortcut::ctrl('f')))
+                .item(item("Find &Next", Msg::FindNext).with_shortcut(Shortcut::key(Key::F(3))))
+                .item(item("Rep&lace...", Msg::ShowReplace).with_shortcut(Shortcut::ctrl('h'))),
         )
         .submenu(
             "&View",
@@ -1985,7 +1985,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
         .submenu(
             "&Help",
             Menu::new()
-                .item(item("&Help Topics", Msg::Help).shortcut(Shortcut::key(Key::F(1))))
+                .item(item("&Help Topics", Msg::Help).with_shortcut(Shortcut::key(Key::F(1))))
                 .separator()
                 .item(item("&About Bevel Write", Msg::About)),
         )
@@ -1995,76 +1995,76 @@ fn standard_toolbar() -> ToolBar<Msg> {
     let mut bar = ToolBar::new()
         .flat(true)
         .button_size(TOOL_BUTTON, 22)
-        .images(glyphs::images());
+        .with_images(glyphs::images());
     bar = bar.button(
         ToolButton::new("New")
             .image(icon::NEW)
             .hint("New")
-            .on_click(|| Msg::Tool(Tool::New)),
+            .on_click(Msg::Tool(Tool::New)),
     );
     bar = bar.button(
         ToolButton::new("Open")
             .image(icon::OPEN)
             .hint("Open")
-            .on_click(|| Msg::Tool(Tool::Open)),
+            .on_click(Msg::Tool(Tool::Open)),
     );
     bar = bar.button(
         ToolButton::new("Save")
             .image(icon::SAVE)
             .hint("Save")
-            .on_click(|| Msg::Tool(Tool::Save)),
+            .on_click(Msg::Tool(Tool::Save)),
     );
     bar = bar.button(ToolButton::separator().width(SEPARATOR));
     bar = bar.button(
         ToolButton::new("Print")
             .image(icon::PRINT)
             .hint("Print")
-            .on_click(|| Msg::Tool(Tool::Print)),
+            .on_click(Msg::Tool(Tool::Print)),
     );
     bar = bar.button(
         ToolButton::new("Print Preview")
             .image(icon::PREVIEW)
             .hint("Print Preview")
-            .on_click(|| Msg::Tool(Tool::Preview)),
+            .on_click(Msg::Tool(Tool::Preview)),
     );
     bar = bar.button(ToolButton::separator().width(SEPARATOR));
     bar = bar.button(
         ToolButton::new("Find")
             .image(icon::FIND)
             .hint("Find")
-            .on_click(|| Msg::Tool(Tool::Find)),
+            .on_click(Msg::Tool(Tool::Find)),
     );
     bar = bar.button(ToolButton::separator().width(SEPARATOR));
     bar = bar.button(
         ToolButton::new("Cut")
             .image(icon::CUT)
             .hint("Cut")
-            .on_click(|| Msg::Tool(Tool::Cut)),
+            .on_click(Msg::Tool(Tool::Cut)),
     );
     bar = bar.button(
         ToolButton::new("Copy")
             .image(icon::COPY)
             .hint("Copy")
-            .on_click(|| Msg::Tool(Tool::Copy)),
+            .on_click(Msg::Tool(Tool::Copy)),
     );
     bar = bar.button(
         ToolButton::new("Paste")
             .image(icon::PASTE)
             .hint("Paste")
-            .on_click(|| Msg::Tool(Tool::Paste)),
+            .on_click(Msg::Tool(Tool::Paste)),
     );
     bar = bar.button(
         ToolButton::new("Undo")
             .image(icon::UNDO)
             .hint("Undo")
-            .on_click(|| Msg::Tool(Tool::Undo)),
+            .on_click(Msg::Tool(Tool::Undo)),
     );
     bar = bar.button(ToolButton::separator().width(SEPARATOR));
     bar = bar.button(
         ToolButton::new("Date/Time")
             .image(icon::DATE)
             .hint("Date/Time")
-            .on_click(|| Msg::Tool(Tool::Date)),
+            .on_click(Msg::Tool(Tool::Date)),
     );
     bar = bar.button(ToolButton::separator().width(2));
     bar
@@ -2082,7 +2082,7 @@ fn format_toolbar(kind: ToggleKind) -> ToolBar<Msg> {
         .flat(true)
         .align(Align::None)
         .button_size(TOOL_BUTTON, 22)
-        .images(glyphs::images());
+        .with_images(glyphs::images());
     match kind {
         ToggleKind::Styles => {
             for (caption, image, message, index) in [
@@ -2095,7 +2095,7 @@ fn format_toolbar(kind: ToggleKind) -> ToolBar<Msg> {
                     ToolButton::check(caption)
                         .image(image)
                         .hint(caption)
-                        .on_click(move || message.clone()),
+                        .on_click_with(move || message.clone()),
                 );
             }
             bar = bar.button(
@@ -2129,7 +2129,7 @@ fn format_toolbar(kind: ToggleKind) -> ToolBar<Msg> {
                         .down(caption == "Align Left")
                         .image(image)
                         .hint(caption)
-                        .on_click(move || message.clone()),
+                        .on_click_with(move || message.clone()),
                 );
             }
         }
@@ -2138,7 +2138,7 @@ fn format_toolbar(kind: ToggleKind) -> ToolBar<Msg> {
                 ToolButton::check("Bullets")
                     .image(icon::BULLETS)
                     .hint("Bullets")
-                    .on_click(|| Msg::ToggleBullets),
+                    .on_click(Msg::ToggleBullets),
             );
         }
     }

@@ -180,7 +180,7 @@ fn maximize_fills_the_desktop() {
 #[test]
 fn scale_two_doubles_every_pixel() {
     let mut one = harness();
-    let mut two = Harness::<Dialog>::with_scale(320, 200, 2).unwrap();
+    let mut two = Harness::<Dialog>::scaled(320, 200, 2).unwrap();
     let (small, large) = (one.render(), two.render());
     assert_eq!((large.width, large.height), (640, 400));
     for (x, y) in [(15, 15), (20, 22), (120, 112), (40, 30)] {

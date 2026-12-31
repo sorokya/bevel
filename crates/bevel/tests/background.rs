@@ -150,8 +150,8 @@ fn a_real_timer_coalesces_missed_ticks() {
     h.ui().set_timer(Duration::from_millis(10), Msg::Tick);
     // Busy for ten intervals: the next check fires one tick, not ten.
     std::thread::sleep(Duration::from_millis(100));
-    h.fire_due_timers();
+    h.run_due_timers();
     assert_eq!(h.app().log, [Msg::Tick]);
-    h.fire_due_timers();
+    h.run_due_timers();
     assert_eq!(h.app().log, [Msg::Tick]);
 }

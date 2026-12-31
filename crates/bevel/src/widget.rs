@@ -372,14 +372,14 @@ macro_rules! common_widget_methods {
         }
 
         /// Sets an accessible name that overrides the widget's caption-derived name.
-        pub fn accessible_name(mut self, name: impl Into<String>) -> Self {
+        pub fn with_accessible_name(mut self, name: impl Into<String>) -> Self {
             self.base.accessible_name = Some(name.into());
             self
         }
 
         /// Sets an accessible description for assistive technology, separate from the
         /// tooltip. A widget can have help for screen readers without showing a tooltip.
-        pub fn accessible_description(mut self, description: impl Into<String>) -> Self {
+        pub fn with_accessible_description(mut self, description: impl Into<String>) -> Self {
             self.base.accessible_description = Some(description.into());
             self
         }
@@ -487,7 +487,7 @@ macro_rules! common_widget_methods {
         }
 
         /// The accessible name override, if any.
-        pub fn accessible_name_text(&self) -> Option<&str> {
+        pub fn accessible_name(&self) -> Option<&str> {
             self.base.accessible_name.as_deref()
         }
 
@@ -497,7 +497,7 @@ macro_rules! common_widget_methods {
         }
 
         /// The accessible description override, if any.
-        pub fn accessible_description_text(&self) -> Option<&str> {
+        pub fn accessible_description(&self) -> Option<&str> {
             self.base.accessible_description.as_deref()
         }
 
@@ -526,7 +526,7 @@ macro_rules! common_widget_methods {
         }
 
         /// The tooltip text shown after the pointer rests on the widget.
-        pub fn hint(mut self, hint: impl Into<String>) -> Self {
+        pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
             self.base.hint = hint.into();
             self
         }
@@ -537,13 +537,13 @@ macro_rules! common_widget_methods {
         }
 
         /// The widget's tooltip text.
-        pub fn hint_text(&self) -> &str {
+        pub fn hint(&self) -> &str {
             &self.base.hint
         }
 
         /// A rich tooltip with text lines and an optional picture, shown after the pointer
-        /// rests on the widget. It overrides [`hint`](Self::hint).
-        pub fn tooltip(mut self, tooltip: $crate::Tooltip) -> Self {
+        /// rests on the widget. It overrides [`with_hint`](Self::with_hint).
+        pub fn with_tooltip(mut self, tooltip: $crate::Tooltip) -> Self {
             self.base.tooltip = Some(tooltip);
             self
         }
@@ -555,7 +555,7 @@ macro_rules! common_widget_methods {
         }
 
         /// The widget's rich tooltip, if one is set.
-        pub fn tooltip_content(&self) -> Option<&$crate::Tooltip> {
+        pub fn tooltip(&self) -> Option<&$crate::Tooltip> {
             self.base.tooltip.as_ref()
         }
 

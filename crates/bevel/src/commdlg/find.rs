@@ -7,6 +7,8 @@
 //! Replace has no Direction group in either template. The dialogs stay open and send typed
 //! actions; they never search a document themselves.
 
+use std::rc::Rc;
+
 use crate::Handle;
 use crate::{
     app::{FormId, Ui},
@@ -19,6 +21,7 @@ use super::search::{FindDirection, FindRequest};
 
 /// What a button or field in a Find or Replace dialog asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum FindAction {
     /// The text changed: update the enabled buttons.
     Changed,
@@ -34,6 +37,7 @@ pub enum FindAction {
 
 /// The options a Find or Replace dialog opens with.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct FindDialogOptions {
     /// The text in the Find what field.
     pub find_what: String,
@@ -208,7 +212,7 @@ impl<M: Send + Clone + 'static> Ui<M> {
         &mut self,
         owner: FormId,
         options: FindDialogOptions,
-        message: fn(FindAction) -> M,
+        message: impl Fn(FindAction) -> M + 'static,
     ) -> FindDialog<M> {
         self.show_find(owner, options, message, false)
     }
@@ -218,7 +222,7 @@ impl<M: Send + Clone + 'static> Ui<M> {
         &mut self,
         owner: FormId,
         options: FindDialogOptions,
-        message: fn(FindAction) -> M,
+        message: impl Fn(FindAction) -> M + 'static,
     ) -> FindDialog<M> {
         self.show_find(owner, options, message, true)
     }
@@ -227,10 +231,11 @@ impl<M: Send + Clone + 'static> Ui<M> {
         &mut self,
         owner: FormId,
         options: FindDialogOptions,
-        message: fn(FindAction) -> M,
+        message: impl Fn(FindAction) -> M + 'static,
         replace: bool,
     ) -> FindDialog<M> {
         let strings = self.strings.find_dialog.clone();
+        let message: Rc<dyn Fn(FindAction) -> M> = Rc::new(message);
         let client = Size::new(
             if replace { 345 } else { 354 },
             if replace { 151 } else { 100 },
@@ -275,7 +280,10 @@ impl<M: Send + Clone + 'static> Ui<M> {
                     if replace { 171 } else { 192 },
                     20,
                 )
-                .on_change(move |_| message(FindAction::Changed)),
+                .on_change({
+                    let message = message.clone();
+                    move |_| message(FindAction::Changed)
+                }),
         );
 
         let mut replace_field = None;
@@ -286,7 +294,10 @@ impl<M: Send + Clone + 'static> Ui<M> {
             let field = form.add(
                 Edit::<M>::new(options.replace_what.clone())
                     .bounds(81 + dx, 39 + dy, 171, 20)
-                    .on_change(move |_| message(FindAction::Changed)),
+                    .on_change({
+                        let message = message.clone();
+                        move |_| message(FindAction::Changed)
+                    }),
             );
             replace_field = Some(field);
         }

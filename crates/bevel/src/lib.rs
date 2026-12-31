@@ -138,7 +138,7 @@
 //!
 //! Classic is drawn in code from a [`Scheme`]: a table of Win32 system colors plus
 //! [`Metrics`]. [`Ui::set_scheme`] switches colors and relayouts. The `theme-xp` and
-//! `theme-vista` features compile in data-driven themes (`Theme::xp`, `Theme::vista`),
+//! `theme-vista` features compile in data-driven themes (`Theme::try_xp`, `Theme::try_vista`),
 //! which the app turns on with [`Ui::set_theme`]. A data theme recolors
 //! its atlas once per distinct palette and falls back to Classic for parts it does not
 //! define.
@@ -157,7 +157,7 @@
 //! # fn fonts(ui: &mut Ui<()>, bytes: &[u8]) -> Result<(), bevel::Error> {
 //! ui.set_font(Font::from_bytes(bytes)?);
 //! #[cfg(feature = "theme-xp")]
-//! ui.set_theme(Theme::xp()?);
+//! ui.set_theme(Theme::try_xp()?);
 //! # Ok(())
 //! # }
 //! ```
@@ -279,7 +279,7 @@
 //!   [`ProgressBar`]. Design: [`DesignSurface`], [`MenuBarPreview`].
 //! - [`theme`]: [`Theme`], [`ThemePart`], [`PartState`], [`ThemeMetrics`], [`FontRole`],
 //!   [`FontRoles`], [`PartMargins`], and Classic's [`Scheme`] and [`Metrics`].
-//! - [`testing`]: [`Harness`](testing::Harness) and its rendered [`Image`](testing::Image).
+//! - [`testing`]: [`Harness`](testing::Harness) and its rendered [`Screenshot`](testing::Screenshot).
 //! - Application: [`Application`], [`Ui`], [`FormBuilder`], [`FormId`], [`TimerId`],
 //!   [`Sender`], [`Parent`], [`KeyboardCues`], [`WidgetId`].
 //! - Geometry and input: [`Point`], [`Rect`], [`Size`], [`Color`], [`Key`], [`KeyEvent`],
@@ -293,14 +293,14 @@
 //!   [`FontDialog`], [`Tooltip`], [`TooltipOptions`], [`TooltipImagePosition`],
 //!   [`CommandBarStyle`].
 //! - Images and text: [`Image`], [`ImageList`], [`Font`], [`TextStyle`], [`TextRole`],
-//!   [`StrikeInfo`], [`TextRotation`].
+//!   [`StrikeInfo`].
 //! - Strings and locale: [`Strings`], [`Locale`], [`DateOrder`].
 //!
 //! ## Features
 //!
 //! - `theme-classic` (default): Classic's color-scheme data.
-//! - `theme-xp`: the XP Luna theme data and `Theme::xp()`.
-//! - `theme-vista`: the Vista Aero Basic theme data and `Theme::vista()`.
+//! - `theme-xp`: the XP Luna theme data and `Theme::try_xp()`.
+//! - `theme-vista`: the Vista Aero Basic theme data and `Theme::try_vista()`.
 //! - `bundled-fonts` (default): the free faces of the compiled-in themes from `bevel-fonts`
 //!   for apps that set no font; theme-specific faces are embedded only when that theme is
 //!   compiled in. With `default-features = false` no font data is embedded.
@@ -386,7 +386,7 @@ pub use strings::{
     MenuDesignerStrings, PaletteStrings, PropertyGridStrings, Strings, SystemMenuStrings,
 };
 pub use task::{MaybeSend, Task};
-pub use text::{Font, StrikeInfo, TextRole, TextRotation, TextStyle};
+pub use text::{Font, StrikeInfo, TextRole, TextStyle};
 pub use theme::classic::{Metrics, Scheme};
 pub use theme::{
     BuiltinTheme, FontRole, FontRoles, PartMargins, PartState, Theme, ThemeMetrics, ThemePart,
@@ -407,20 +407,19 @@ pub use widgets::{
     DesignItem, DesignKeyboard, DesignSurface, DirtyMarker, DockBadge, DockGroupLayout, DockHost,
     DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockRect, DockSide, DockSizes, Drawing,
     DropDownPanel, DropPosition, DtpStyle, EdgeStyle, Edit, Grid, GridColumn, GridEdit,
-    GridRowDetail, GroupBox, HandleStyle, Header, Highlighter, HoverHint, ImageView, Label,
-    LinkLabel, ListBox, ListGroup, ListItem, ListView, ListViewStyle, MarkId, MdiChild, MdiHost,
-    MdiWindowId, MdiWindowInfo, MdiWindowState, Memo, MemoMenuInfo, MenuBarPreview,
-    MenuPreviewEvent, MenuPreviewStyle, MonthCalendar, NodeId, OutlineStyle, PageControl,
-    PaletteItem, PaletteLayout, PalettePage, PaletteProperties, PalettePropertiesEvent, Panel,
-    PanelBevel, PanelWidth, PickList, PickRow, PointerStyle, ProgressBar, ProgressStyle,
-    PropertyGrid, PropertyId, PropertyKind, PropertyRow, PropertySort, RadioButton, ScrollBar,
-    ScrollBars, ScrollBox, Signature, SignatureContext, Span, SpinEdit, Splitter, StatusBar,
-    StatusPanel, TabControl, TabSheet, TickMarks, ToolBand, ToolBandCommand, ToolBandCustomize,
-    ToolBandCustomizeModel, ToolBandCustomizeResult, ToolBandEntry, ToolBandLayout, ToolBar,
-    ToolButton, ToolButtonStyle, TrackBar, TreeNode, TreeNodeDrag, TreeView, Value, Viewport,
-    ViewportCx, ViewportRenderer, align_bottom, align_center, align_items, align_left,
-    align_middle, align_right, align_top, area_downscale, same_height, same_size, same_width,
-    space_horizontally, space_vertically,
+    GridRowDetail, GroupBox, HandleStyle, Header, Highlighter, ImageView, Label, LinkLabel,
+    ListBox, ListGroup, ListItem, ListView, ListViewStyle, MarkId, MdiChild, MdiHost, MdiWindowId,
+    MdiWindowInfo, MdiWindowState, Memo, MemoMenuInfo, MenuBarPreview, MenuPreviewEvent,
+    MenuPreviewStyle, MonthCalendar, NodeId, OutlineStyle, PageControl, PaletteItem, PaletteLayout,
+    PalettePage, PaletteProperties, PalettePropertiesEvent, Panel, PanelBevel, PanelWidth,
+    PickList, PickRow, PointerStyle, ProgressBar, ProgressStyle, PropertyGrid, PropertyId,
+    PropertyKind, PropertyRow, PropertySort, RadioButton, ScrollBar, ScrollBars, ScrollBox,
+    Signature, SignatureContext, Span, SpinEdit, Splitter, StatusBar, StatusPanel, TabControl,
+    TabSheet, TickMarks, ToolBand, ToolBandCommand, ToolBandCustomize, ToolBandCustomizeModel,
+    ToolBandCustomizeResult, ToolBandEntry, ToolBandLayout, ToolBar, ToolButton, TrackBar,
+    TreeNode, TreeNodeDrag, TreeView, Value, Viewport, ViewportCx, ViewportRenderer, align_bottom,
+    align_center, align_items, align_left, align_middle, align_right, align_top, area_downscale,
+    same_height, same_size, same_width, space_horizontally, space_vertically,
 };
 
 /// Testing apps without a display: simulated input and snapshot tests.
@@ -428,7 +427,7 @@ pub use widgets::{
 pub mod testing {
     #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
     pub use crate::commdlg::native::FakePicker;
-    pub use crate::platform::headless::{Harness, Image, command_modifiers};
+    pub use crate::platform::headless::{Harness, Screenshot, command_modifiers};
     pub use crate::theme::coverage::record_requests;
 }
 

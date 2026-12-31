@@ -421,7 +421,7 @@ impl PropertyRow {
     }
 
     /// Sets the text the grid's description pane shows while this row is selected.
-    pub fn description(mut self, text: impl Into<String>) -> Self {
+    pub fn with_description(mut self, text: impl Into<String>) -> Self {
         self.description = Some(text.into());
         self
     }
@@ -542,7 +542,7 @@ impl PropertyRow {
     }
 
     /// The description the grid's description pane shows for this row, if any.
-    pub fn description_text(&self) -> Option<&str> {
+    pub fn description(&self) -> Option<&str> {
         self.description.as_deref()
     }
 
@@ -629,7 +629,7 @@ struct DropList {
 ///
 /// Rows are set with [`row`](Self::row) or [`set_rows`](Self::set_rows); only user actions
 /// send messages, so [`set_value`](Self::set_value), [`set_rows`](Self::set_rows) and
-/// [`select`](Self::select) never do.
+/// [`set_selected`](Self::set_selected) never do.
 pub struct PropertyGrid<M> {
     base: Base,
     rows: Vec<PropertyRow>,
@@ -755,7 +755,9 @@ impl<M: 'static> PropertyGrid<M> {
             selected: None,
             editing: None,
             edit: Edit::new(""),
-            memo: Memo::new("").word_wrap(true).scroll_bars(ScrollBars::None),
+            memo: Memo::new("")
+                .word_wrap(true)
+                .with_scroll_bars(ScrollBars::None),
             drop: None,
             scroll: Scroll::new(crate::scroll::Orientation::Vertical),
             name_width: 0,
@@ -862,7 +864,7 @@ impl<M: 'static> PropertyGrid<M> {
     }
 
     /// Selects the row with `id` and scrolls it into view, without sending a message.
-    pub fn select(&mut self, id: PropertyId) {
+    pub fn set_selected(&mut self, id: PropertyId) {
         if let Some(index) = self.visible_index(id) {
             if self.selected != Some(index) {
                 // A programmatic selection abandons an inline edit without committing it.
@@ -910,7 +912,7 @@ impl<M: 'static> PropertyGrid<M> {
     }
 
     /// Whether a drop-down list is open.
-    pub fn is_drop_down(&self) -> bool {
+    pub fn has_drop_down(&self) -> bool {
         self.drop.is_some()
     }
 
@@ -987,7 +989,7 @@ impl<M: 'static> PropertyGrid<M> {
     }
 
     /// Whether the description pane is shown.
-    pub fn description_visible(&self) -> bool {
+    pub fn has_visible_description(&self) -> bool {
         self.description_pane
     }
 
@@ -995,7 +997,7 @@ impl<M: 'static> PropertyGrid<M> {
     pub fn selected_description(&self) -> Option<&str> {
         self.selected
             .and_then(|index| self.visible_row(index))
-            .and_then(PropertyRow::description_text)
+            .and_then(PropertyRow::description)
     }
 
     /// Sends `message(id, value)` when the user commits a change.
@@ -1058,7 +1060,7 @@ impl<M: 'static> PropertyGrid<M> {
             .map(|row| row.display.clone())
             .unwrap_or_default();
         self.edit.set_text(text);
-        self.edit.select(0, 0);
+        self.edit.set_selection(0, 0);
         self.edit.clear_focus();
     }
 
@@ -2143,10 +2145,10 @@ impl<M: 'static> PropertyGrid<M> {
         let s = cx.scheme;
         let font = cx.text.font;
         let style = cx.ui_style();
-        let grey = !enabled || matches!(row.kind, PropertyKind::ReadOnly);
+        let gray = !enabled || matches!(row.kind, PropertyKind::ReadOnly);
         // The CB5 inspector draws values navy on the button face; the VS2002 categorized
         // view draws them in the window-text color on a white field.
-        let color = if grey {
+        let color = if gray {
             s.gray_text
         } else if categorized {
             s.window_text
@@ -2231,7 +2233,7 @@ impl<M: 'static> PropertyGrid<M> {
             bold,
             None,
         );
-        let Some(text) = row.description_text() else {
+        let Some(text) = row.description() else {
             cx.list().pop_clip();
             return;
         };

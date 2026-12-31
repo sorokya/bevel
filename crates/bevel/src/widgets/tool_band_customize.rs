@@ -190,12 +190,12 @@ impl<M: 'static> ToolBandCustomize<M> {
     }
 
     /// The visible tab: 0 for Toolbars, 1 for Commands.
-    pub fn tab(&self) -> usize {
+    pub fn selected_index(&self) -> usize {
         self.tab
     }
 
     /// Shows the Toolbars (0) or Commands (1) tab.
-    pub fn set_tab(&mut self, tab: usize) {
+    pub fn set_selected_index(&mut self, tab: usize) {
         self.tab = tab.min(1);
         if self.tab == 0 {
             self.selected_band.get_or_insert(0);
@@ -225,20 +225,20 @@ impl<M: 'static> ToolBandCustomize<M> {
     }
 
     /// Selects the band at `index`.
-    pub fn select_band(&mut self, index: usize) {
+    pub fn set_selected_band(&mut self, index: usize) {
         if index < self.model.bands.len() {
             self.selected_band = Some(index);
         }
     }
 
     /// Selects the command category at `index`.
-    pub fn select_category(&mut self, index: usize) {
+    pub fn set_selected_category(&mut self, index: usize) {
         self.selected_category = index;
         self.selected_command = None;
     }
 
     /// Selects the command at `index` in the category.
-    pub fn select_command(&mut self, index: usize) {
+    pub fn set_selected_command(&mut self, index: usize) {
         if self.commands().get(index).is_some() {
             self.selected_command = Some(index);
         }
@@ -275,7 +275,7 @@ impl<M: 'static> ToolBandCustomize<M> {
         if let Some(index) = self.selected_band
             && let Some(band) = self.model.bands.get_mut(index)
         {
-            self.editing = Some(band.title.clone());
+            self.editing = Some(band.caption.clone());
             self.drag = Drag::Rename;
         }
     }
@@ -367,7 +367,7 @@ impl<M: 'static> ToolBandCustomize<M> {
 
     fn activate(&mut self, hit: Hit, cx: &mut EventCx<'_, M>) {
         match hit {
-            Hit::Tab(tab) => self.set_tab(tab),
+            Hit::Tab(tab) => self.set_selected_index(tab),
             Hit::Band(index) => {
                 self.selected_band = Some(index);
             }
@@ -375,7 +375,7 @@ impl<M: 'static> ToolBandCustomize<M> {
                 self.selected_band = Some(index);
                 self.toggle_band(index);
             }
-            Hit::Category(index) => self.select_category(index),
+            Hit::Category(index) => self.set_selected_category(index),
             Hit::Command(index) => {
                 self.selected_command = Some(index);
             }
@@ -396,13 +396,13 @@ impl<M: 'static> ToolBandCustomize<M> {
                 let template = cx.strings.customize.custom_band.as_ref();
                 let mut n = self.model.bands.len() + 1;
                 let mut title = crate::strings::fill_template(template, n);
-                while self.model.bands.iter().any(|band| band.title == title) {
+                while self.model.bands.iter().any(|band| band.caption == title) {
                     n += 1;
                     title = crate::strings::fill_template(template, n);
                 }
                 self.model.bands.push(ToolBandEntry {
                     id: format!("band-{n}"),
-                    title,
+                    caption: title,
                     row: 0,
                     offset: 0,
                     visible: true,
@@ -600,7 +600,7 @@ impl<M: 'static> WidgetImpl<M> for ToolBandCustomize<M> {
                 {
                     text.as_str()
                 } else {
-                    band.title.as_str()
+                    band.caption.as_str()
                 };
                 cx.text(origin, caption, color, cx.ui_style(), None);
             }
@@ -689,13 +689,13 @@ impl<M: 'static> WidgetImpl<M> for ToolBandCustomize<M> {
                 }
                 cx.list().fill_rect(cell, s.button_face);
                 frame_rect(cx.list(), cell, s.button_shadow);
-                let text = cx.measure(&band.title, cx.ui_style());
+                let text = cx.measure(&band.caption, cx.ui_style());
                 cx.text(
                     Point::new(
                         cell.x + (cell.width - text.width).max(0) / 2,
                         cell.y + (cell.height - text.height) / 2,
                     ),
-                    &band.title,
+                    &band.caption,
                     s.button_text,
                     cx.ui_style(),
                     None,
@@ -830,7 +830,7 @@ impl<M: 'static> WidgetImpl<M> for ToolBandCustomize<M> {
                     {
                         let title = self.editing.take().unwrap_or_default();
                         if !title.trim().is_empty() {
-                            band.title = title;
+                            band.caption = title;
                         }
                     }
                     self.drag = Drag::None;
@@ -842,7 +842,7 @@ impl<M: 'static> WidgetImpl<M> for ToolBandCustomize<M> {
         } else {
             match event.key {
                 Key::Tab => {
-                    self.set_tab(1 - self.tab);
+                    self.set_selected_index(1 - self.tab);
                     cx.request_redraw();
                     true
                 }

@@ -1492,7 +1492,7 @@ mod tests {
             let list = form.add(
                 crate::widgets::ListBox::new()
                     .items(["Alpha", "Beta", "Gamma"])
-                    .selected(1)
+                    .with_selected(1)
                     .bounds(8, 50, 120, 80)
                     .on_change(|_| 2),
             );
@@ -1513,7 +1513,7 @@ mod tests {
                 .add_child(root, crate::widgets::TreeNode::new("Child"))
                 .expect("child");
             tree_widget.expand(root);
-            tree_widget.select(Some(child));
+            tree_widget.set_selected(Some(child));
             let tree = form.add(tree_widget);
             let mut tab_widget = crate::widgets::TabControl::new().tabs(["One", "Two"]);
             tab_widget.set_bounds(200, 140, 180, 80);
@@ -1525,13 +1525,13 @@ mod tests {
             let grid = form.add(grid_widget);
             let slider = form.add(
                 crate::widgets::TrackBar::horizontal()
-                    .range(0, 10)
-                    .position(4)
+                    .with_range(0, 10)
+                    .with_position(4)
                     .bounds(200, 240, 150, 40),
             );
             let progress = form.add(
                 crate::widgets::ProgressBar::horizontal()
-                    .position(50)
+                    .with_position(50)
                     .bounds(200, 290, 150, 16),
             );
             let scrollbar =
@@ -1539,7 +1539,7 @@ mod tests {
             let combo = form.add(
                 crate::widgets::ComboBox::new()
                     .items(["Red", "Green"])
-                    .selected(1)
+                    .with_selected(1)
                     .bounds(100, 100, 145, 21),
             );
             let group = form.add(crate::widgets::GroupBox::new("Group").bounds(400, 8, 160, 70));
@@ -1551,7 +1551,7 @@ mod tests {
             );
             let toolbar = form.add(
                 crate::widgets::ToolBar::new()
-                    .button(crate::widgets::ToolButton::new("New").on_click(|| 6))
+                    .button(crate::widgets::ToolButton::new("New").on_click(6))
                     .button(crate::widgets::ToolButton::check("Bold").down(true))
                     .bounds(400, 80, 160, 29),
             );
@@ -1776,8 +1776,7 @@ mod tests {
 
     #[test]
     fn bounds_are_physical_pixels_at_2x() {
-        let mut h =
-            crate::testing::Harness::<App>::with_scale(700, 520, 2).expect("headless harness");
+        let mut h = crate::testing::Harness::<App>::scaled(700, 520, 2).expect("headless harness");
         let update = h.accessibility_update().expect("initial tree");
         let (_, ok) = find_node(&update, AkRole::Button, "OK").expect("button");
         let bounds = ok.bounds().expect("bounds");

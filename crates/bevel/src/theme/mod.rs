@@ -47,12 +47,12 @@ fn load_classic() -> Result<Theme, crate::Error> {
 
 #[cfg(feature = "theme-xp")]
 fn load_xp() -> Result<Theme, crate::Error> {
-    Theme::xp()
+    Theme::try_xp()
 }
 
 #[cfg(feature = "theme-vista")]
 fn load_vista() -> Result<Theme, crate::Error> {
-    Theme::vista()
+    Theme::try_vista()
 }
 
 /// Every built-in theme enabled by the crate features, in chooser order: Classic, then XP

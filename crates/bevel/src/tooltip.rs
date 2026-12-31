@@ -123,7 +123,7 @@ impl Tooltip {
     }
 
     /// Sets the picture shown with the tooltip. A later call replaces it.
-    pub fn image(mut self, image: Image) -> Self {
+    pub fn with_image(mut self, image: Image) -> Self {
         self.image = Some(image);
         self
     }
@@ -149,7 +149,7 @@ impl Tooltip {
     }
 
     /// The picture, if one is set.
-    pub fn picture(&self) -> Option<&Image> {
+    pub fn image(&self) -> Option<&Image> {
         self.image.as_ref()
     }
 
@@ -179,6 +179,7 @@ impl From<&String> for Tooltip {
 
 /// Tooltip timing and wrapping, set with [`Ui::set_tooltip_options`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TooltipOptions {
     /// How long the pointer must rest on a widget before its hint appears.
     pub initial: Duration,
@@ -200,6 +201,37 @@ impl Default for TooltipOptions {
             autopop: DEFAULT_AUTOPOP_DELAY,
             max_width: 0,
         }
+    }
+}
+
+impl TooltipOptions {
+    /// The default timings: a short initial delay, reshow and autopop on.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets how long the pointer must rest before a hint appears.
+    pub fn initial(mut self, initial: Duration) -> Self {
+        self.initial = initial;
+        self
+    }
+
+    /// Sets how long the next hint waits when moving between tooled widgets.
+    pub fn reshow(mut self, reshow: Duration) -> Self {
+        self.reshow = reshow;
+        self
+    }
+
+    /// Sets how long a tooltip stays up while the pointer rests.
+    pub fn autopop(mut self, autopop: Duration) -> Self {
+        self.autopop = autopop;
+        self
+    }
+
+    /// Sets the wrapping width in logical pixels (zero uses the default cap).
+    pub fn max_width(mut self, width: i32) -> Self {
+        self.max_width = width;
+        self
     }
 }
 
@@ -500,14 +532,14 @@ impl<M: Send + 'static> Ui<M> {
             self.tooltip_options.initial
         };
         let lines = wrap_lines(self, content.lines(), self.tooltip_options.max_width);
-        let measured = measure(self, &lines, content.picture(), content.image_position);
+        let measured = measure(self, &lines, content.image(), content.image_position);
         let text = content.lines().join("\n");
         self.tooltip = Some(TooltipState {
             widget,
             form,
             text,
             lines,
-            image: content.picture().cloned(),
+            image: content.image().cloned(),
             image_position: content.image_position,
             content,
             point,

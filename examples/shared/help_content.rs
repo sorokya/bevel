@@ -332,7 +332,7 @@ scroll into view.
 let list = form.add(
     ListBox::new()
         .items([\"Alpha\", \"Bravo\", \"Charlie\"])
-        .selected(0)
+        .with_selected(0)
         .on_change(Msg::Picked),
 );
 ```
@@ -370,7 +370,7 @@ a simple list that is always open.
 let kind = form.add(
     ComboBox::new()
         .items([\"Document\", \"Picture\", \"Application\"])
-        .selected(0)
+        .with_selected(0)
         .bounds(72, 12, 160, 21)
         .on_change(Msg::Kind),
 );
@@ -933,7 +933,7 @@ bevel ships three looks. Classic is drawn in code from the Windows 98/2000 color
 metrics. XP and Vista are data: a manifest, a neutral atlas, a role map that gives every pixel
 two color roles and a blend, and color scheme files.
 
-Switch at run time with `ui.set_theme(Theme::xp()?)`, `Theme::vista()?` or `Theme::classic()`.
+Switch at run time with `ui.set_theme(Theme::try_xp()?)`, `Theme::try_vista()?` or `Theme::classic()`.
 The XP and Vista themes are behind the `theme-xp` and `theme-vista` features; the default
 feature set is Classic-only for size and startup.
 
@@ -1119,7 +1119,7 @@ order; the zone lays them out with splitters between them.
 
 ```
 let (panel, outline) = ui.dock_tool(host, \"Outline\", DockSide::Right, TreeView::new());
-ui.set_panel_dirty(panel, true);
+ui.set_dirty(panel, true);
 ui.close_panel(panel);
 ui.show_panel(panel);
 ```

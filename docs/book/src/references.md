@@ -18,8 +18,9 @@ reference material lives in the repository, not in this book:
   from the reference captures, what is derived from measured neighbors or the scheme
   palette, and what is still missing, widget by widget and state by state across Classic,
   XP, Vista and 2×. Art is always redrawn from original primitives, never copied.
-- [docs/api-review.md](../../../docs/api-review.md) — the public API consistency survey
-  behind DESIGN.md §3.5, with the rename batches.
+- [docs/api-conventions.md](../../../docs/api-conventions.md) — the public API conventions,
+  examples and documented exceptions; [CHANGELOG.md](../../../CHANGELOG.md) lists the
+  pre-0.1.0 renames.
 - [docs/testing.md](../../testing.md) — the full test matrix: in-process harness, Linux
   desktops in Docker, Chromium, and remote Windows/macOS runs.
 - [docs/performance.md](../../performance.md) — startup, idle memory and CPU, artifact

@@ -104,7 +104,7 @@ impl Application for Widgets {
                     .submenu(
                         "&File",
                         Menu::new()
-                            .item(MenuItem::new("&New").shortcut(bevel::Shortcut::ctrl('n')))
+                            .item(MenuItem::new("&New").with_shortcut(bevel::Shortcut::ctrl('n')))
                             .item(MenuItem::new("&Open...").enabled(false))
                             .separator()
                             .submenu("&Recent", Menu::new().item(MenuItem::new("&A file"))),
@@ -199,7 +199,7 @@ impl Application for Widgets {
         form.add(
             bevel::Memo::new("Memo\ntext")
                 .word_wrap(false)
-                .scroll_bars(bevel::ScrollBars::Both)
+                .with_scroll_bars(bevel::ScrollBars::Both)
                 .bounds(540, 88, 224, 48),
         );
 
@@ -207,13 +207,13 @@ impl Application for Widgets {
         let list = form.add(
             ListBox::new()
                 .items((0..20).map(|i| format!("Item {i}")))
-                .selected(1)
+                .with_selected(1)
                 .bounds(8, 142, 130, 100),
         );
         form.add(
             ListBox::new()
                 .items((0..6).map(|i| format!("Off {i}")))
-                .selected(2)
+                .with_selected(2)
                 .enabled(false)
                 .bounds(144, 142, 130, 60),
         );
@@ -221,14 +221,14 @@ impl Application for Widgets {
             ComboBox::new()
                 .style(DropDownList)
                 .items((0..10).map(|i| format!("Choice {i}")))
-                .selected(1)
+                .with_selected(1)
                 .bounds(144, 208, 130, 22),
         );
         form.add(
             ComboBox::new()
                 .style(DropDownList)
                 .items(["Off", "Two"])
-                .selected(0)
+                .with_selected(0)
                 .enabled(false)
                 .bounds(144, 236, 130, 22),
         );
@@ -244,8 +244,8 @@ impl Application for Widgets {
         );
         let header = form.add(
             Header::new()
-                .column(Column::new("Name").width(90))
-                .column(Column::new("Size").width(60))
+                .column(Column::new("Name").with_width(90))
+                .column(Column::new("Size").with_width(60))
                 .sort_indicator(Some((0, true)))
                 .align(Align::None)
                 .auto_size(false)
@@ -253,11 +253,11 @@ impl Application for Widgets {
         );
         let list_view = form.add(
             ListView::new()
-                .column(Column::new("Name").width(100))
+                .column(Column::new("Name").with_width(100))
                 .column(
                     Column::new("Size")
-                        .width(50)
-                        .alignment(bevel::Alignment::Right),
+                        .with_width(50)
+                        .with_alignment(bevel::Alignment::Right),
                 )
                 .items([
                     ListItem::new("readme.txt").subitem("4 KB"),
@@ -296,29 +296,29 @@ impl Application for Widgets {
         let vertical_scroll = form.add(
             ScrollBar::vertical()
                 .range(100, 40)
-                .position(20)
+                .with_position(20)
                 .bounds(280, 250, 17, 100),
         );
         let horizontal_scroll = form.add(
             ScrollBar::horizontal()
                 .range(100, 20)
-                .position(20)
+                .with_position(20)
                 .bounds(300, 250, 120, 17),
         );
         form.add(
             ProgressBar::horizontal()
-                .position(35)
+                .with_position(35)
                 .bounds(438, 250, 120, 16),
         );
         form.add(
             ProgressBar::horizontal()
-                .position(65)
+                .with_position(65)
                 .smooth(true)
                 .bounds(438, 270, 120, 16),
         );
         form.add(
             ProgressBar::vertical()
-                .position(40)
+                .with_position(40)
                 .bounds(566, 250, 16, 80),
         );
 
@@ -331,8 +331,8 @@ impl Application for Widgets {
                 TrackBar::vertical()
             };
             form.add(
-                bar.range(0, 2)
-                    .position(1)
+                bar.with_range(0, 2)
+                    .with_position(1)
                     .wide_channel(false)
                     .tick_marks(ticks)
                     .bounds(x, y, w, h),
@@ -355,24 +355,24 @@ impl Application for Widgets {
         let spin = form.add(
             SpinEdit::new()
                 .range(0, 10)
-                .value(3)
+                .with_value(3)
                 .bounds(560, 480, 121, 21),
         );
         let calendar = form.add(
             bevel::MonthCalendar::new()
-                .date(bevel::Date::new(2026, 12, 12))
+                .with_date(bevel::Date::new(2026, 12, 12))
                 .today(bevel::Date::new(2026, 12, 12))
                 .bounds(8, 340, 160, 147),
         );
         let picker = form.add(
             bevel::DateTimePicker::new(bevel::DtpStyle::ShortDate)
-                .date(Some(bevel::Date::new(2026, 12, 12)))
+                .with_date(Some(bevel::Date::new(2026, 12, 12)))
                 .show_none(true)
                 .bounds(180, 340, 92, 21),
         );
         let time_picker = form.add(
             bevel::DateTimePicker::new(bevel::DtpStyle::Time)
-                .time(Some(bevel::Time::new(10, 4, 1)))
+                .with_time(Some(bevel::Time::new(10, 4, 1)))
                 .bounds(180, 370, 92, 21),
         );
 
@@ -428,19 +428,19 @@ impl Application for Widgets {
     fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
 }
 
-fn centre(rect: Rect) -> Point {
+fn center(rect: Rect) -> Point {
     Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2)
 }
 
 fn hover<A: Application, W: Widget<A::Message>>(h: &mut Harness<A>, widget: Handle<W>) {
     let rect = h.widget_rect(widget).expect("the widget is shown");
-    h.pointer_move(centre(rect));
+    h.pointer_move(center(rect));
     h.render();
 }
 
 fn press<A: Application, W: Widget<A::Message>>(h: &mut Harness<A>, widget: Handle<W>) {
     let rect = h.widget_rect(widget).expect("the widget is shown");
-    let point = centre(rect);
+    let point = center(rect);
     h.pointer_move(point);
     h.pointer_down();
     h.render();
@@ -530,7 +530,7 @@ fn capture_widgets(h: &mut Harness<Widgets>) {
     h.render();
     h.ui()[radio_pressed].set_enabled(true);
 
-    h.ui()[edit].select(0, 4);
+    h.ui()[edit].set_selection(0, 4);
     h.focus_widget(edit);
     h.render();
 
@@ -552,11 +552,11 @@ fn capture_widgets(h: &mut Harness<Widgets>) {
     h.render();
     h.pointer_move(Point::new(page_rect.x + 110, page_rect.y + 8));
     h.render();
-    h.ui()[pages].set_active_page(1);
+    h.ui()[pages].set_selected_index(1);
     h.render();
     h.pointer_move(Point::new(page_rect.x + 20, page_rect.y + 8));
     h.render();
-    h.ui()[pages].set_active_page(2);
+    h.ui()[pages].set_selected_index(2);
     h.render();
     let tab_rect = h.widget_rect(tabs).expect("the tabs are shown");
     h.pointer_move(Point::new(tab_rect.x + 55, tab_rect.y + 8));
@@ -627,16 +627,16 @@ fn capture_widgets(h: &mut Harness<Widgets>) {
     // text editor's field and an open drop-down's list.
     h.render();
     h.focus_widget(grid);
-    h.ui()[grid].select(PropertyId::new(0));
+    h.ui()[grid].set_selected(PropertyId::new(0));
     h.press_key(Key::Enter, Modifiers::NONE);
     h.render();
     h.press_key(Key::Escape, Modifiers::NONE);
-    h.ui()[grid].select(PropertyId::new(2));
+    h.ui()[grid].set_selected(PropertyId::new(2));
     h.press_key(Key::Down, Modifiers::ALT);
     h.render();
     h.press_key(Key::Escape, Modifiers::NONE);
     h.render();
-    h.ui()[grid].select(PropertyId::new(4));
+    h.ui()[grid].set_selected(PropertyId::new(4));
     h.press_key(Key::Down, Modifiers::ALT);
     h.render();
     h.press_key(Key::Escape, Modifiers::NONE);
@@ -678,7 +678,7 @@ fn capture_widgets(h: &mut Harness<Widgets>) {
     // Lists: a selected row and a disabled field.
     h.focus_widget(list);
     h.render();
-    h.ui()[list_view].select(Some(0));
+    h.ui()[list_view].set_selected(Some(0));
     h.render();
 
     // Tree: closed, open, selected and the dotted line.
@@ -689,7 +689,7 @@ fn capture_widgets(h: &mut Harness<Widgets>) {
     h.ui()[tree_handle]
         .add_child(root, TreeNode::new("Child two"))
         .expect("the root takes children");
-    h.ui()[tree_handle].select(Some(root));
+    h.ui()[tree_handle].set_selected(Some(root));
     h.render();
     h.ui()[tree_handle].expand(root);
     h.render();
@@ -739,12 +739,12 @@ fn caption_buttons(h: &mut Harness<Frames>, form: bevel::FormId) -> (Rect, Rect,
 }
 
 fn hover_rect(h: &mut Harness<Frames>, rect: Rect) {
-    h.pointer_move(centre(rect));
+    h.pointer_move(center(rect));
     h.render();
 }
 
 fn press_rect(h: &mut Harness<Frames>, rect: Rect) {
-    let point = centre(rect);
+    let point = center(rect);
     h.pointer_move(point);
     h.pointer_down();
     h.render();
@@ -786,12 +786,12 @@ fn capture_frames(h: &mut Harness<Frames>) {
 
     // Maximize by clicking the maximize button (a press that lets go elsewhere does not
     // click), paint the restore button, then restore the same way.
-    h.click(centre(max));
+    h.click(center(max));
     h.render();
     let (_, restore, _) = caption_buttons(h, front);
     hover_rect(h, restore);
     press_rect(h, restore);
-    h.click(centre(restore));
+    h.click(center(restore));
     h.render();
 
     // Fixed dialogs: one with help, one without, and an inactive one behind.
@@ -860,7 +860,7 @@ fn capture_message_box(h: &mut Harness<Dialogs>) {
     h.render();
     // A modal box whose close button is disabled asks for `Window.CloseButtonSingle.Disabled`
     // (and `Window.CloseButton.Disabled` where XP resolves the name).
-    h.ui().message_box(
+    h.ui().message_dialog(
         owner,
         "Coverage.",
         "Message",
@@ -884,26 +884,26 @@ const PART_FALLBACKS: &[&str] = &[
 
 #[test]
 fn every_part_a_widget_requests_exists_in_xp_and_vista() {
-    let xp = Theme::xp().expect("the embedded XP theme loads");
-    let vista = Theme::vista().expect("the embedded Vista theme loads");
+    let xp = Theme::try_xp().expect("the embedded XP theme loads");
+    let vista = Theme::try_vista().expect("the embedded Vista theme loads");
 
     let ((), names) = record_requests(|| {
         let mut widgets = Harness::<Widgets>::new(820, 600).expect("a GPU adapter");
-        widgets.ui().set_theme(Theme::xp().expect("XP"));
+        widgets.ui().set_theme(Theme::try_xp().expect("XP"));
         capture_widgets(&mut widgets);
-        widgets.ui().set_theme(Theme::vista().expect("Vista"));
+        widgets.ui().set_theme(Theme::try_vista().expect("Vista"));
         capture_widgets(&mut widgets);
 
         let mut frames = Harness::<Frames>::new(560, 420).expect("a GPU adapter");
-        frames.ui().set_theme(Theme::xp().expect("XP"));
+        frames.ui().set_theme(Theme::try_xp().expect("XP"));
         capture_frames(&mut frames);
-        frames.ui().set_theme(Theme::vista().expect("Vista"));
+        frames.ui().set_theme(Theme::try_vista().expect("Vista"));
         capture_frames(&mut frames);
 
         let mut dialogs = Harness::<Dialogs>::new(460, 320).expect("a GPU adapter");
-        dialogs.ui().set_theme(Theme::xp().expect("XP"));
+        dialogs.ui().set_theme(Theme::try_xp().expect("XP"));
         capture_message_box(&mut dialogs);
-        dialogs.ui().set_theme(Theme::vista().expect("Vista"));
+        dialogs.ui().set_theme(Theme::try_vista().expect("Vista"));
         capture_message_box(&mut dialogs);
     });
 

@@ -42,7 +42,7 @@ const CLEAR: Color = Color::new(0, 0, 0, 0);
 const INK: Color = Color::rgb(0x202020);
 const WHITE: Color = Color::rgb(0xffffff);
 const SILVER: Color = Color::rgb(0xc0c0c0);
-const GREY: Color = Color::rgb(0x808080);
+const GRAY: Color = Color::rgb(0x808080);
 const BLUE: Color = Color::rgb(0x0000a0);
 const LIGHT_BLUE: Color = Color::rgb(0x80a0e0);
 const RED: Color = Color::rgb(0xc00000);
@@ -147,7 +147,7 @@ fn window_glyph(g: &mut Glyph, x: i32, y: i32, w: i32, h: i32, title: Color) {
     g.fill(x + 1, y + 1, w, h, WHITE);
     g.frame(x, y, w + 1, h + 1, INK);
     g.fill(x + 1, y + 1, w - 1, 4, title);
-    g.line(x + w, y + 1, x + 1, y + h, GREY);
+    g.line(x + w, y + 1, x + 1, y + h, GRAY);
 }
 
 fn toolbar_glyph() -> Image {
@@ -166,7 +166,7 @@ fn process_glyph() -> Image {
     g.frame(1, 1, 13, 10, INK);
     g.fill(2, 2, 12, 2, BLUE);
     g.fill(3, 5, 3, 2, GREEN);
-    g.fill(7, 5, 3, 2, GREY);
+    g.fill(7, 5, 3, 2, GRAY);
     g.fill(3, 8, 7, 1, SILVER);
     g.fill(6, 12, 4, 2, INK);
     g.image()
@@ -213,8 +213,8 @@ fn messages_glyph() -> Image {
     let mut g = Glyph::new();
     g.fill(2, 3, 12, 10, WHITE);
     g.frame(1, 2, 13, 11, INK);
-    g.line(1, 2, 7, 8, GREY);
-    g.line(13, 2, 7, 8, GREY);
+    g.line(1, 2, 7, 8, GRAY);
+    g.line(13, 2, 7, 8, GRAY);
     g.line(2, 12, 6, 8, SILVER);
     g.line(12, 12, 8, 8, SILVER);
     g.image()
@@ -233,11 +233,11 @@ fn options_glyph() -> Image {
     let mut g = Glyph::new();
     g.disc(7, 7, 5, SILVER);
     g.disc(7, 7, 3, WHITE);
-    g.disc(7, 7, 1, GREY);
+    g.disc(7, 7, 1, GRAY);
     for y in 2..13 {
         if y % 2 == 0 {
-            g.set(7, y, GREY);
-            g.set(10, y, GREY);
+            g.set(7, y, GRAY);
+            g.set(10, y, GRAY);
         }
     }
     g.image()
@@ -266,7 +266,7 @@ fn edit_glyph() -> Image {
     let mut g = Glyph::new();
     g.fill(1, 3, 14, 10, WHITE);
     g.frame(0, 2, 16, 12, INK);
-    g.fill(3, 5, 9, 1, GREY);
+    g.fill(3, 5, 9, 1, GRAY);
     g.fill(3, 8, 7, 1, SILVER);
     g.fill(3, 11, 5, 1, SILVER);
     g.image()
@@ -277,7 +277,7 @@ fn button_glyph() -> Image {
     g.fill(2, 5, 12, 7, SILVER);
     g.frame(1, 4, 14, 9, INK);
     g.fill(2, 5, 12, 1, WHITE);
-    g.fill(4, 8, 8, 1, GREY);
+    g.fill(4, 8, 8, 1, GRAY);
     g.image()
 }
 
@@ -293,9 +293,9 @@ fn static_glyph() -> Image {
 
 fn tree_glyph() -> Image {
     let mut g = Glyph::new();
-    g.line(4, 3, 4, 12, GREY);
-    g.line(4, 6, 7, 6, GREY);
-    g.line(4, 10, 7, 10, GREY);
+    g.line(4, 3, 4, 12, GRAY);
+    g.line(4, 6, 7, 6, GRAY);
+    g.line(4, 10, 7, 10, GRAY);
     g.fill(2, 2, 4, 3, BLUE);
     g.fill(8, 4, 6, 4, PAPER);
     g.frame(7, 3, 8, 6, INK);
@@ -309,9 +309,9 @@ fn menu_glyph() -> Image {
     g.fill(1, 4, 14, 10, SILVER);
     g.frame(0, 3, 16, 12, INK);
     g.fill(2, 5, 12, 1, WHITE);
-    g.fill(2, 7, 10, 1, GREY);
-    g.fill(2, 9, 8, 1, GREY);
-    g.fill(2, 11, 11, 1, GREY);
+    g.fill(2, 7, 10, 1, GRAY);
+    g.fill(2, 9, 8, 1, GRAY);
+    g.fill(2, 11, 11, 1, GRAY);
     g.image()
 }
 
@@ -341,7 +341,7 @@ fn combo_glyph() -> Image {
 fn dialog_glyph() -> Image {
     let mut g = Glyph::new();
     window_glyph(&mut g, 2, 1, 12, 13, GREEN);
-    g.fill(4, 8, 8, 1, GREY);
+    g.fill(4, 8, 8, 1, GRAY);
     g.fill(4, 10, 5, 1, SILVER);
     g.image()
 }
@@ -362,8 +362,8 @@ fn status_glyph() -> Image {
     g.fill(1, 5, 14, 7, SILVER);
     g.frame(0, 4, 16, 9, INK);
     g.fill(2, 6, 5, 4, PAPER);
-    g.fill(8, 7, 6, 1, GREY);
-    g.fill(8, 9, 4, 1, GREY);
+    g.fill(8, 7, 6, 1, GRAY);
+    g.fill(8, 9, 4, 1, GRAY);
     g.image()
 }
 

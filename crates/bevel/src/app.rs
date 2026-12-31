@@ -201,7 +201,7 @@ pub struct Ui<M> {
     /// Where a dragged splitter would go, in its form's client coordinates.
     pub(crate) drag_bar: Option<(FormId, Rect)>,
     /// Esc canceled the splitter drag in progress.
-    pub(crate) drag_cancelled: bool,
+    pub(crate) drag_canceled: bool,
     /// The app's timers (`set_timer`).
     pub(crate) app_timers: SlotMap<TimerId, AppTimer<M>>,
     /// Whether forms are virtual windows inside one host (web, tests and
@@ -569,7 +569,7 @@ impl<M: Send + 'static> Ui<M> {
             menu_hover: None,
             menu_button_hover: None,
             drag_bar: None,
-            drag_cancelled: false,
+            drag_canceled: false,
             clock_override: None,
             timers: Vec::new(),
             tooltip: None,
@@ -653,6 +653,7 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// Sets a form's caption.
+    #[doc(alias = "title")]
     pub fn set_caption(&mut self, form: FormId, caption: impl Into<String>) {
         if let Some(form) = self.forms.get_mut(form) {
             form.caption = caption.into();
@@ -660,11 +661,27 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
-    /// Resizes a form's outer rectangle and lays it out again, as a window resize does.
+    /// Resizes a form's outer rectangle, keeping its position, and lays it out again, as a
+    /// window resize does.
     pub fn set_form_size(&mut self, form: FormId, width: i32, height: i32) {
         let size = Size::new(width.max(80), height.max(60));
         if let Some(f) = self.forms.get_mut(form) {
             f.bounds = Rect::from_origin_size(f.bounds.origin(), size);
+            self.invalidate(form);
+            self.dirty = true;
+        }
+    }
+
+    /// Moves and resizes a form's outer rectangle and lays it out again, as a window
+    /// move/resize does. [`set_form_size`](Self::set_form_size) is the size-only shorthand.
+    pub fn set_form_bounds(&mut self, form: FormId, x: i32, y: i32, width: i32, height: i32) {
+        let origin = Point::new(x, y);
+        let bounds = Rect::from_origin_size(origin, Size::new(width.max(80), height.max(60)));
+        if let Some(f) = self.forms.get_mut(form) {
+            if f.bounds.origin() != origin {
+                f.positioned = true;
+            }
+            f.bounds = bounds;
             self.invalidate(form);
             self.dirty = true;
         }
@@ -1654,7 +1671,7 @@ impl<M: Send + 'static> Ui<M> {
         panel: crate::DockPanel,
         content: W,
     ) -> (Handle<crate::DockPanel>, Handle<W>) {
-        self.dock_add(host, panel, crate::DockSide::Centre, true, content)
+        self.dock_add(host, panel, crate::DockSide::Center, true, content)
     }
 
     fn dock_add<W: Widget<M>>(
@@ -1665,8 +1682,8 @@ impl<M: Send + 'static> Ui<M> {
         document: bool,
         content: W,
     ) -> (Handle<crate::DockPanel>, Handle<W>) {
-        let title = panel.title().to_owned();
-        let hint = panel.hint_text().to_owned();
+        let title = panel.caption().to_owned();
+        let hint = panel.hint().to_owned();
         let badge = panel.badge_content().cloned();
         let id = panel.panel_id().to_owned();
         let closable = panel.is_closable();
@@ -1738,7 +1755,7 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// Moves a dock panel to `target`'s group or to an edge. `DockSide::Tabbed` joins the
-    /// target panel's group; `DockSide::Centre` makes it a document. Silent.
+    /// target panel's group; `DockSide::Center` makes it a document. Silent.
     pub fn dock_to(
         &mut self,
         panel: Handle<crate::DockPanel>,
@@ -1907,20 +1924,20 @@ impl<M: Send + 'static> Ui<M> {
     /// tool caption, bottom/auto-hide tabs, document tab (with any dirty marker) and the
     /// floating tool window's caption. Silent, like every programmatic setter.
     ///
-    /// [`DockPanel::set_title`](crate::DockPanel::set_title) also updates the host on the
+    /// [`DockPanel::set_caption`](crate::DockPanel::set_caption) also updates the host on the
     /// next sync; this method does it immediately.
-    pub fn set_panel_title(&mut self, panel: Handle<crate::DockPanel>, title: impl Into<String>) {
+    pub fn set_panel_caption(&mut self, panel: Handle<crate::DockPanel>, title: impl Into<String>) {
         let title = title.into();
         let Some(entry) = self.widgets.get_mut(panel.id) else {
             return;
         };
         if let Some(widget) = downcast_mut::<M, crate::DockPanel>(&mut *entry.widget) {
-            if widget.title() == title {
+            if widget.caption() == title {
                 // A repeated title must not invalidate the form and force a
                 // full relayout while the user types in a record field.
                 return;
             }
-            widget.set_title(title);
+            widget.set_caption(title);
         }
         let form = entry.form;
         self.invalidate(form);
@@ -1933,7 +1950,7 @@ impl<M: Send + 'static> Ui<M> {
             self.widgets.get(panel).and_then(|entry| {
                 downcast_ref::<M, crate::DockPanel>(&*entry.widget).map(|widget| {
                     (
-                        widget.title().to_owned(),
+                        widget.caption().to_owned(),
                         widget.is_preview(),
                         widget.is_tab_pinned(),
                         widget.badge_content().cloned(),
@@ -1950,7 +1967,7 @@ impl<M: Send + 'static> Ui<M> {
             if let Some(entry) = self.widgets.get_mut(host)
                 && let Some(host_widget) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
             {
-                host_widget.set_panel_title(panel, title.clone());
+                host_widget.set_panel_caption(panel, title.clone());
                 host_widget.set_panel_preview(panel, preview);
                 host_widget.set_panel_tab_pinned(panel, tab_pinned);
                 host_widget.set_panel_badge(panel, badge);
@@ -2021,7 +2038,7 @@ impl<M: Send + 'static> Ui<M> {
     /// Marks a panel modified or saved. The host draws its configured
     /// [`DirtyMarker`](crate::DirtyMarker)
     /// (a " *" suffix with [`DirtyMarker::Star`](crate::DirtyMarker::Star)). Silent.
-    pub fn set_panel_dirty(&mut self, panel: Handle<crate::DockPanel>, dirty: bool) {
+    pub fn set_dirty(&mut self, panel: Handle<crate::DockPanel>, dirty: bool) {
         if let Some(entry) = self.widgets.get_mut(panel.id) {
             if let Some(widget) = downcast_mut::<M, crate::DockPanel>(&mut *entry.widget) {
                 widget.set_dirty(dirty);
@@ -2137,10 +2154,10 @@ impl<M: Send + 'static> Ui<M> {
         &mut self,
         host: Handle<crate::DockHost<M>>,
         layout: &crate::DockLayout,
-    ) {
-        self.with_dock(host, |host| {
-            host.apply_layout(layout);
-        });
+    ) -> bool {
+        let changed = self
+            .with_dock(host, |host| host.apply_layout(layout))
+            .unwrap_or(false);
         let flags = self
             .widgets
             .get(host.id)
@@ -2157,6 +2174,7 @@ impl<M: Send + 'static> Ui<M> {
                 }
             }
         }
+        changed
     }
 
     /// The host's arrangement as RON (see [`DockLayout::save`](crate::DockLayout::save)).
@@ -2164,11 +2182,11 @@ impl<M: Send + 'static> Ui<M> {
         self.dock_layout(host).map(|layout| layout.save())
     }
 
-    /// Restores the arrangement at the host's first layout. Silent.
-    pub fn reset_dock_layout(&mut self, host: Handle<crate::DockHost<M>>) {
-        self.with_dock(host, |host| {
-            host.reset_layout();
-        });
+    /// Restores the arrangement at the host's first layout. Silent. Returns whether
+    /// anything changed.
+    pub fn reset_dock_layout(&mut self, host: Handle<crate::DockHost<M>>) -> bool {
+        self.with_dock(host, |host| host.reset_layout())
+            .unwrap_or(false)
     }
 
     /// The band host's current arrangement.
@@ -2180,18 +2198,19 @@ impl<M: Send + 'static> Ui<M> {
         downcast_ref::<M, crate::ToolBand<M>>(&*entry.widget).map(crate::ToolBand::layout)
     }
 
-    /// Applies a saved band arrangement. Silent.
+    /// Applies a saved band arrangement. Silent. Returns whether anything changed.
     pub fn apply_tool_band_layout(
         &mut self,
         host: Handle<crate::ToolBand<M>>,
         layout: &crate::ToolBandLayout,
-    ) {
+    ) -> bool {
         let form = self.widgets.get(host.id).map(|entry| entry.form);
         let Some(entry) = self.widgets.get_mut(host.id) else {
-            return;
+            return false;
         };
+        let mut changed = false;
         if let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget) {
-            host.apply_layout(layout);
+            changed = host.apply_layout(layout);
         }
         // Push the saved flags into the toolbars (the host cannot see their buttons).
         for saved in &layout.bands {
@@ -2208,7 +2227,7 @@ impl<M: Send + 'static> Ui<M> {
             if let Some(entry) = self.widgets.get_mut(widget)
                 && let Some(bar) = downcast_mut::<M, crate::ToolBar<M>>(&mut *entry.widget)
             {
-                bar.set_band_title(saved.title.clone());
+                bar.set_band_caption(saved.caption.clone());
                 bar.base_mut().visible = saved.visible;
                 for (visible, slot) in saved.buttons.iter().zip(slots) {
                     bar.set_button_visible(slot, *visible);
@@ -2218,6 +2237,7 @@ impl<M: Send + 'static> Ui<M> {
         if let Some(form) = form {
             self.invalidate(form);
         }
+        changed
     }
 
     /// The band host's arrangement as RON.
@@ -2225,18 +2245,19 @@ impl<M: Send + 'static> Ui<M> {
         self.tool_band_layout(host).map(|layout| layout.save())
     }
 
-    /// Restores the band arrangement at the host's first layout. Silent.
-    pub fn reset_tool_band_layout(&mut self, host: Handle<crate::ToolBand<M>>) {
+    /// Restores the band arrangement at the host's first layout. Silent. Returns whether
+    /// anything changed.
+    pub fn reset_tool_band_layout(&mut self, host: Handle<crate::ToolBand<M>>) -> bool {
         let form = self.widgets.get(host.id).map(|entry| entry.form);
         let Some(entry) = self.widgets.get_mut(host.id) else {
-            return;
+            return false;
         };
-        if let Some(host) = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget) {
-            host.reset_layout();
-        }
+        let changed = downcast_mut::<M, crate::ToolBand<M>>(&mut *entry.widget)
+            .is_some_and(crate::ToolBand::reset_layout);
         if let Some(form) = form {
             self.invalidate(form);
         }
+        changed
     }
 
     /// Shows or hides a band and keeps the host's layout in step.
@@ -2316,22 +2337,37 @@ impl<M: Send + 'static> Ui<M> {
         downcast_ref::<M, crate::ComponentPalette<M>>(&*entry.widget).map(|p| p.layout())
     }
 
-    /// Applies a saved palette arrangement. Silent.
+    /// Applies a saved palette arrangement. Silent. Returns whether anything changed.
     pub fn apply_palette_layout(
         &mut self,
         palette: Handle<crate::ComponentPalette<M>>,
         layout: &crate::PaletteLayout,
-    ) {
+    ) -> bool {
         let form = self.widgets.get(palette.id).map(|entry| entry.form);
         let Some(entry) = self.widgets.get_mut(palette.id) else {
-            return;
+            return false;
         };
-        if let Some(palette) = downcast_mut::<M, crate::ComponentPalette<M>>(&mut *entry.widget) {
-            palette.set_layout(layout);
-        }
+        let changed = downcast_mut::<M, crate::ComponentPalette<M>>(&mut *entry.widget)
+            .is_some_and(|palette| palette.apply_layout(layout));
         if let Some(form) = form {
             self.invalidate(form);
         }
+        changed
+    }
+
+    /// Restores the palette arrangement it first had. Silent. Returns whether anything
+    /// changed.
+    pub fn reset_palette_layout(&mut self, palette: Handle<crate::ComponentPalette<M>>) -> bool {
+        let form = self.widgets.get(palette.id).map(|entry| entry.form);
+        let Some(entry) = self.widgets.get_mut(palette.id) else {
+            return false;
+        };
+        let changed = downcast_mut::<M, crate::ComponentPalette<M>>(&mut *entry.widget)
+            .is_some_and(crate::ComponentPalette::reset_layout);
+        if let Some(form) = form {
+            self.invalidate(form);
+        }
+        changed
     }
 
     /// The palette's arrangement as RON (see [`PaletteLayout::save`](crate::PaletteLayout::save)).
@@ -2343,7 +2379,7 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// Shows the modal Palette Properties dialog for `palette`. Every edit sends
-    /// `PalettePropertiesEvent::Changed` through `message`; Cancel sends `Cancelled` so the
+    /// `PalettePropertiesEvent::Changed` through `message`; Cancel sends `Canceled` so the
     /// app can restore the arrangement the palette had.
     pub fn palette_properties(
         &mut self,
@@ -2356,7 +2392,7 @@ impl<M: Send + 'static> Ui<M> {
             .widgets
             .get(palette.id)
             .and_then(|entry| downcast_ref::<M, crate::ComponentPalette<M>>(&*entry.widget))
-            .and_then(|palette| palette.images_list().cloned());
+            .and_then(|palette| palette.images().cloned());
         let mut dialog = crate::PaletteProperties::new(layout)
             .align(Align::Client)
             .on_event(message);
@@ -2452,25 +2488,25 @@ impl<M: Send + 'static> Ui<M> {
                     if let Some(widget) = self.widgets.get_mut(id)
                         && let Some(bar) = downcast_mut::<M, crate::ToolBar<M>>(&mut *widget.widget)
                     {
-                        bar.set_band_title(saved.title.clone());
+                        bar.set_band_caption(saved.caption.clone());
                         bar.base_mut().visible = saved.visible;
                     }
                     if let Some(host_entry) = self.widgets.get_mut(host.id)
                         && let Some(host) =
                             downcast_mut::<M, crate::ToolBand<M>>(&mut *host_entry.widget)
                     {
-                        host.set_band_title(&saved.id, saved.title.clone());
+                        host.set_band_caption(&saved.id, saved.caption.clone());
                         host.set_band_visible(&saved.id, saved.visible);
                     }
                 }
                 None => {
                     let mut bar = crate::ToolBar::new()
-                        .band(saved.id.clone(), saved.title.clone())
+                        .band(saved.id.clone(), saved.caption.clone())
                         .band_row(saved.row)
                         .band_offset(saved.offset)
                         .visible(saved.visible);
                     if let Some(images) = images.clone() {
-                        bar = bar.images(images);
+                        bar = bar.with_images(images);
                     }
                     bar.base_mut().align = Align::None;
                     self.add(host, bar);
@@ -3000,7 +3036,7 @@ impl<M: Send + 'static> Ui<M> {
         window: crate::MdiChild,
         content: W,
     ) -> (Handle<crate::MdiChild>, Handle<W>) {
-        let title = window.title().to_owned();
+        let title = window.caption().to_owned();
         let child = self.add(host, window);
         let content = self.add(child, content);
         if let Some(entry) = self.widgets.get_mut(content.id) {
@@ -3049,7 +3085,7 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// Renames an MDI child; silent.
-    pub fn mdi_set_title(
+    pub fn mdi_set_caption(
         &mut self,
         host: Handle<crate::MdiHost<M>>,
         window: crate::MdiWindowId,
@@ -3066,7 +3102,7 @@ impl<M: Send + 'static> Ui<M> {
             && let Some(entry) = self.widgets.get_mut(child)
             && let Some(child) = downcast_mut::<M, crate::MdiChild>(&mut *entry.widget)
         {
-            child.set_title(title);
+            child.set_caption(title);
         }
     }
 
@@ -4401,10 +4437,10 @@ impl<M: Send + 'static> Ui<M> {
             } => {
                 use crate::widget::DragPhase;
                 if phase == DragPhase::Start {
-                    self.drag_cancelled = false;
+                    self.drag_canceled = false;
                 }
                 // Esc ended the drag: ignore the rest of it.
-                if self.drag_cancelled {
+                if self.drag_canceled {
                     self.drag_bar = None;
                     self.request_redraw(form);
                     return;
@@ -4765,6 +4801,7 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
     }
 
     /// The text in the form's caption bar.
+    #[doc(alias = "title")]
     pub fn caption(mut self, caption: impl Into<String>) -> Self {
         self.form().caption = caption.into();
         self
@@ -4929,6 +4966,25 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
         self
     }
 
+    /// The form's outer rectangle (position and size) in logical pixels. The rectangle
+    /// API; [`position`](Self::position) and [`size`](Self::size) are shorthands for its
+    /// two halves.
+    pub fn bounds(mut self, x: i32, y: i32, width: i32, height: i32) -> Self {
+        let size = Size::new(width, height);
+        let bounds = Rect::from_origin_size(Point::new(x, y), size);
+        let form = self.form();
+        form.bounds = bounds;
+        form.design_size = size;
+        form.positioned = true;
+        form.laid_out = None;
+        for entry in self.ui.widgets.values_mut() {
+            if entry.form == self.id {
+                entry.widget.base_mut().design_parent = None;
+            }
+        }
+        self
+    }
+
     /// The form's position in logical pixels. Without one, the platform places it.
     pub fn position(mut self, x: i32, y: i32) -> Self {
         let form = self.form();
@@ -4944,6 +5000,12 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
         M: Clone + 'static,
     {
         self.form().on_close = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when the user asks to close the form.
+    pub fn on_close_with(mut self, message: impl Fn() -> M + 'static) -> Self {
+        self.form().on_close = Some(Box::new(message));
         self
     }
 
@@ -5137,7 +5199,7 @@ mod tests {
 
         #[cfg(feature = "theme-xp")]
         {
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             assert_eq!(
                 ui.font_for(TextRole::Ui).unwrap().name(),
                 "bevel Classic Sans",
@@ -5154,7 +5216,7 @@ mod tests {
 
         #[cfg(feature = "theme-vista")]
         {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             assert_eq!(
                 ui.font_for(TextRole::Ui).unwrap().name(),
                 "bevel Vista UI Sans"

@@ -203,8 +203,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             ThemeChoice::Classic => Theme::classic(),
-            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 }
@@ -342,7 +342,7 @@ fn build_menu(items: &[MenuItemModel]) -> Menu<Msg> {
             .checked(item.checked)
             .enabled(item.enabled);
         if let Some(shortcut) = item.shortcut {
-            entry = entry.shortcut(shortcut);
+            entry = entry.with_shortcut(shortcut);
         }
         if !item.children.is_empty() {
             entry.set_submenu(build_menu(&item.children));
@@ -1089,7 +1089,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                         .item(
                             item("&Project...", Msg::NewProject)
                                 .image(icon::NEW_PROJECT)
-                                .shortcut(Shortcut::new(
+                                .with_shortcut(Shortcut::new(
                                     Key::Char('n'),
                                     Modifiers {
                                         ctrl: true,
@@ -1101,7 +1101,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                         .item(
                             item("&File...", Msg::NewFile)
                                 .image(icon::NEW_FILE)
-                                .shortcut(Shortcut::ctrl('n')),
+                                .with_shortcut(Shortcut::ctrl('n')),
                         ),
                 )
                 .submenu(
@@ -1110,7 +1110,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                         .item(
                             item("&Project...", Msg::OpenProject)
                                 .image(icon::OPEN)
-                                .shortcut(Shortcut::new(
+                                .with_shortcut(Shortcut::new(
                                     Key::Char('o'),
                                     Modifiers {
                                         ctrl: true,
@@ -1122,7 +1122,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                         .item(
                             item("&File...", Msg::ShowOpen)
                                 .image(icon::OPEN)
-                                .shortcut(Shortcut::ctrl('o')),
+                                .with_shortcut(Shortcut::ctrl('o')),
                         ),
                 )
                 .separator()
@@ -1132,12 +1132,12 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     item("&Save Form1.cs", Msg::Save)
                         .image(icon::SAVE)
-                        .shortcut(Shortcut::ctrl('s')),
+                        .with_shortcut(Shortcut::ctrl('s')),
                 )
                 .item(
                     item("Save A&ll", Msg::SaveAll)
                         .image(icon::SAVE_ALL)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Char('s'),
                             Modifiers {
                                 ctrl: true,
@@ -1157,40 +1157,43 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&Undo")
                         .image(icon::UNDO)
-                        .shortcut(Shortcut::ctrl('z'))
+                        .with_shortcut(Shortcut::ctrl('z'))
                         .on_click(Msg::Undo),
                 )
                 .item(
                     MenuItem::new("&Redo")
                         .image(icon::REDO)
-                        .shortcut(Shortcut::ctrl('y'))
+                        .with_shortcut(Shortcut::ctrl('y'))
                         .on_click(Msg::Redo),
                 )
                 .separator()
                 .item(
                     item("Cu&t", Msg::Status("Cut"))
                         .image(icon::CUT)
-                        .shortcut(Shortcut::ctrl('x')),
+                        .with_shortcut(Shortcut::ctrl('x')),
                 )
                 .item(
                     item("&Copy", Msg::Status("Copy"))
                         .image(icon::COPY)
-                        .shortcut(Shortcut::ctrl('c')),
+                        .with_shortcut(Shortcut::ctrl('c')),
                 )
                 .item(
                     item("&Paste", Msg::Status("Paste"))
                         .image(icon::PASTE)
-                        .shortcut(Shortcut::ctrl('v')),
+                        .with_shortcut(Shortcut::ctrl('v')),
                 )
                 .item(
                     MenuItem::new("&Delete")
-                        .shortcut(Shortcut::key(Key::Delete))
+                        .with_shortcut(Shortcut::key(Key::Delete))
                         .on_click(Msg::DeleteSelection),
                 )
                 .separator()
-                .item(item("Select &All", Msg::Status("Select All")).shortcut(Shortcut::ctrl('a')))
+                .item(
+                    item("Select &All", Msg::Status("Select All"))
+                        .with_shortcut(Shortcut::ctrl('a')),
+                )
                 .separator()
-                .item(item("&Go To...", Msg::Status("Go To")).shortcut(Shortcut::ctrl('g')))
+                .item(item("&Go To...", Msg::Status("Go To")).with_shortcut(Shortcut::ctrl('g')))
                 .separator()
                 .submenu(
                     "Find and &Replace",
@@ -1198,33 +1201,38 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                         .item(
                             item("&Find...", Msg::ShowFind)
                                 .image(icon::FIND)
-                                .shortcut(Shortcut::ctrl('f')),
+                                .with_shortcut(Shortcut::ctrl('f')),
                         )
-                        .item(item("Find in &Files...", Msg::ShowFindInFiles).shortcut(
-                            Shortcut::new(
-                                Key::Char('f'),
-                                Modifiers {
-                                    ctrl: true,
-                                    shift: true,
-                                    ..Modifiers::NONE
-                                },
+                        .item(
+                            item("Find in &Files...", Msg::ShowFindInFiles).with_shortcut(
+                                Shortcut::new(
+                                    Key::Char('f'),
+                                    Modifiers {
+                                        ctrl: true,
+                                        shift: true,
+                                        ..Modifiers::NONE
+                                    },
+                                ),
                             ),
-                        ))
-                        .item(item("&Replace...", Msg::ShowReplace).shortcut(Shortcut::ctrl('h')))
+                        )
+                        .item(
+                            item("&Replace...", Msg::ShowReplace)
+                                .with_shortcut(Shortcut::ctrl('h')),
+                        )
                         .separator()
                         .item(
                             MenuItem::new("Find &Symbol...")
-                                .shortcut(Shortcut::new(Key::F(12), Modifiers::ALT))
+                                .with_shortcut(Shortcut::new(Key::F(12), Modifiers::ALT))
                                 .on_click(Msg::ShowFindSymbol),
                         ),
                 )
                 .item(
                     item("Next Find &Result", Msg::NextFindResult(true))
-                        .shortcut(Shortcut::key(Key::F(4))),
+                        .with_shortcut(Shortcut::key(Key::F(4))),
                 )
                 .item(
                     item("Previous Find Res&ult", Msg::NextFindResult(false))
-                        .shortcut(Shortcut::new(Key::F(4), Modifiers::SHIFT)),
+                        .with_shortcut(Shortcut::new(Key::F(4), Modifiers::SHIFT)),
                 ),
         )
         .submenu(
@@ -1233,14 +1241,14 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&Toolbox")
                         .image(icon::TOOLBOX)
-                        .shortcut(Shortcut::new(Key::F(12), Modifiers::NONE))
+                        .with_shortcut(Shortcut::new(Key::F(12), Modifiers::NONE))
                         .checked(true)
                         .on_click(Msg::TogglePane("toolbox")),
                 )
                 .item(
                     MenuItem::new("&Server Explorer")
                         .image(icon::SERVER)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Char('s'),
                             Modifiers {
                                 ctrl: true,
@@ -1254,7 +1262,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&Solution Explorer")
                         .image(icon::SOLUTION)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::F(11),
                             Modifiers {
                                 ctrl: true,
@@ -1269,7 +1277,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&Class View")
                         .image(icon::CLASS)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::F(11),
                             Modifiers {
                                 ctrl: true,
@@ -1289,7 +1297,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&Output")
                         .image(icon::OUTPUT)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Char('o'),
                             Modifiers {
                                 ctrl: true,
@@ -1303,7 +1311,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&Task List")
                         .image(icon::TASK)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::F(2),
                             Modifiers {
                                 ctrl: true,
@@ -1317,7 +1325,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&Find Results")
                         .image(icon::FIND)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::F(2),
                             Modifiers {
                                 ctrl: true,
@@ -1333,7 +1341,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                     Menu::new()
                         .item(
                             MenuItem::new("&Object Browser")
-                                .shortcut(Shortcut::new(
+                                .with_shortcut(Shortcut::new(
                                     Key::Char('j'),
                                     Modifiers {
                                         ctrl: true,
@@ -1345,7 +1353,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                         )
                         .item(
                             MenuItem::new("&Command Window")
-                                .shortcut(Shortcut::new(
+                                .with_shortcut(Shortcut::new(
                                     Key::Char('a'),
                                     Modifiers {
                                         ctrl: true,
@@ -1393,12 +1401,12 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .separator()
                 .item(
                     MenuItem::new("&Next Error")
-                        .shortcut(Shortcut::key(Key::F(8)))
+                        .with_shortcut(Shortcut::key(Key::F(8)))
                         .on_click(Msg::NextBuildError),
                 )
                 .item(
                     MenuItem::new("&Previous Error")
-                        .shortcut(Shortcut::new(Key::F(8), Modifiers::SHIFT))
+                        .with_shortcut(Shortcut::new(Key::F(8), Modifiers::SHIFT))
                         .on_click(Msg::PreviousBuildError),
                 ),
         )
@@ -1441,7 +1449,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     item("&Build Solution", Msg::BuildSolution)
                         .image(icon::BUILD)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Char('b'),
                             Modifiers {
                                 ctrl: true,
@@ -1460,12 +1468,12 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     item("Build &Selection", Msg::BuildSolution)
                         .image(icon::BUILD_SELECTION)
-                        .shortcut(Shortcut::new(Key::F(6), Modifiers::SHIFT)),
+                        .with_shortcut(Shortcut::new(Key::F(6), Modifiers::SHIFT)),
                 )
                 .item(
                     item("&Cancel Build", Msg::Status("Cancel Build"))
                         .image(icon::CANCEL_BUILD)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Char('c'),
                             Modifiers {
                                 ctrl: true,
@@ -1486,7 +1494,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     item("&Start", Msg::StartDebugging)
                         .image(icon::START)
-                        .shortcut(Shortcut::key(Key::F(5)))
+                        .with_shortcut(Shortcut::key(Key::F(5)))
                         .default(true),
                 )
                 .item(
@@ -1495,7 +1503,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                         Msg::Status("Start Without Debugging"),
                     )
                     .image(icon::START)
-                    .shortcut(Shortcut::new(Key::F(5), Modifiers::CTRL)),
+                    .with_shortcut(Shortcut::new(Key::F(5), Modifiers::CTRL)),
                 )
                 .separator()
                 .item(item("&Processes...", Msg::Status("Processes")).image(icon::SERVER))
@@ -1503,33 +1511,33 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     item("&Step Into", Msg::StepInto)
                         .image(icon::START)
-                        .shortcut(Shortcut::key(Key::F(11))),
+                        .with_shortcut(Shortcut::key(Key::F(11))),
                 )
                 .item(
                     item("Step &Over", Msg::StepOver)
                         .image(icon::START)
-                        .shortcut(Shortcut::key(Key::F(10))),
+                        .with_shortcut(Shortcut::key(Key::F(10))),
                 )
                 .item(
                     item("Step &Out", Msg::StepOut)
                         .image(icon::START)
-                        .shortcut(Shortcut::new(Key::F(11), Modifiers::SHIFT)),
+                        .with_shortcut(Shortcut::new(Key::F(11), Modifiers::SHIFT)),
                 )
                 .separator()
                 .item(
                     item("Toggle &Breakpoint", Msg::ToggleBreakpoint)
                         .image(icon::BREAK)
-                        .shortcut(Shortcut::key(Key::F(9))),
+                        .with_shortcut(Shortcut::key(Key::F(9))),
                 )
                 .item(
                     item("&Stop Debugging", Msg::StopDebugging)
                         .image(icon::STOP)
-                        .shortcut(Shortcut::new(Key::F(5), Modifiers::SHIFT)),
+                        .with_shortcut(Shortcut::new(Key::F(5), Modifiers::SHIFT)),
                 )
                 .separator()
                 .item(
                     item("&QuickWatch...", Msg::ShowQuickWatch)
-                        .shortcut(Shortcut::new(Key::F(9), Modifiers::SHIFT)),
+                        .with_shortcut(Shortcut::new(Key::F(9), Modifiers::SHIFT)),
                 )
                 .separator()
                 .submenu(
@@ -1537,17 +1545,17 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                     Menu::new()
                         .item(
                             item("&Disassembly", Msg::ShowDisassembly)
-                                .shortcut(Shortcut::new(Key::Char('8'), Modifiers::ALT)),
+                                .with_shortcut(Shortcut::new(Key::Char('8'), Modifiers::ALT)),
                         )
                         .item(
                             item("&Registers", Msg::ShowRegisters)
-                                .shortcut(Shortcut::new(Key::Char('5'), Modifiers::ALT)),
+                                .with_shortcut(Shortcut::new(Key::Char('5'), Modifiers::ALT)),
                         )
                         .submenu(
                             "&Memory",
                             Menu::new().item(
                                 item("Memory &1", Msg::ShowMemory)
-                                    .shortcut(Shortcut::new(Key::Char('6'), Modifiers::ALT)),
+                                    .with_shortcut(Shortcut::new(Key::Char('6'), Modifiers::ALT)),
                             ),
                         ),
                 )
@@ -1575,7 +1583,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 Menu::new()
                     .item(
                         MenuItem::new("&Macro Explorer")
-                            .shortcut(Shortcut::new(Key::F(8), Modifiers::ALT))
+                            .with_shortcut(Shortcut::new(Key::F(8), Modifiers::ALT))
                             .on_click(Msg::ShowMacroExplorer),
                     )
                     .separator()
@@ -1601,7 +1609,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
         Menu::new()
             .item(
                 item("&Contents", Msg::Help(HelpMsg::Show(HelpWindow::Contents)))
-                    .shortcut(Shortcut::key(Key::F(1))),
+                    .with_shortcut(Shortcut::key(Key::F(1))),
             )
             .item(item("&Index", Msg::Help(HelpMsg::Show(HelpWindow::Index))))
             .item(item(
@@ -1613,7 +1621,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                     "&Dynamic Help",
                     Msg::Help(HelpMsg::Show(HelpWindow::Dynamic)),
                 )
-                .shortcut(Shortcut::new(Key::F(1), Modifiers::CTRL)),
+                .with_shortcut(Shortcut::new(Key::F(1), Modifiers::CTRL)),
             )
             .separator()
             .item(item("&About Bevel Workbench", Msg::About).image(icon::HELP)),
@@ -2178,7 +2186,7 @@ impl Workbench {
     /// Rebuilds the Class View from the live Form1.cs outline, keeping the selected key.
     fn refresh_class_view(&mut self, ui: &mut Ui<Msg>) {
         let selected = ui[self.class_view]
-            .selection()
+            .selected()
             .and_then(|node| ui[self.class_view].key(node).map(str::to_owned));
         let tree = &mut ui[self.class_view];
         tree.clear();
@@ -2249,7 +2257,7 @@ impl Workbench {
         if let Some(key) = selected
             && let Some(node) = tree.find(&key)
         {
-            tree.select(Some(node));
+            tree.set_selected(Some(node));
         }
     }
 
@@ -2334,7 +2342,7 @@ impl Workbench {
         }
         self.refresh_inspector(ui);
         if self.class_selection.is_some() {
-            ui[self.properties].select(prop::CLASS_NAME);
+            ui[self.properties].set_selected(prop::CLASS_NAME);
         }
         ui[self.status].set_text(
             0,
@@ -2372,7 +2380,7 @@ impl Workbench {
             + column;
         ui.activate_panel(self.code_doc);
         ui[self.code].set_caret(offset);
-        ui[self.code].select(offset, offset + length);
+        ui[self.code].set_selection(offset, offset + length);
         ui.focus(self.code);
         self.update_position(ui);
         ui[self.status].set_text(0, format!("Form1.cs ({line}, {})", column + 1));
@@ -2410,7 +2418,7 @@ impl Workbench {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Active Project", "Selected Components"])
-                .selected(self.browser_scope.min(1))
+                .with_selected(self.browser_scope.min(1))
                 .bounds(62, 4, 190, 21)
                 .on_change(Msg::BrowserScope),
         );
@@ -2427,7 +2435,7 @@ impl Workbench {
                 .read_only(true)
                 .align(Align::Client)
                 .word_wrap(true)
-                .scroll_bars(ScrollBars::Vertical)
+                .with_scroll_bars(ScrollBars::Vertical)
                 .highlighter(browser_highlighter),
         );
         let split = ui.add(
@@ -2439,7 +2447,7 @@ impl Workbench {
             TreeView::new()
                 .align(Align::Left)
                 .bounds(0, 0, 210, 0)
-                .images(glyphs::images())
+                .with_images(glyphs::images())
                 .hide_selection(false)
                 .on_change(Msg::BrowserTree),
         );
@@ -2447,10 +2455,10 @@ impl Workbench {
             split,
             ListView::new()
                 .align(Align::Client)
-                .images(glyphs::images())
-                .column(Column::new("Name").width(170))
-                .column(Column::new("Type").width(130))
-                .column(Column::new("Access").width(80))
+                .with_images(glyphs::images())
+                .column(Column::new("Name").with_width(170))
+                .column(Column::new("Type").with_width(130))
+                .column(Column::new("Access").with_width(80))
                 .on_change(Msg::BrowserMember),
         );
         self.object_browser = Some(ObjectBrowser {
@@ -2470,7 +2478,7 @@ impl Workbench {
             return;
         };
         let selected = ui[browser.tree]
-            .selection()
+            .selected()
             .and_then(|node| ui[browser.tree].key(node).map(str::to_owned));
         let tree = &mut ui[browser.tree];
         tree.clear();
@@ -2499,7 +2507,7 @@ impl Workbench {
         if let Some(key) = selected
             && let Some(node) = tree.find(&key)
         {
-            tree.select(Some(node));
+            tree.set_selected(Some(node));
         }
     }
 
@@ -2508,7 +2516,7 @@ impl Workbench {
             return;
         };
         let key = ui[browser.tree]
-            .selection()
+            .selected()
             .and_then(|node| ui[browser.tree].key(node).map(str::to_owned));
         let Some(key) = key else {
             return;
@@ -2543,7 +2551,7 @@ impl Workbench {
             })
             .collect();
         ui[browser.members].set_items(items);
-        ui[browser.members].select(None);
+        ui[browser.members].set_selected(None);
         self.show_browser_description(ui, ty.signature, ty.summary);
         ui[self.status].set_text(0, ty.full_name);
     }
@@ -2596,7 +2604,7 @@ impl Workbench {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Active Project", "Selected Components", "All Components"])
-                .selected(2)
+                .with_selected(2)
                 .bounds(12, 78, 396, 21),
         );
         let match_case = form.add(CheckBox::new("Match &case").bounds(12, 110, 120, 17));
@@ -2629,7 +2637,7 @@ impl Workbench {
             return;
         };
         let query = ui[dialog.what].text().trim().to_owned();
-        let scope = ui[dialog.look_in].selection().unwrap_or(2);
+        let scope = ui[dialog.look_in].selected().unwrap_or(2);
         let match_case = ui[dialog.match_case].is_checked();
         let whole_word = ui[dialog.whole_word].is_checked();
         if query.is_empty() {
@@ -2643,11 +2651,11 @@ impl Workbench {
                 DockPanel::new("Find Symbol Results").id("find_symbol"),
                 DockSide::Bottom,
                 ListView::new()
-                    .images(glyphs::images())
-                    .column(Column::new("Name").width(180))
-                    .column(Column::new("Kind").width(80))
-                    .column(Column::new("Assembly").width(130))
-                    .column(Column::new("Type").width(160))
+                    .with_images(glyphs::images())
+                    .column(Column::new("Name").with_width(180))
+                    .column(Column::new("Kind").with_width(80))
+                    .column(Column::new("Assembly").with_width(130))
+                    .column(Column::new("Type").with_width(160))
                     .on_activate(Msg::SymbolActivated),
             );
             self.symbol_panel = Some(panel);
@@ -2722,19 +2730,19 @@ impl Workbench {
             PropertyRow::text("Text", item.text.clone())
                 .id(prop::MENU_TEXT)
                 .category_of("Design")
-                .description("The caption shown on the menu item."),
+                .with_description("The caption shown on the menu item."),
             PropertyRow::text("(Name)", item.name.clone())
                 .id(prop::MENU_NAME)
                 .category_of("Design")
-                .description("The name used in code to refer to the menu item."),
+                .with_description("The name used in code to refer to the menu item."),
             PropertyRow::bool("Checked", item.checked)
                 .id(prop::MENU_CHECKED)
                 .category_of("Appearance")
-                .description("Determines whether a check mark appears beside the item."),
+                .with_description("Determines whether a check mark appears beside the item."),
             PropertyRow::bool("Enabled", item.enabled)
                 .id(prop::MENU_ENABLED)
                 .category_of("Behavior")
-                .description("Determines whether the item can be chosen."),
+                .with_description("Determines whether the item can be chosen."),
             PropertyRow::choice(
                 "Shortcut",
                 SHORTCUTS,
@@ -2752,11 +2760,11 @@ impl Workbench {
             )
             .id(prop::MENU_SHORTCUT)
             .category_of("Misc")
-            .description("The key combination that chooses the item."),
+            .with_description("The key combination that chooses the item."),
             PropertyRow::bool("Visible", item.visible)
                 .id(prop::MENU_VISIBLE)
                 .category_of("Behavior")
-                .description("Determines whether the item is shown."),
+                .with_description("Determines whether the item is shown."),
         ]
     }
 
@@ -2769,19 +2777,19 @@ impl Workbench {
                 PropertyRow::read_only("Build Action", action)
                     .id(prop::FILE_ACTION)
                     .category_of("Misc")
-                    .description("How the file is used by the build."),
+                    .with_description("How the file is used by the build."),
                 PropertyRow::read_only("Custom Tool", tool)
                     .id(prop::FILE_TOOL)
                     .category_of("Misc")
-                    .description("The tool that runs on the file before it is compiled."),
+                    .with_description("The tool that runs on the file before it is compiled."),
                 PropertyRow::read_only("File Name", name)
                     .id(prop::FILE_NAME)
                     .category_of("Misc")
-                    .description("The file's name in the project."),
+                    .with_description("The file's name in the project."),
                 PropertyRow::read_only("Full Path", path)
                     .id(prop::FILE_PATH)
                     .category_of("Misc")
-                    .description("The file's full path."),
+                    .with_description("The file's full path."),
             ];
         }
         if let Some(selection) = &self.class_selection {
@@ -2789,19 +2797,19 @@ impl Workbench {
                 PropertyRow::read_only("Name", selection.name.clone())
                     .id(prop::CLASS_NAME)
                     .category_of("Class View")
-                    .description(format!("The {} name in Form1.cs.", selection.kind.name())),
+                    .with_description(format!("The {} name in Form1.cs.", selection.kind.name())),
                 PropertyRow::read_only("Access", selection.access.name())
                     .id(prop::CLASS_ACCESS)
                     .category_of("Class View")
-                    .description("The declared access."),
+                    .with_description("The declared access."),
                 PropertyRow::read_only("Type", selection.type_name.clone())
                     .id(prop::CLASS_TYPE)
                     .category_of("Class View")
-                    .description("The declared type or return type."),
+                    .with_description("The declared type or return type."),
                 PropertyRow::read_only("Line", selection.line.to_string())
                     .id(prop::CLASS_LINE)
                     .category_of("Class View")
-                    .description("The one-based line in Form1.cs."),
+                    .with_description("The one-based line in Form1.cs."),
             ];
         }
         if self.menu_selection.is_some() {
@@ -2814,128 +2822,130 @@ impl Workbench {
                 .id(prop::NAME)
                 .category_of("Design")
                 .default_value(Value::Text(d.name.clone()))
-                .description("The name used in code to refer to the object."),
+                .with_description("The name used in code to refer to the object."),
             PropertyRow::bool("Locked", c.locked)
                 .id(prop::LOCKED)
                 .category_of("Design")
                 .default_value(Value::Bool(d.locked))
-                .description(
+                .with_description(
                     "Determines whether the object can be moved or resized in the designer.",
                 ),
             PropertyRow::read_only("GenerateMember", "True")
                 .id(prop::GENERATE_MEMBER)
                 .category_of("Design")
-                .description("Determines whether a member variable is generated for this object."),
+                .with_description(
+                    "Determines whether a member variable is generated for this object.",
+                ),
             PropertyRow::ellipsis("Location", format!("{}, {}", c.left, c.top))
                 .id(prop::LOCATION)
                 .category_of("Layout")
                 .default_value(Value::Text(format!("{}, {}", d.left, d.top)))
-                .description(
+                .with_description(
                     "The upper-left corner of the object, in pixels, relative to its container.",
                 )
                 .child(
                     PropertyRow::integer("X", c.left, 0, 4000)
                         .id(prop::X)
                         .default_value(Value::Integer(d.left))
-                        .description("The horizontal position of the object's left edge."),
+                        .with_description("The horizontal position of the object's left edge."),
                 )
                 .child(
                     PropertyRow::integer("Y", c.top, 0, 4000)
                         .id(prop::Y)
                         .default_value(Value::Integer(d.top))
-                        .description("The vertical position of the object's top edge."),
+                        .with_description("The vertical position of the object's top edge."),
                 ),
             PropertyRow::ellipsis("Size", format!("{}, {}", c.width, c.height))
                 .id(prop::SIZE)
                 .category_of("Layout")
                 .default_value(Value::Text(format!("{}, {}", d.width, d.height)))
-                .description("The width and height of the object, in pixels.")
+                .with_description("The width and height of the object, in pixels.")
                 .child(
                     PropertyRow::integer("Width", c.width, 8, 4000)
                         .id(prop::WIDTH)
                         .default_value(Value::Integer(d.width))
-                        .description("The width of the object, in pixels."),
+                        .with_description("The width of the object, in pixels."),
                 )
                 .child(
                     PropertyRow::integer("Height", c.height, 8, 4000)
                         .id(prop::HEIGHT)
                         .default_value(Value::Integer(d.height))
-                        .description("The height of the object, in pixels."),
+                        .with_description("The height of the object, in pixels."),
                 ),
             PropertyRow::choice("Dock", DOCKS, c.dock)
                 .id(prop::DOCK)
                 .category_of("Layout")
                 .default_value(Value::Enum(d.dock))
-                .description("The edges of the container the object is docked to."),
+                .with_description("The edges of the container the object is docked to."),
             PropertyRow::integer("TabIndex", c.tab_index, 0, 999)
                 .id(prop::TAB_INDEX)
                 .category_of("Layout")
                 .default_value(Value::Integer(d.tab_index))
-                .description("The position of the object in the container's tab order."),
+                .with_description("The position of the object in the container's tab order."),
             PropertyRow::color("BackColor", c.back_color)
                 .id(prop::BACK_COLOR)
                 .category_of("Appearance")
                 .dialog()
                 .default_value(Value::Color(d.back_color))
-                .description("The background color of the object."),
+                .with_description("The background color of the object."),
             PropertyRow::choice("BorderStyle", BORDERS, c.border)
                 .id(prop::BORDER)
                 .category_of("Appearance")
                 .default_value(Value::Enum(d.border))
-                .description("The border style of the object."),
+                .with_description("The border style of the object."),
             PropertyRow::ellipsis("Font", format!("{}, {}pt", c.font_name, c.font_size))
                 .id(prop::FONT)
                 .category_of("Appearance")
                 .default_value(Value::Text(format!("{}, {}pt", d.font_name, d.font_size)))
-                .description("The font used to display text in the object.")
+                .with_description("The font used to display text in the object.")
                 .child(
                     PropertyRow::text("Name", c.font_name.clone())
                         .id(prop::FONT_NAME)
                         .default_value(Value::Text(d.font_name.clone()))
-                        .description("The typeface name."),
+                        .with_description("The typeface name."),
                 )
                 .child(
                     PropertyRow::integer("Size", c.font_size, 1, 1638)
                         .id(prop::FONT_SIZE)
                         .default_value(Value::Integer(d.font_size))
-                        .description("The size of the face, in points."),
+                        .with_description("The size of the face, in points."),
                 )
                 .child(
                     PropertyRow::set("Style", c.font_style.clone())
                         .id(prop::FONT_STYLE)
                         .default_value(Value::Set(d.font_style.clone()))
-                        .description("The style of the face, such as Bold or Italic."),
+                        .with_description("The style of the face, such as Bold or Italic."),
                 ),
             PropertyRow::color("ForeColor", c.fore_color)
                 .id(prop::FORE_COLOR)
                 .category_of("Appearance")
                 .dialog()
                 .default_value(Value::Color(d.fore_color))
-                .description("The foreground color of the object's text."),
+                .with_description("The foreground color of the object's text."),
             PropertyRow::text("Text", c.text.clone())
                 .id(prop::TEXT)
                 .category_of("Appearance")
                 .default_value(Value::Text(d.text.clone()))
-                .description("The text associated with the object."),
+                .with_description("The text associated with the object."),
             PropertyRow::bool("Enabled", c.enabled)
                 .id(prop::ENABLED)
                 .category_of("Behavior")
                 .default_value(Value::Bool(d.enabled))
-                .description("Determines whether the object can respond to user input."),
+                .with_description("Determines whether the object can respond to user input."),
             PropertyRow::bool("Visible", c.visible)
                 .id(prop::VISIBLE)
                 .category_of("Behavior")
                 .default_value(Value::Bool(d.visible))
-                .description("Determines whether the object is displayed."),
+                .with_description("Determines whether the object is displayed."),
             PropertyRow::read_only("(DataBindings)", "(none)")
                 .id(prop::DATA_BINDINGS)
                 .category_of("Misc")
-                .description("The data bindings for the object."),
+                .with_description("The data bindings for the object."),
             PropertyRow::text("Tag", c.tag.clone())
                 .id(prop::TAG)
                 .category_of("Misc")
                 .default_value(Value::Text(d.tag.clone()))
-                .description("A user-defined value associated with the object."),
+                .with_description("A user-defined value associated with the object."),
         ];
         // The grid owns the order: category metadata groups and sorts these rows.
         rows.shrink_to_fit();
@@ -3006,7 +3016,7 @@ impl Workbench {
         let Some(key) = ui[self.solution].key(node).map(str::to_owned) else {
             return false;
         };
-        ui[self.solution].select(Some(node));
+        ui[self.solution].set_selected(Some(node));
         self.solution_model.selected = Some(key.clone());
         let Some(kind) = self.solution_model.kind(&key) else {
             return false;
@@ -3087,7 +3097,7 @@ impl Workbench {
                 .clone()
                 .or_else(|| {
                     ui[self.solution]
-                        .selection()
+                        .selected()
                         .and_then(|node| ui[self.solution].key(node).map(str::to_owned))
                 })
                 .unwrap_or_default()
@@ -3192,7 +3202,7 @@ impl Workbench {
         if let Some(file) = self.solution_model.file(key).cloned()
             && let Some(doc) = file.doc
         {
-            ui[doc].set_title(file.name.clone());
+            ui[doc].set_caption(file.name.clone());
         }
         ui.set_caption(
             self.form,
@@ -3240,7 +3250,7 @@ impl Workbench {
         {
             let name = file.name.clone();
             ui[self.object_box].set_items([name]);
-            ui[self.object_box].select(Some(0));
+            ui[self.object_box].set_selected(Some(0));
             ui[self.properties].set_sort(bevel::PropertySort::Category);
             ui[self.properties].set_rows(self.property_rows());
             return;
@@ -3251,7 +3261,7 @@ impl Workbench {
             .components
             .iter()
             .position(|component| component.kind == Kind::MainMenu);
-        ui[self.object_box].select(if self.class_selection.is_some() {
+        ui[self.object_box].set_selected(if self.class_selection.is_some() {
             None
         } else if self.menu_selection.is_some() {
             menu_component
@@ -3282,7 +3292,7 @@ impl Workbench {
             vec![self.components[index].id]
         };
         self.refresh_inspector(ui);
-        ui[self.properties].select(prop::NAME);
+        ui[self.properties].set_selected(prop::NAME);
         self.sync_selection(ui);
         self.sync_design(ui);
         self.refresh_edit_menu(ui);
@@ -3550,6 +3560,7 @@ impl Workbench {
             }
             MenuPreviewEvent::SelectEmpty { .. } => {}
             MenuPreviewEvent::Activate(_) => {}
+            _ => {}
         }
         // The preview's own state may have opened a new panel; keep it after the model
         // refresh.
@@ -3755,7 +3766,7 @@ impl Workbench {
                     &self.timer_glyph
                 };
                 if let Some(glyph) = glyph {
-                    item = item.glyph(glyph.clone());
+                    item = item.image(glyph.clone());
                 }
                 items.push(item);
                 continue;
@@ -3813,7 +3824,7 @@ impl Workbench {
                     DesignItem::control(component.id, rect, widget)
                 }
             }
-            .tab_index(component.tab_index)
+            .with_tab_order(component.tab_index)
             .tab_assigned(self.tab_assigned.contains(&component.id))
             .locked(component.locked);
             items.push(item);
@@ -3856,7 +3867,7 @@ impl Workbench {
             .components
             .first()
             .map_or((460, 300), |form| (form.width, form.height));
-        let grid = ui[self.surface].grid_value();
+        let grid = ui[self.surface].grid();
         let outcome =
             layout_tools::apply(command, &mut self.components, &self.selection, form, grid);
         if !outcome.changed {
@@ -4628,7 +4639,7 @@ impl Workbench {
         if errors > 0 {
             self.task_filter_index = 0;
             if let Some(filter) = self.task_filter {
-                ui[filter].select(Some(0));
+                ui[filter].set_selected(Some(0));
             }
         }
         self.refresh_task_list(ui);
@@ -4641,7 +4652,7 @@ impl Workbench {
                     .get(index)
                     .is_some_and(|task| task.build && task.kind == "Error")
             }) {
-                ui[self.task_list].select(Some(first));
+                ui[self.task_list].set_selected(Some(first));
             }
             ui[self.status].set_text(0, "Build failed");
             log::info!(target: "workbench", "Build failed");
@@ -4681,7 +4692,7 @@ impl Workbench {
                 task.build && task.line == diagnostic.line && task.column == diagnostic.column
             })
         }) {
-            ui[self.task_list].select(Some(row));
+            ui[self.task_list].set_selected(Some(row));
         }
         ui[self.status].set_text(
             0,
@@ -4719,7 +4730,7 @@ impl Workbench {
         ui[self.code].set_text(text);
         ui.activate_panel(self.code_doc);
         ui.focus(self.code);
-        ui.set_panel_dirty(self.code_doc, true);
+        ui.set_dirty(self.code_doc, true);
         self.update_position(ui);
         self.schedule_outline(ui);
         ui[self.status].set_text(0, "Demo errors introduced: Build Solution (Ctrl+Shift+B)");
@@ -4839,7 +4850,7 @@ impl Workbench {
         self.refresh_find_results(ui);
         ui.show_panel(self.find_panel);
         ui.activate_panel(self.find_panel);
-        ui[self.find_list].select(None);
+        ui[self.find_list].set_selected(None);
         // The totals belong to the result pane; the status bar only acknowledges the search.
         ui[self.status].set_text(0, "Search complete");
     }
@@ -4880,7 +4891,7 @@ impl Workbench {
                 .read_only(true)
                 .align(Align::Client)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .want_tab(true),
         );
         self.companion_docs.push(CompanionDoc {
@@ -4926,13 +4937,13 @@ impl Workbench {
             .iter()
             .position(|mapped| *mapped == Some(index))
         {
-            ui[self.find_list].select(Some(row));
+            ui[self.find_list].set_selected(Some(row));
         }
         if hit.file == "Form1.cs" {
             let offset = offset_of(ui[self.code].text(), hit.line, hit.column);
             ui.activate_panel(self.code_doc);
             ui[self.code].set_caret(offset);
-            ui[self.code].select(offset + hit.length, offset);
+            ui[self.code].set_selection(offset + hit.length, offset);
             ui.focus(self.code);
             self.update_position(ui);
             ui[self.status].set_text(0, format!("Form1.cs ({}, {})", hit.line, hit.column + 1));
@@ -4946,7 +4957,7 @@ impl Workbench {
         let offset = offset_of(&text, hit.line, hit.column);
         ui.activate_panel(panel);
         ui[memo].set_caret(offset);
-        ui[memo].select(offset + hit.length, offset);
+        ui[memo].set_selection(offset + hit.length, offset);
         ui.focus(memo);
         ui[self.status].set_text(1, format!("Ln {}, Col {}", hit.line, hit.column + 1));
         ui[self.status].set_text(
@@ -4979,7 +4990,7 @@ impl Workbench {
         let offset = line_offset(line) + column;
         ui.activate_panel(self.code_doc);
         ui[self.code].set_caret(offset);
-        ui[self.code].select(offset, offset);
+        ui[self.code].set_selection(offset, offset);
         ui.focus(self.code);
         self.update_position(ui);
         ui[self.status].set_text(0, format!("Form1.cs ({line}, {})", column + 1));
@@ -5169,7 +5180,7 @@ impl Workbench {
         };
         match find_next(&text, from, &request) {
             Some(found) => {
-                ui[self.code].select(found.start, found.end);
+                ui[self.code].set_selection(found.start, found.end);
                 ui.focus(self.code);
                 let message = if found.wrapped {
                     "Find: search wrapped"
@@ -5180,7 +5191,7 @@ impl Workbench {
                 ui[self.status].set_text(2, message);
             }
             None => {
-                ui.message_box(
+                ui.message_dialog(
                     self.form,
                     &format!("Cannot find \"{}\"", request.what),
                     "Find",
@@ -5216,7 +5227,7 @@ impl Workbench {
             replaced.push_str(&text[end..]);
             ui[self.code].set_text(replaced);
             let caret = start + request.replace.len();
-            ui[self.code].select(caret, caret);
+            ui[self.code].set_selection(caret, caret);
             self.replace_request(request, FindAction::FindNext, ui);
             return;
         }
@@ -5345,7 +5356,7 @@ impl Workbench {
         let mut editor = Memo::new(source.to_owned())
             .align(Align::Client)
             .word_wrap(false)
-            .scroll_bars(ScrollBars::Both)
+            .with_scroll_bars(ScrollBars::Both)
             .want_tab(true)
             .highlighter(cs_highlighter);
         if let Some(font) = &self.mono_font {
@@ -5367,14 +5378,14 @@ impl Workbench {
         ];
         let options = if save {
             FileDialogOptions::new()
-                .title("Save As")
+                .caption("Save As")
                 .initial_dir("/Documents/Projects")
                 .initial_name("Form1.cs")
                 .view(FileView::Details)
                 .filters(filters)
         } else {
             FileDialogOptions::new()
-                .title("Open")
+                .caption("Open")
                 .initial_dir("/Documents/Projects")
                 .filters(filters)
         };
@@ -5453,12 +5464,13 @@ impl Workbench {
                     }
                 }
             }
-            FileDialogResult::Cancelled => {
+            FileDialogResult::Canceled => {
                 ui[self.status].set_text(2, "File dialog canceled");
             }
             FileDialogResult::Failed { message } => {
                 ui[self.status].set_text(2, &message);
             }
+            _ => {}
         }
     }
 }
@@ -5613,9 +5625,9 @@ impl Workbench {
             .breakpoint_selected
             .min(self.debugger.breakpoints.len().saturating_sub(1));
         if self.debugger.breakpoints.is_empty() {
-            ui[self.breakpoints_grid].select(None);
+            ui[self.breakpoints_grid].set_selected(None);
         } else {
-            ui[self.breakpoints_grid].select(Some((self.breakpoint_selected, 0)));
+            ui[self.breakpoints_grid].set_selected(Some((self.breakpoint_selected, 0)));
         }
 
         if let Ok(mut values) = self.hover_values.lock() {
@@ -5990,7 +6002,7 @@ impl Workbench {
     /// Opens the table under the selected Server Explorer node in a read-only grid document.
     fn open_server_table(&mut self, ui: &mut Ui<Msg>) {
         let key = ui[self.server.tree]
-            .selection()
+            .selected()
             .and_then(|node| ui[self.server.tree].key(node).map(str::to_owned));
         let Some(table) = key
             .as_deref()
@@ -6016,7 +6028,7 @@ impl Workbench {
                 ui[self.status].set_text(0, "Macro Explorer");
             }
             macro_explorer::Event::Activate => {
-                let Some(node) = ui[self.macro_explorer.tree].selection() else {
+                let Some(node) = ui[self.macro_explorer.tree].selected() else {
                     return;
                 };
                 if let Some(lines) = self.macro_explorer.run(ui, node) {
@@ -6099,15 +6111,15 @@ impl Application for Workbench {
             ToolBand::new()
                 .align(Align::Top)
                 .images(images.clone())
-                .on_layout_change(|| Msg::ToolBandLayoutChanged)
-                .on_customize(|| Msg::CustomizeToolBands)
+                .on_layout_change(Msg::ToolBandLayoutChanged)
+                .on_customize(Msg::CustomizeToolBands)
                 .command(
                     ToolBandCommand::new("new-project", "New Project", "File")
                         .image(icon::NEW_PROJECT),
                     || {
                         ToolButton::new("New Project")
                             .image(icon::NEW_PROJECT)
-                            .on_click(|| Msg::NewProject)
+                            .on_click(Msg::NewProject)
                     },
                 )
                 .command(
@@ -6115,7 +6127,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("New File")
                             .image(icon::NEW_FILE)
-                            .on_click(|| Msg::NewFile)
+                            .on_click(Msg::NewFile)
                     },
                 )
                 .command(
@@ -6123,7 +6135,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Save All")
                             .image(icon::SAVE_ALL)
-                            .on_click(|| Msg::SaveAll)
+                            .on_click(Msg::SaveAll)
                     },
                 )
                 .command(
@@ -6131,7 +6143,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Cut")
                             .image(icon::CUT)
-                            .on_click(|| Msg::Status("Cut"))
+                            .on_click(Msg::Status("Cut"))
                     },
                 )
                 .command(
@@ -6139,7 +6151,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Copy")
                             .image(icon::COPY)
-                            .on_click(|| Msg::Status("Copy"))
+                            .on_click(Msg::Status("Copy"))
                     },
                 )
                 .command(
@@ -6147,7 +6159,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Paste")
                             .image(icon::PASTE)
-                            .on_click(|| Msg::Status("Paste"))
+                            .on_click(Msg::Status("Paste"))
                     },
                 )
                 .command(
@@ -6155,7 +6167,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Undo")
                             .image(icon::UNDO)
-                            .on_click(|| Msg::Status("Undo"))
+                            .on_click(Msg::Status("Undo"))
                     },
                 )
                 .command(
@@ -6163,7 +6175,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Redo")
                             .image(icon::REDO)
-                            .on_click(|| Msg::Status("Redo"))
+                            .on_click(Msg::Status("Redo"))
                     },
                 )
                 .command(
@@ -6171,7 +6183,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Build Solution")
                             .image(icon::BUILD)
-                            .on_click(|| Msg::BuildSolution)
+                            .on_click(Msg::BuildSolution)
                     },
                 )
                 .command(
@@ -6180,7 +6192,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Cancel Build")
                             .image(icon::CANCEL_BUILD)
-                            .on_click(|| Msg::Status("Cancel Build"))
+                            .on_click(Msg::Status("Cancel Build"))
                     },
                 )
                 .command(
@@ -6188,7 +6200,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Start")
                             .image(icon::START)
-                            .on_click(|| Msg::StartDebugging)
+                            .on_click(Msg::StartDebugging)
                     },
                 )
                 .command(
@@ -6196,7 +6208,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Break All")
                             .image(icon::BREAK)
-                            .on_click(|| Msg::BreakAll)
+                            .on_click(Msg::BreakAll)
                     },
                 )
                 .command(
@@ -6204,7 +6216,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Step Over")
                             .image(icon::STEP_OVER)
-                            .on_click(|| Msg::StepOver)
+                            .on_click(Msg::StepOver)
                     },
                 )
                 .command(
@@ -6213,7 +6225,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Solution Explorer")
                             .image(icon::SOLUTION)
-                            .on_click(|| Msg::TogglePane("solution"))
+                            .on_click(Msg::TogglePane("solution"))
                     },
                 )
                 .command(
@@ -6222,7 +6234,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Properties")
                             .image(icon::PROPERTIES)
-                            .on_click(|| Msg::TogglePane("properties"))
+                            .on_click(Msg::TogglePane("properties"))
                     },
                 )
                 .command(
@@ -6230,7 +6242,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Toolbox")
                             .image(icon::TOOLBOX)
-                            .on_click(|| Msg::TogglePane("toolbox"))
+                            .on_click(Msg::TogglePane("toolbox"))
                     },
                 ),
         );
@@ -6239,77 +6251,77 @@ impl Application for Workbench {
             ToolBar::new()
                 .flat(true)
                 .band("standard", "Standard")
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::new("New Project")
                         .image(icon::NEW_PROJECT)
-                        .on_click(|| Msg::NewProject),
+                        .on_click(Msg::NewProject),
                 )
                 .button(
                     ToolButton::new("New File")
                         .image(icon::NEW_FILE)
-                        .on_click(|| Msg::NewFile),
+                        .on_click(Msg::NewFile),
                 )
                 .button(
                     ToolButton::new("Open File")
                         .image(icon::OPEN)
-                        .on_click(|| Msg::Status("Open File")),
+                        .on_click(Msg::Status("Open File")),
                 )
                 .button(
                     ToolButton::new("Save Form1.cs")
                         .image(icon::SAVE)
-                        .on_click(|| Msg::Save),
+                        .on_click(Msg::Save),
                 )
                 .button(
                     ToolButton::new("Save All")
                         .image(icon::SAVE_ALL)
-                        .on_click(|| Msg::SaveAll),
+                        .on_click(Msg::SaveAll),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Cut")
                         .image(icon::CUT)
-                        .on_click(|| Msg::Status("Cut")),
+                        .on_click(Msg::Status("Cut")),
                 )
                 .button(
                     ToolButton::new("Copy")
                         .image(icon::COPY)
-                        .on_click(|| Msg::Status("Copy")),
+                        .on_click(Msg::Status("Copy")),
                 )
                 .button(
                     ToolButton::new("Paste")
                         .image(icon::PASTE)
-                        .on_click(|| Msg::Status("Paste")),
+                        .on_click(Msg::Status("Paste")),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Undo")
                         .image(icon::UNDO)
-                        .on_click(|| Msg::Status("Undo")),
+                        .on_click(Msg::Status("Undo")),
                 )
                 .button(
                     ToolButton::new("Redo")
                         .image(icon::REDO)
-                        .on_click(|| Msg::Status("Redo")),
+                        .on_click(Msg::Status("Redo")),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Help")
                         .image(icon::HELP)
-                        .on_click(|| Msg::Status("Help")),
+                        .on_click(Msg::Status("Help")),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Back")
                         .image(icon::BACK)
                         .hint("Back (Alt+Left)")
-                        .on_click(|| Msg::Help(HelpMsg::Back)),
+                        .on_click(Msg::Help(HelpMsg::Back)),
                 )
                 .button(
                     ToolButton::new("Forward")
                         .image(icon::FORWARD)
                         .hint("Forward (Alt+Right)")
-                        .on_click(|| Msg::Help(HelpMsg::Forward)),
+                        .on_click(Msg::Help(HelpMsg::Forward)),
                 ),
         );
         let build_bar = form.add_to(
@@ -6317,43 +6329,43 @@ impl Application for Workbench {
             ToolBar::new()
                 .flat(true)
                 .band("build", "Build")
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::new("Build Solution")
                         .image(icon::BUILD)
-                        .on_click(|| Msg::BuildSolution),
+                        .on_click(Msg::BuildSolution),
                 )
                 .button(
                     ToolButton::new("Build Selection")
                         .image(icon::BUILD_SELECTION)
-                        .on_click(|| Msg::BuildSolution),
+                        .on_click(Msg::BuildSolution),
                 )
                 .button(
                     ToolButton::new("Cancel Build")
                         .image(icon::CANCEL_BUILD)
-                        .on_click(|| Msg::Status("Cancel Build")),
+                        .on_click(Msg::Status("Cancel Build")),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Start")
                         .image(icon::START)
-                        .on_click(|| Msg::Status("Start")),
+                        .on_click(Msg::Status("Start")),
                 )
                 .button(
                     ToolButton::new("Break All")
                         .image(icon::BREAK)
-                        .on_click(|| Msg::Status("Break All")),
+                        .on_click(Msg::Status("Break All")),
                 )
                 .button(
                     ToolButton::new("Stop Debugging")
                         .image(icon::STOP)
-                        .on_click(|| Msg::Status("Stop Debugging")),
+                        .on_click(Msg::Status("Stop Debugging")),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Find in Files")
                         .image(icon::FIND)
-                        .on_click(|| Msg::Status("Find in Files")),
+                        .on_click(Msg::Status("Find in Files")),
                 ),
         );
 
@@ -6364,63 +6376,63 @@ impl Application for Workbench {
                 .flat(true)
                 .band("debug", "Debug")
                 .visible(false)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::new("Continue")
                         .image(icon::START)
                         .hint("Continue (F5)")
-                        .on_click(|| Msg::StartDebugging),
+                        .on_click(Msg::StartDebugging),
                 )
                 .button(
                     ToolButton::new("Stop Debugging")
                         .image(icon::STOP)
                         .hint("Stop Debugging (Shift+F5)")
-                        .on_click(|| Msg::StopDebugging),
+                        .on_click(Msg::StopDebugging),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Step Into")
                         .image(icon::STEP_INTO)
                         .hint("Step Into (F11)")
-                        .on_click(|| Msg::StepInto),
+                        .on_click(Msg::StepInto),
                 )
                 .button(
                     ToolButton::new("Step Over")
                         .image(icon::STEP_OVER)
                         .hint("Step Over (F10)")
-                        .on_click(|| Msg::StepOver),
+                        .on_click(Msg::StepOver),
                 )
                 .button(
                     ToolButton::new("Step Out")
                         .image(icon::STEP_OUT)
                         .hint("Step Out (Shift+F11)")
-                        .on_click(|| Msg::StepOut),
+                        .on_click(Msg::StepOut),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Show Next Statement")
                         .image(icon::NEXT_STATEMENT)
                         .hint("Show Next Statement")
-                        .on_click(|| Msg::NextStatement),
+                        .on_click(Msg::NextStatement),
                 )
                 .button(
                     ToolButton::new("Restart")
                         .image(icon::RESTART)
                         .hint("Restart")
-                        .on_click(|| Msg::RestartDebugging),
+                        .on_click(Msg::RestartDebugging),
                 )
                 .button(
                     ToolButton::new("Break All")
                         .image(icon::BREAK_ALL)
                         .hint("Break All")
-                        .on_click(|| Msg::BreakAll),
+                        .on_click(Msg::BreakAll),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Toggle Breakpoint")
                         .image(icon::BREAK)
                         .hint("Toggle Breakpoint (F9)")
-                        .on_click(|| Msg::ToggleBreakpoint),
+                        .on_click(Msg::ToggleBreakpoint),
                 ),
         );
 
@@ -6431,7 +6443,7 @@ impl Application for Workbench {
             layout_tools::toolbar(images.clone())
                 .band("layout", "Layout")
                 .visible(false)
-                .hint("Layout"),
+                .with_hint("Layout"),
         );
 
         let status = form.add(
@@ -6453,12 +6465,12 @@ impl Application for Workbench {
                     top: 160,
                     bottom: 190,
                 })
-                .dirty_marker(DirtyMarker::Star)
+                .with_dirty_marker(DirtyMarker::Star)
                 .active_files_menu(true)
                 .on_close(|id| Msg::DockClose(id.to_owned()))
                 .on_activate(|id| Msg::DockActivate(id.to_owned()))
                 .on_state_changed(|id, state| Msg::DockState(id.to_owned(), state))
-                .on_layout_changed(|| Msg::DockLayoutChanged),
+                .on_layout_changed(Msg::DockLayoutChanged),
         );
 
         // Left: the auto-hidden Toolbox and Server Explorer.
@@ -6472,7 +6484,7 @@ impl Application for Workbench {
             toolbox_body,
             TreeView::new()
                 .align(Align::Client)
-                .images(images.clone())
+                .with_images(images.clone())
                 .on_change(Msg::ToolboxPick),
         );
         let server_explorer =
@@ -6504,7 +6516,7 @@ impl Application for Workbench {
                 .auto_size(true)
                 .form_caption("Form1")
                 .form_size(460, 300)
-                .grid(Some(8))
+                .with_grid(Some(8))
                 .snap(true)
                 .guides(false)
                 .keyboard_style(DesignKeyboard::Windows)
@@ -6526,10 +6538,10 @@ impl Application for Workbench {
             .word_wrap(false)
             .mark_margin(20)
             .line_numbers(true)
-            .tab_stops(8)
-            .scroll_bars(ScrollBars::Both)
+            .with_tab_stops(8)
+            .with_scroll_bars(ScrollBars::Both)
             .want_tab(true)
-            .on_scroll(|| Msg::CodeScrolled)
+            .on_scroll(Msg::CodeScrolled)
             .on_change(|_| Msg::CodeChanged)
             .on_caret(Msg::CodeCaret)
             .on_gutter_click(Msg::GutterClick)
@@ -6555,18 +6567,18 @@ impl Application for Workbench {
             ToolBar::new()
                 .flat(true)
                 .align(Align::Top)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::new("View Code")
                         .image(icon::CODE)
                         .hint("View Code")
-                        .on_click(|| Msg::ProjectMenu(SolutionCommand::ViewCode, String::new())),
+                        .on_click(Msg::ProjectMenu(SolutionCommand::ViewCode, String::new())),
                 )
                 .button(
                     ToolButton::new("View Designer")
                         .image(icon::DESIGN)
                         .hint("View Designer")
-                        .on_click(|| {
+                        .on_click_with(|| {
                             Msg::ProjectMenu(SolutionCommand::ViewDesigner, String::new())
                         }),
                 )
@@ -6574,25 +6586,25 @@ impl Application for Workbench {
                     ToolButton::new("Refresh")
                         .image(icon::LINK)
                         .hint("Refresh")
-                        .on_click(|| Msg::ProjectMenu(SolutionCommand::Refresh, String::new())),
+                        .on_click(Msg::ProjectMenu(SolutionCommand::Refresh, String::new())),
                 )
                 .button(
                     ToolButton::new("Show All Files")
                         .image(icon::FOLDER)
                         .hint("Show All Files")
-                        .on_click(|| Msg::ShowAllFiles),
+                        .on_click(Msg::ShowAllFiles),
                 )
                 .button(
                     ToolButton::new("Properties")
                         .image(icon::PROPERTIES)
                         .hint("Properties")
-                        .on_click(|| Msg::ProjectMenu(SolutionCommand::Properties, String::new())),
+                        .on_click(Msg::ProjectMenu(SolutionCommand::Properties, String::new())),
                 ),
         );
         let solution = form.add_to(
             solution_body,
             TreeView::new()
-                .images(images.clone())
+                .with_images(images.clone())
                 .align(Align::Client)
                 .editable_labels(true)
                 .on_change(Msg::Project)
@@ -6609,7 +6621,7 @@ impl Application for Workbench {
             ToolBar::new()
                 .flat(true)
                 .align(Align::Top)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::drop_down(
                         "Sort By Type",
@@ -6634,13 +6646,13 @@ impl Application for Workbench {
                     ToolButton::new("New Folder")
                         .image(icon::FOLDER)
                         .hint("New Folder")
-                        .on_click(|| Msg::ClassNewFolder),
+                        .on_click(Msg::ClassNewFolder),
                 ),
         );
         let class_view = form.add_to(
             class_body,
             TreeView::new()
-                .images(images.clone())
+                .with_images(images.clone())
                 .align(Align::Client)
                 .hide_selection(false)
                 .on_change(Msg::Class)
@@ -6678,7 +6690,7 @@ impl Application for Workbench {
             ToolBar::new()
                 .flat(true)
                 .align(Align::Top)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::check("Categorized")
                         .image(icon::CATEGORIZED)
@@ -6686,7 +6698,7 @@ impl Application for Workbench {
                         .grouped(true)
                         .allow_all_up(true)
                         .hint("Categorized")
-                        .on_click(|| Msg::Sort(true)),
+                        .on_click(Msg::Sort(true)),
                 )
                 .button(
                     ToolButton::check("Alphabetical")
@@ -6694,7 +6706,7 @@ impl Application for Workbench {
                         .grouped(true)
                         .allow_all_up(true)
                         .hint("Alphabetical")
-                        .on_click(|| Msg::Sort(false)),
+                        .on_click(Msg::Sort(false)),
                 )
                 .button(ToolButton::separator())
                 .button(
@@ -6702,13 +6714,13 @@ impl Application for Workbench {
                         .image(icon::PROPERTIES)
                         .down(true)
                         .hint("Properties")
-                        .on_click(|| Msg::Status("Properties page")),
+                        .on_click(Msg::Status("Properties page")),
                 )
                 .button(
                     ToolButton::new("Events")
                         .image(icon::EVENT)
                         .hint("Events")
-                        .on_click(|| Msg::Status("Events page")),
+                        .on_click(Msg::Status("Events page")),
                 ),
         );
         let properties = form.add_to(
@@ -6734,15 +6746,15 @@ impl Application for Workbench {
             DockSide::Bottom,
             Memo::new("")
                 .read_only(true)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .word_wrap(false),
         );
         let mut task_view = ListView::new()
-            .images(images.clone())
+            .with_images(images.clone())
             .row_select(true)
             .on_activate(Msg::TaskActivated);
         for (caption, width) in [("!", 28), ("Description", 360), ("File", 300), ("Line", 60)] {
-            task_view = task_view.column(Column::new(caption).width(width));
+            task_view = task_view.column(Column::new(caption).with_width(width));
         }
         // VS.NET's Task List has a filter row above its grid. The demo's own list is the
         // grid; the combo is the "Build Error tasks" filter.
@@ -6757,7 +6769,7 @@ impl Application for Workbench {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Build Error tasks", "All Tasks", "Comment", "Task"])
-                .selected(1)
+                .with_selected(1)
                 .align(Align::Top)
                 .on_change(|index| Msg::TaskFilter(index.unwrap_or(0))),
         );
@@ -6775,8 +6787,8 @@ impl Application for Workbench {
         // Watch 1 (editable name cells), Call Stack (an arrow on the current frame) and
         // Breakpoints, beside Output.
         let autos_view = ListView::new()
-            .column(Column::new("Name").width(190))
-            .column(Column::new("Value").width(220));
+            .column(Column::new("Name").with_width(190))
+            .column(Column::new("Value").with_width(220));
         let (autos_panel, autos_view) = form.ui().dock_tool(
             outer,
             DockPanel::new("Autos").id("autos"),
@@ -6784,8 +6796,8 @@ impl Application for Workbench {
             autos_view,
         );
         let locals_view = ListView::new()
-            .column(Column::new("Name").width(190))
-            .column(Column::new("Value").width(220));
+            .column(Column::new("Name").with_width(190))
+            .column(Column::new("Value").with_width(220));
         let (locals_panel, locals_view) = form.ui().dock_tool(
             outer,
             DockPanel::new("Locals").id("locals"),
@@ -6793,8 +6805,8 @@ impl Application for Workbench {
             locals_view,
         );
         let watch_grid = Grid::new()
-            .column(GridColumn::new("Name").width(190))
-            .column(GridColumn::new("Value").width(250))
+            .column(GridColumn::new("Name").with_width(190))
+            .column(GridColumn::new("Value").with_width(250))
             .row_select(true)
             .on_edit(Msg::WatchEdited);
         let (watch_panel, watch_grid) = form.ui().dock_tool(
@@ -6807,8 +6819,8 @@ impl Application for Workbench {
         frame_images.add(&debug::current_frame_image());
         let callstack_view = ListView::new()
             .small_images(frame_images)
-            .column(Column::new("Function").width(250))
-            .column(Column::new("Line").width(80));
+            .column(Column::new("Function").with_width(250))
+            .column(Column::new("Line").with_width(80));
         let (callstack_panel, callstack_view) = form.ui().dock_tool(
             outer,
             DockPanel::new("Call Stack").id("callstack"),
@@ -6816,11 +6828,11 @@ impl Application for Workbench {
             callstack_view,
         );
         let breakpoints_grid = Grid::new()
-            .column(GridColumn::new("Enabled").width(58).check())
-            .column(GridColumn::new("File").width(100).read_only())
-            .column(GridColumn::new("Line").width(56).read_only())
-            .column(GridColumn::new("Condition").width(150).read_only())
-            .column(GridColumn::new("Pass Count").width(80).read_only())
+            .column(GridColumn::new("Enabled").with_width(58).check())
+            .column(GridColumn::new("File").with_width(100).read_only())
+            .column(GridColumn::new("Line").with_width(56).read_only())
+            .column(GridColumn::new("Condition").with_width(150).read_only())
+            .column(GridColumn::new("Pass Count").with_width(80).read_only())
             .row_select(true)
             .on_select(|row, _| Msg::BreakpointSelected(row))
             .on_edit(|row, col, text| Msg::BreakpointEnabled(row, col == 0 && text != "False"))
@@ -7103,7 +7115,7 @@ impl Application for Workbench {
         ui.activate_panel(solution_panel);
 
         app.refresh_inspector(ui);
-        ui[properties].select(prop::NAME);
+        ui[properties].set_selected(prop::NAME);
         app.redraw_start(ui);
         app.sync_design(ui);
         app.sync_designer_chrome(ui);
@@ -7135,7 +7147,7 @@ impl Workbench {
                      code page is a live Memo widget.",
                     bevel::VERSION
                 );
-                ui.message_box(
+                ui.message_dialog(
                     self.form,
                     &text,
                     "About Bevel Workbench",
@@ -7302,13 +7314,13 @@ impl Workbench {
                 self.file_result(result, ui);
             }
             Msg::Save => {
-                ui.set_panel_dirty(self.code_doc, false);
+                ui.set_dirty(self.code_doc, false);
                 self.log_output(ui, "Saved Form1.cs.");
                 ui[self.status].set_text(0, "Form1.cs saved");
             }
             Msg::SaveAll => {
-                ui.set_panel_dirty(self.code_doc, false);
-                ui.set_panel_dirty(self.designer_doc, false);
+                ui.set_dirty(self.code_doc, false);
+                ui.set_dirty(self.designer_doc, false);
                 self.log_output(ui, "Saved all files.");
                 ui[self.status].set_text(0, "All files saved");
             }
@@ -7480,6 +7492,7 @@ impl Workbench {
                 DesignEvent::TabOrder(id) => self.assign_tab_order(ui, id),
                 DesignEvent::TabOrderDone => self.toggle_tab_order(ui, false),
                 DesignEvent::Zoom(_) | DesignEvent::ContextMenu(..) => {}
+                _ => {}
             },
             Msg::Menu(event) => self.apply_menu_event(ui, event),
             Msg::ToolboxPick(node) => {
@@ -7789,7 +7802,7 @@ impl Workbench {
             Msg::BrowserScope(scope) => {
                 self.browser_scope = scope.unwrap_or(0);
                 if let Some(browser) = &self.object_browser {
-                    ui[browser.browse].select(Some(self.browser_scope.min(1)));
+                    ui[browser.browse].set_selected(Some(self.browser_scope.min(1)));
                 }
                 self.populate_browser_tree(ui);
                 if let Some(browser) = &self.object_browser {
@@ -7799,7 +7812,7 @@ impl Workbench {
             }
             Msg::BrowserTree(node) => {
                 if let (Some(node), Some(browser)) = (node, &self.object_browser) {
-                    ui[browser.tree].select(Some(node));
+                    ui[browser.tree].set_selected(Some(node));
                 }
                 self.browser_selected(ui);
             }
@@ -7814,7 +7827,7 @@ impl Workbench {
             }
             Msg::SymbolActivated(index) => self.symbol_activated(ui, index),
             Msg::TaskActivated(row) => {
-                ui[self.task_list].select(Some(row));
+                ui[self.task_list].set_selected(Some(row));
                 if let Some(task) = self
                     .task_rows
                     .get(row)
@@ -7851,7 +7864,7 @@ impl Workbench {
             Msg::PreviousBuildError => self.cycle_build_error(ui, false),
             Msg::IntroduceErrors => self.introduce_errors(ui),
             Msg::CodeChanged => {
-                ui.set_panel_dirty(self.code_doc, true);
+                ui.set_dirty(self.code_doc, true);
                 self.update_position(ui);
                 self.schedule_outline(ui);
             }

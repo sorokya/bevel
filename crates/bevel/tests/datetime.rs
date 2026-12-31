@@ -52,35 +52,35 @@ impl Application for DateTimeApp {
             .size(412, 248);
         let calendar = form.add(
             MonthCalendar::new()
-                .date(today())
+                .with_date(today())
                 .today(today())
                 .bounds(8, 8, 160, 147)
                 .on_change(Msg::Date),
         );
         let short = form.add(
             DateTimePicker::new(DtpStyle::ShortDate)
-                .date(Some(today()))
+                .with_date(Some(today()))
                 .today(today())
                 .bounds(180, 8, 145, 21)
                 .on_change(Msg::Value),
         );
         let time = form.add(
             DateTimePicker::new(DtpStyle::Time)
-                .time(Some(Time::new(10, 4, 1)))
+                .with_time(Some(Time::new(10, 4, 1)))
                 .today(today())
                 .bounds(180, 38, 145, 21)
                 .on_change(Msg::Value),
         );
         form.add(
             DateTimePicker::new(DtpStyle::LongDate)
-                .date(Some(today()))
+                .with_date(Some(today()))
                 .today(today())
                 .bounds(8, 166, 206, 21)
                 .on_change(Msg::Value),
         );
         let none = form.add(
             DateTimePicker::new(DtpStyle::ShortDate)
-                .date(Some(today()))
+                .with_date(Some(today()))
                 .today(today())
                 .show_none(true)
                 .bounds(8, 196, 160, 21)
@@ -141,14 +141,14 @@ fn calendar_arithmetic_matches_the_widget() {
     let mut h = harness();
     let calendar = h.app().calendar;
     h.ui()[calendar].set_date(Date::new(2002, 1, 1));
-    assert_eq!(h.ui()[calendar].get_date().weekday(), Weekday::Tuesday);
+    assert_eq!(h.ui()[calendar].date().weekday(), Weekday::Tuesday);
     h.ui()[calendar].set_date(Date::new(2002, 1, 31));
     assert_eq!(
-        h.ui()[calendar].get_date().last_of_month(),
+        h.ui()[calendar].date().last_of_month(),
         Date::new(2002, 1, 31)
     );
     assert_eq!(
-        h.ui()[calendar].get_date().add_months(1),
+        h.ui()[calendar].date().add_months(1),
         Date::new(2002, 2, 28)
     );
 }
@@ -160,17 +160,17 @@ fn keyboard_moves_the_day_and_the_month() {
     h.focus_widget(calendar);
     h.ui()[calendar].set_date(Date::new(2002, 1, 1));
     h.press_key(Key::Right, Modifiers::NONE);
-    assert_eq!(h.ui()[calendar].get_date(), Date::new(2002, 1, 2));
+    assert_eq!(h.ui()[calendar].date(), Date::new(2002, 1, 2));
     h.press_key(Key::Down, Modifiers::NONE);
-    assert_eq!(h.ui()[calendar].get_date(), Date::new(2002, 1, 9));
+    assert_eq!(h.ui()[calendar].date(), Date::new(2002, 1, 9));
     h.press_key(Key::PageDown, Modifiers::NONE);
-    assert_eq!(h.ui()[calendar].get_date(), Date::new(2002, 2, 9));
+    assert_eq!(h.ui()[calendar].date(), Date::new(2002, 2, 9));
     h.press_key(Key::PageDown, command_modifiers());
-    assert_eq!(h.ui()[calendar].get_date(), Date::new(2003, 2, 9));
+    assert_eq!(h.ui()[calendar].date(), Date::new(2003, 2, 9));
     h.press_key(Key::Home, Modifiers::NONE);
-    assert_eq!(h.ui()[calendar].get_date(), Date::new(2003, 2, 1));
+    assert_eq!(h.ui()[calendar].date(), Date::new(2003, 2, 1));
     h.press_key(Key::End, Modifiers::NONE);
-    assert_eq!(h.ui()[calendar].get_date(), Date::new(2003, 2, 28));
+    assert_eq!(h.ui()[calendar].date(), Date::new(2003, 2, 28));
     assert_eq!(h.app().log.last(), Some(&Msg::Date(Date::new(2003, 2, 28))));
 }
 
@@ -183,7 +183,7 @@ fn clicking_a_day_selects_it() {
     let x = r.x + 1 + 2 * 22 + 11;
     let y = r.y + 1 + 18 + 18 + 2 * 18 + 9;
     h.click(Point::new(x, y));
-    assert_eq!(h.ui()[calendar].get_date(), Date::new(2026, 12, 15));
+    assert_eq!(h.ui()[calendar].date(), Date::new(2026, 12, 15));
     assert_eq!(h.app().log, [Msg::Date(Date::new(2026, 12, 15))]);
 }
 
@@ -193,14 +193,14 @@ fn clicking_a_trailing_day_moves_to_it() {
     let mut h = harness();
     let calendar = h.app().calendar;
     h.ui()[calendar].set_date(Date::new(2026, 11, 30));
-    with_theme(&mut h, Theme::vista().expect("Vista"));
+    with_theme(&mut h, Theme::try_vista().expect("Vista"));
     let r = rect(&h, calendar);
     // November 2026 starts on Sunday; its last row shows 29, 30 and 1..5 December.
     // The 3 December cell is row 4, column 4 (Sunday-first).
     let x = r.x + 1 + 4 * 22 + 11;
     let y = r.y + 1 + 25 + 23 + 4 * 15 + 7;
     h.click(Point::new(x, y));
-    assert_eq!(h.ui()[calendar].get_date(), Date::new(2026, 12, 3));
+    assert_eq!(h.ui()[calendar].date(), Date::new(2026, 12, 3));
     assert_eq!(
         h.ui()[calendar].view(),
         Date::new(2026, 12, 1),
@@ -224,7 +224,7 @@ fn the_drop_down_picks_a_date() {
         r.bottom() + 1 + 18 + 18 + 2 * 18 + 9,
     ));
     assert!(!h.ui()[short].is_dropped_down());
-    assert_eq!(h.ui()[short].get_date(), Some(Date::new(2026, 12, 15)));
+    assert_eq!(h.ui()[short].date(), Some(Date::new(2026, 12, 15)));
     assert_eq!(
         h.app().log,
         [Msg::Value(DateTimeValue::Date(Date::new(2026, 12, 15)))]
@@ -241,7 +241,7 @@ fn the_drop_down_closes_without_changing_on_escape() {
     h.press_key(Key::Left, Modifiers::NONE);
     h.press_key(Key::Escape, Modifiers::NONE);
     assert!(!h.ui()[short].is_dropped_down());
-    assert_eq!(h.ui()[short].get_date(), Some(today()));
+    assert_eq!(h.ui()[short].date(), Some(today()));
     assert!(h.app().log.is_empty());
 }
 
@@ -254,15 +254,15 @@ fn app_date_change_while_open_survives_escape() {
     assert!(h.ui()[short].is_dropped_down());
     // Moving the calendar highlight does not commit the value before the picker closes.
     h.press_key(Key::Right, Modifiers::NONE);
-    assert_eq!(h.ui()[short].get_date(), Some(today()));
+    assert_eq!(h.ui()[short].date(), Some(today()));
     // The app changes the committed date while the calendar is open; it must not move
     // the highlight, and Esc leaves the app's value in place.
     let app_date = Date::new(2026, 12, 20);
     h.ui()[short].set_date(Some(app_date));
-    assert_eq!(h.ui()[short].get_date(), Some(app_date));
+    assert_eq!(h.ui()[short].date(), Some(app_date));
     h.press_key(Key::Escape, Modifiers::NONE);
     assert!(!h.ui()[short].is_dropped_down());
-    assert_eq!(h.ui()[short].get_date(), Some(app_date));
+    assert_eq!(h.ui()[short].date(), Some(app_date));
     assert!(h.app().log.is_empty());
 }
 
@@ -272,16 +272,16 @@ fn time_fields_edit_with_the_keyboard() {
     let time = h.app().time;
     h.focus_widget(time);
     h.press_key(Key::Up, Modifiers::NONE);
-    assert_eq!(h.ui()[time].get_time(), Some(Time::new(11, 4, 1)));
+    assert_eq!(h.ui()[time].time(), Some(Time::new(11, 4, 1)));
     h.press_key(Key::Right, Modifiers::NONE);
     h.press_key(Key::Up, Modifiers::NONE);
-    assert_eq!(h.ui()[time].get_time(), Some(Time::new(11, 5, 1)));
+    assert_eq!(h.ui()[time].time(), Some(Time::new(11, 5, 1)));
     // Typing replaces the selected field and advances after two digits.
     h.type_text("30");
-    assert_eq!(h.ui()[time].get_time(), Some(Time::new(11, 30, 1)));
+    assert_eq!(h.ui()[time].time(), Some(Time::new(11, 30, 1)));
     // "p" selects PM without touching the minutes.
     h.type_text("p");
-    assert_eq!(h.ui()[time].get_time(), Some(Time::new(23, 30, 1)));
+    assert_eq!(h.ui()[time].time(), Some(Time::new(23, 30, 1)));
     assert_eq!(h.app().log.len(), 5);
 }
 
@@ -298,9 +298,9 @@ fn setters_are_silent() {
     h.ui()[time].set_time(Some(Time::new(1, 2, 3)));
     h.ui()[none].set_date(None);
     assert!(h.app().log.is_empty());
-    assert_eq!(h.ui()[short].get_date(), Some(Date::new(2001, 2, 3)));
-    assert_eq!(h.ui()[time].get_time(), Some(Time::new(1, 2, 3)));
-    assert_eq!(h.ui()[none].get_date(), None);
+    assert_eq!(h.ui()[short].date(), Some(Date::new(2001, 2, 3)));
+    assert_eq!(h.ui()[time].time(), Some(Time::new(1, 2, 3)));
+    assert_eq!(h.ui()[none].date(), None);
 }
 
 #[test]
@@ -333,12 +333,12 @@ fn renders_classic_xp_and_vista() {
     h.assert_snapshot("datetime_classic");
     #[cfg(feature = "theme-xp")]
     {
-        with_theme(&mut h, Theme::xp().expect("XP"));
+        with_theme(&mut h, Theme::try_xp().expect("XP"));
         h.assert_snapshot("datetime_xp");
     }
     #[cfg(feature = "theme-vista")]
     {
-        with_theme(&mut h, Theme::vista().expect("Vista"));
+        with_theme(&mut h, Theme::try_vista().expect("Vista"));
         h.assert_snapshot("datetime_vista");
     }
 }
@@ -349,11 +349,11 @@ fn open_drop_down_in_each_theme() {
     let mut h = harness();
     let short = h.app().short;
     let r = rect(&h, short);
-    with_theme(&mut h, Theme::xp().expect("XP"));
+    with_theme(&mut h, Theme::try_xp().expect("XP"));
     h.click(Point::new(r.right() - 9, r.y + 10));
     h.assert_snapshot("datetime_drop_down_xp");
     h.press_key(Key::Escape, Modifiers::NONE);
-    with_theme(&mut h, Theme::vista().expect("Vista"));
+    with_theme(&mut h, Theme::try_vista().expect("Vista"));
     h.click(Point::new(r.right() - 9, r.y + 10));
     h.assert_snapshot("datetime_drop_down_vista");
 }
@@ -365,9 +365,9 @@ fn every_day_cell_is_inside_the_calendar() {
     let themes: &[Option<Theme>] = &[
         None,
         #[cfg(feature = "theme-xp")]
-        Some(Theme::xp().expect("XP")),
+        Some(Theme::try_xp().expect("XP")),
         #[cfg(feature = "theme-vista")]
-        Some(Theme::vista().expect("Vista")),
+        Some(Theme::try_vista().expect("Vista")),
     ];
     for theme in themes {
         match theme {
@@ -430,9 +430,9 @@ impl Application for ReferenceCalendar {
         let mut form = ui.form().caption("Calendar").position(4, 4).size(208, 220);
         let calendar = form.add(
             MonthCalendar::new()
-                .date(today())
+                .with_date(today())
                 .today(today())
-                .show_title(title)
+                .show_caption(title)
                 .today_circle(false)
                 .bounds(8, 8, width, height),
         );
@@ -446,7 +446,7 @@ impl Application for ReferenceCalendar {
 #[test]
 fn xp_calendar_at_capture_size() {
     let mut h = Harness::<ReferenceCalendar>::new(240, 280).expect("a GPU adapter");
-    with_reference_theme(&mut h, Theme::xp().expect("XP"));
+    with_reference_theme(&mut h, Theme::try_xp().expect("XP"));
     let rect = h.widget_rect(h.app().calendar).expect("shown");
     println!("xp calendar rect: {rect:?}");
     h.assert_snapshot("calendar_xp_at_capture_size");
@@ -456,9 +456,9 @@ fn xp_calendar_at_capture_size() {
 #[test]
 fn vista_calendar_at_capture_size() {
     let mut h = Harness::<ReferenceCalendar>::new(240, 280).expect("a GPU adapter");
-    with_reference_theme(&mut h, Theme::vista().expect("Vista"));
+    with_reference_theme(&mut h, Theme::try_vista().expect("Vista"));
     let calendar = h.app().calendar;
-    h.ui()[calendar].set_show_title(true);
+    h.ui()[calendar].set_show_caption(true);
     h.ui()[calendar].set_bounds(8, 8, 176, 143);
     h.render();
     let rect = h.widget_rect(calendar).expect("shown");

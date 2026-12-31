@@ -193,13 +193,13 @@ fn renders_classic_in_both_schemes() {
 fn renders_the_selected_rows_inline_editor() {
     let mut h = harness();
     let grid = h.app().grid;
-    h.ui()[grid].select(COLOR);
+    h.ui()[grid].set_selected(COLOR);
     h.assert_snapshot("property_grid_selected_color");
 }
 
 #[test]
 fn renders_at_two_times() {
-    let mut h = Harness::<GridApp>::with_scale(400, 360, 2).expect("a GPU adapter");
+    let mut h = Harness::<GridApp>::scaled(400, 360, 2).expect("a GPU adapter");
     h.assert_snapshot("property_grid_2x");
 }
 
@@ -208,12 +208,12 @@ fn renders_at_two_times() {
 fn renders_the_selected_rows_editor_in_xp_and_vista() {
     let mut h = harness();
     let grid = h.app().grid;
-    h.ui()[grid].select(COLOR);
+    h.ui()[grid].set_selected(COLOR);
     h.ui()
-        .set_theme(Theme::xp().expect("the XP theme is embedded"));
+        .set_theme(Theme::try_xp().expect("the XP theme is embedded"));
     h.assert_snapshot("property_grid_selected_color_xp");
     h.ui()
-        .set_theme(Theme::vista().expect("the Vista theme is embedded"));
+        .set_theme(Theme::try_vista().expect("the Vista theme is embedded"));
     h.assert_snapshot("property_grid_selected_color_vista");
 }
 
@@ -222,10 +222,10 @@ fn renders_the_selected_rows_editor_in_xp_and_vista() {
 fn renders_in_xp_and_vista() {
     let mut h = harness();
     h.ui()
-        .set_theme(Theme::xp().expect("the XP theme is embedded"));
+        .set_theme(Theme::try_xp().expect("the XP theme is embedded"));
     h.assert_snapshot("property_grid_xp");
     h.ui()
-        .set_theme(Theme::vista().expect("the Vista theme is embedded"));
+        .set_theme(Theme::try_vista().expect("the Vista theme is embedded"));
     h.assert_snapshot("property_grid_vista");
 }
 
@@ -291,7 +291,7 @@ fn the_selected_row_keeps_a_white_editor_without_focus() {
     let grid = h.app().grid;
     let after = h.app().after;
     h.focus_widget(grid);
-    h.ui()[grid].select(CAPTION);
+    h.ui()[grid].set_selected(CAPTION);
     // Focus elsewhere: the selection stays, the editor stays visible, but no caret is drawn.
     h.focus_widget(after);
     let image = h.render();
@@ -353,7 +353,7 @@ fn integer_rows_reject_letters_and_clamp_on_commit() {
     let mut h = harness();
     let grid = h.app().grid;
     h.focus_widget(grid);
-    h.ui()[grid].select(LEFT);
+    h.ui()[grid].set_selected(LEFT);
     h.press_key(Key::Enter, Modifiers::NONE);
     h.type_text("99999");
     h.press_key(Key::Enter, Modifiers::NONE);
@@ -373,7 +373,7 @@ fn integer_rows_reject_letters_and_clamp_on_commit() {
 
     // Typing a letter on a closed integer row does not start an editor.
     h.type_text("x");
-    assert!(!h.ui()[grid].is_drop_down());
+    assert!(!h.ui()[grid].has_drop_down());
     h.type_text("7");
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.ui()[grid].value(LEFT), Some(&Value::Integer(7)));
@@ -388,12 +388,12 @@ fn boolean_rows_show_their_list_only_when_selected() {
     // the list: the button only exists on the selected row's editor.
     click_drop_button(&mut h, 4);
     assert_eq!(h.ui()[grid].selected(), Some(ENABLED));
-    assert!(!h.ui()[grid].is_drop_down());
+    assert!(!h.ui()[grid].has_drop_down());
     h.render();
     click_drop_button(&mut h, 4);
-    assert!(h.ui()[grid].is_drop_down());
+    assert!(h.ui()[grid].has_drop_down());
     click_drop_item(&mut h, 4, 1); // False
-    assert!(!h.ui()[grid].is_drop_down());
+    assert!(!h.ui()[grid].has_drop_down());
     assert_eq!(h.ui()[grid].value(ENABLED), Some(&Value::Bool(false)));
     assert_eq!(h.ui()[grid].value(VISIBLE), Some(&Value::Bool(false)));
     assert_eq!(
@@ -407,7 +407,7 @@ fn boolean_rows_show_their_list_only_when_selected() {
     let y = row_y(&mut h, rect, 4);
     h.double_click(Point::new(x, y));
     assert_eq!(h.ui()[grid].value(ENABLED), Some(&Value::Bool(true)));
-    assert!(!h.ui()[grid].is_drop_down());
+    assert!(!h.ui()[grid].has_drop_down());
 }
 
 #[test]
@@ -425,25 +425,25 @@ fn enum_rows_open_a_list_and_double_click_cycles() {
 
     // Alt+Down opens the list; arrows move inside it and Enter picks.
     h.focus_widget(grid);
-    h.ui()[grid].select(ALIGN);
+    h.ui()[grid].set_selected(ALIGN);
     h.press_key(Key::Down, Modifiers::ALT);
-    assert!(h.ui()[grid].is_drop_down());
+    assert!(h.ui()[grid].has_drop_down());
     h.press_key(Key::Down, Modifiers::NONE);
     h.press_key(Key::Down, Modifiers::NONE);
     h.press_key(Key::Enter, Modifiers::NONE);
-    assert!(!h.ui()[grid].is_drop_down());
+    assert!(!h.ui()[grid].has_drop_down());
     assert_eq!(h.ui()[grid].value(ALIGN), Some(&Value::Enum(4)));
 }
 
 #[test]
-fn colour_rows_pick_from_named_colours() {
+fn color_rows_pick_from_named_colors() {
     let mut h = harness();
     let grid = h.app().grid;
     h.render();
     click_row_name(&mut h, 7);
     h.render();
     click_drop_button(&mut h, 7);
-    assert!(h.ui()[grid].is_drop_down());
+    assert!(h.ui()[grid].has_drop_down());
     // The list opens scrolled to show the current color (Red, tenth of sixteen), so the
     // fifth visible row is Blue.
     click_drop_item(&mut h, 7, 4); // Blue
@@ -462,7 +462,7 @@ fn nested_rows_expand_and_collapse() {
     let mut h = harness();
     let grid = h.app().grid;
     h.focus_widget(grid);
-    h.ui()[grid].select(FONT_ROW);
+    h.ui()[grid].set_selected(FONT_ROW);
     assert_eq!(h.ui()[grid].visible_rows(), 13);
     assert_eq!(h.ui()[grid].is_expanded(FONT_ROW), Some(true));
 
@@ -490,7 +490,7 @@ fn ellipsis_rows_activate_from_the_keyboard_button_and_double_click() {
     let mut h = harness();
     let grid = h.app().grid;
     h.focus_widget(grid);
-    h.ui()[grid].select(FONT_ROW);
+    h.ui()[grid].set_selected(FONT_ROW);
     h.press_key(Key::Enter, command_modifiers());
     assert_eq!(h.app().log.last(), Some(&Msg::Activate(FONT_ROW)));
 
@@ -548,7 +548,7 @@ fn programmatic_setters_are_silent() {
     h.focus_widget(grid);
     let before = h.app().log.len();
     h.ui()[grid].set_value(CAPTION, Value::Text("Changed".to_owned()));
-    h.ui()[grid].select(FONT_ROW);
+    h.ui()[grid].set_selected(FONT_ROW);
     h.ui()[grid].set_rows(sample_rows());
     h.ui()[grid].expand(FONT_ROW, false);
     h.ui()[grid].set_name_width(100);
@@ -573,7 +573,7 @@ fn accessibility_reports_role_name_value_and_state() {
     assert_eq!(h.find::<PropertyGrid<Msg>>("Properties"), Some(grid));
     // A selected boolean row exposes its state.
     let mut h = h;
-    h.ui()[grid].select(ENABLED);
+    h.ui()[grid].set_selected(ENABLED);
     let info = h.accessible(grid).unwrap();
     assert_eq!(info.checked, Some(CheckState::Checked));
     assert_eq!(info.value.as_deref(), Some("Enabled = True"));
@@ -627,10 +627,10 @@ fn category_rows() -> Vec<PropertyRow> {
             vec![
                 PropertyRow::color("BackColor", Color::rgb(0xf0f0f0))
                     .id(CAT_BACK_COLOR)
-                    .description("The background color of the control."),
+                    .with_description("The background color of the control."),
                 PropertyRow::text("Text", "Form1")
                     .id(CAT_TEXT)
-                    .description("The text associated with the control."),
+                    .with_description("The text associated with the control."),
             ],
         )
         .id(CAT_APPEARANCE),
@@ -639,11 +639,11 @@ fn category_rows() -> Vec<PropertyRow> {
             vec![
                 PropertyRow::ellipsis("Location", "0, 0")
                     .id(CAT_LOCATION)
-                    .description("The upper-left corner of the control, in pixels.")
+                    .with_description("The upper-left corner of the control, in pixels.")
                     .child(
                         PropertyRow::integer("X", 0, 0, 4000)
                             .id(CAT_LOCATION_X)
-                            .description("The horizontal position."),
+                            .with_description("The horizontal position."),
                     ),
             ],
         )
@@ -653,7 +653,7 @@ fn category_rows() -> Vec<PropertyRow> {
             vec![
                 PropertyRow::bool("Enabled", true)
                     .id(CAT_ENABLED)
-                    .description("Determines whether the control responds to input."),
+                    .with_description("Determines whether the control responds to input."),
             ],
         )
         .id(CAT_BEHAVIOR),
@@ -713,15 +713,15 @@ fn category_harness() -> Harness<CategoryApp> {
 fn renders_the_categories_and_the_description_pane() {
     let mut h = category_harness();
     let grid = h.app().grid;
-    h.ui()[grid].select(CAT_TEXT);
+    h.ui()[grid].set_selected(CAT_TEXT);
     h.assert_snapshot("property_grid_categories");
     #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
     {
         h.ui()
-            .set_theme(Theme::xp().expect("the XP theme is embedded"));
+            .set_theme(Theme::try_xp().expect("the XP theme is embedded"));
         h.assert_snapshot("property_grid_categories_xp");
         h.ui()
-            .set_theme(Theme::vista().expect("the Vista theme is embedded"));
+            .set_theme(Theme::try_vista().expect("the Vista theme is embedded"));
         h.assert_snapshot("property_grid_categories_vista");
     }
 }
@@ -730,17 +730,17 @@ fn renders_the_categories_and_the_description_pane() {
 fn the_description_pane_follows_the_selection() {
     let mut h = category_harness();
     let grid = h.app().grid;
-    h.ui()[grid].select(CAT_BACK_COLOR);
+    h.ui()[grid].set_selected(CAT_BACK_COLOR);
     assert_eq!(
         h.ui()[grid].selected_description(),
         Some("The background color of the control.")
     );
-    h.ui()[grid].select(CAT_TEXT);
+    h.ui()[grid].set_selected(CAT_TEXT);
     assert_eq!(
         h.ui()[grid].selected_description(),
         Some("The text associated with the control.")
     );
-    h.ui()[grid].select(CAT_ENABLED);
+    h.ui()[grid].set_selected(CAT_ENABLED);
     assert_eq!(
         h.ui()[grid].selected_description(),
         Some("Determines whether the control responds to input.")
@@ -756,7 +756,7 @@ fn category_rows_span_the_grid_and_expand() {
         PropertyKind::Category
     ));
     assert_eq!(h.ui()[grid].is_expanded(CAT_APPEARANCE), Some(true));
-    h.ui()[grid].select(CAT_APPEARANCE);
+    h.ui()[grid].set_selected(CAT_APPEARANCE);
     h.focus_widget(grid);
     // Enter on a category toggles its children, as the 2002 inspector does.
     h.press_key(Key::Enter, Modifiers::NONE);
@@ -774,11 +774,11 @@ fn category_rows_span_the_grid_and_expand() {
 fn the_description_pane_can_be_hidden() {
     let mut h = category_harness();
     let grid = h.app().grid;
-    assert!(h.ui()[grid].description_visible());
+    assert!(h.ui()[grid].has_visible_description());
     h.ui()[grid].set_description_visible(false);
-    assert!(!h.ui()[grid].description_visible());
+    assert!(!h.ui()[grid].has_visible_description());
     h.ui()[grid].set_description_visible(true);
-    assert!(h.ui()[grid].description_visible());
+    assert!(h.ui()[grid].has_visible_description());
 }
 
 // ---------------------------------------------------------------------------
@@ -889,7 +889,7 @@ fn picture_rows_draw_a_fitted_preview_and_activate_the_button() {
 }
 
 #[test]
-fn named_colour_rows_show_their_name_and_offer_other() {
+fn named_color_rows_show_their_name_and_offer_other() {
     let mut h = extra_harness();
     let grid = h.app().grid;
     assert_eq!(
@@ -907,10 +907,10 @@ fn named_colour_rows_show_their_name_and_offer_other() {
     h.click(Point::new(value_x, y));
     h.focus_widget(grid);
     h.press_key(Key::Down, Modifiers::ALT);
-    assert!(h.ui()[grid].is_drop_down());
+    assert!(h.ui()[grid].has_drop_down());
     h.press_key(Key::End, Modifiers::NONE);
     h.press_key(Key::Enter, Modifiers::NONE);
-    assert!(!h.ui()[grid].is_drop_down());
+    assert!(!h.ui()[grid].has_drop_down());
     assert_eq!(h.app().log.last(), Some(&ExtraMsg::Activate(CUSTOM_COLOR)));
     assert_eq!(
         h.ui()[grid].value(CUSTOM_COLOR),
@@ -920,7 +920,7 @@ fn named_colour_rows_show_their_name_and_offer_other() {
 }
 
 #[test]
-fn a_selected_named_colour_row_does_not_clip_its_text() {
+fn a_selected_named_color_row_does_not_clip_its_text() {
     let mut h = extra_harness();
     let grid = h.app().grid;
     let rect = h.widget_rect(grid).unwrap();
@@ -950,7 +950,7 @@ fn a_selected_named_colour_row_does_not_clip_its_text() {
     let selected_color = h.ui().scheme().window_text;
     let selected = text_span(&mut h, y - base / 2, selected_color);
     // Select another row; the color row paints unselected (plain text).
-    h.ui()[grid].select(ORDINARY);
+    h.ui()[grid].set_selected(ORDINARY);
     assert_eq!(h.ui()[grid].selected(), Some(ORDINARY));
     let unselected_color = h.ui().scheme().value_text;
     let unselected = text_span(&mut h, y - base / 2, unselected_color);
@@ -978,7 +978,7 @@ fn multiline_rows_are_taller_and_edit_in_their_own_memo() {
 
     // Edit Notes: Enter starts the inline multiline memo, typing and Enter add lines,
     // Ctrl+Enter commits.
-    h.ui()[grid].select(NOTES);
+    h.ui()[grid].set_selected(NOTES);
     h.focus_widget(grid);
     h.press_key(Key::Enter, Modifiers::NONE);
     h.type_text("X");
@@ -1052,7 +1052,7 @@ fn different_rows_show_different_and_setters_are_silent() {
 fn different_multiline_rows_paint_the_different_value() {
     let mut h = extra_harness();
     let grid = h.app().grid;
-    h.ui()[grid].select(PICTURE);
+    h.ui()[grid].set_selected(PICTURE);
     let before = h.render();
     h.ui()[grid].set_different(NOTES, true);
     let after = h.render();
@@ -1081,12 +1081,12 @@ fn different_multiline_rows_paint_the_different_value() {
 #[test]
 fn selected_text_row_editor_keeps_the_full_glyph_height_in_luna_dark() {
     let mut h = harness();
-    let theme = Theme::xp().expect("the XP theme is embedded");
+    let theme = Theme::try_xp().expect("the XP theme is embedded");
     let dark = theme.scheme("Luna Dark").expect("Luna Dark").clone();
     h.ui().set_theme(theme);
     h.ui().set_scheme(dark);
     let grid = h.app().grid;
-    h.ui()[grid].select(CAPTION);
+    h.ui()[grid].set_selected(CAPTION);
     let rect = h.widget_rect(grid).unwrap();
     let row_h = h.ui().text_size("Ag", false).height + 3;
     let caption_y = rect.y + 2 + row_h;
@@ -1107,7 +1107,7 @@ fn selected_text_row_editor_keeps_the_full_glyph_height_in_luna_dark() {
         (top, bottom)
     };
     let selected = span(&mut h);
-    h.ui()[grid].select(LEFT);
+    h.ui()[grid].set_selected(LEFT);
     let unselected = span(&mut h);
     assert!(selected.0.is_some() && unselected.0.is_some());
     assert_eq!(

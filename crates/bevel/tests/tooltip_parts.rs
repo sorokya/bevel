@@ -42,7 +42,7 @@ impl Application for Widgets {
         let form_id = form.id();
         let list = form.add(
             ListView::new()
-                .style(ListViewStyle::List)
+                .with_style(ListViewStyle::List)
                 .items((0..200).map(|i| ListItem::new(format!("Row {i}")).hint("Row hint")))
                 .bounds(10, 10, 400, 250),
         );
@@ -54,7 +54,7 @@ impl Application for Widgets {
         let mut grid = Grid::new()
             .header(false)
             .indicator(false)
-            .column(GridColumn::new("Item").width(500))
+            .column(GridColumn::new("Item").with_width(500))
             .bounds(10, 270, 400, 250);
         grid.set_cells((0..200).map(|i| vec![format!("Cell {i}")]));
         for row in 0..200 {
@@ -77,7 +77,11 @@ impl Application for Widgets {
         }
         let toolbar_panel = form.add(Panel::new().bounds(10, 535, 400, 29));
         let toolbar = form.add_to(toolbar_panel, toolbar.bounds(0, 0, 400, 29));
-        let canvas = form.add(Canvas::new().hint("Canvas hint").bounds(430, 535, 400, 115));
+        let canvas = form.add(
+            Canvas::new()
+                .with_hint("Canvas hint")
+                .bounds(430, 535, 400, 115),
+        );
         let palette_panel = form.add(Panel::new().bounds(10, 575, 220, 90));
         let palette = form.add_to(
             palette_panel,
@@ -106,12 +110,13 @@ impl Application for Widgets {
 
 fn harness() -> Harness<Widgets> {
     let mut h = Harness::<Widgets>::new(900, 720).expect("a GPU adapter");
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        reshow: Duration::ZERO,
-        autopop: Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(Duration::ZERO)
+            .reshow(Duration::ZERO)
+            .autopop(Duration::ZERO)
+            .max_width(0),
+    );
     h
 }
 
@@ -326,7 +331,7 @@ fn a_plain_button_still_places_its_tooltip_below_it_as_before() {
             let form_id = form.id();
             let button = form.add(
                 bevel::Button::new("Press")
-                    .hint("Plain button hint")
+                    .with_hint("Plain button hint")
                     .bounds(180, 140, 80, 24),
             );
             Plain {
@@ -337,12 +342,13 @@ fn a_plain_button_still_places_its_tooltip_below_it_as_before() {
         fn update(&mut self, _: (), _: &mut Ui<()>) {}
     }
     let mut h = Harness::<Plain>::new(400, 300).expect("a GPU adapter");
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        reshow: Duration::ZERO,
-        autopop: Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(Duration::ZERO)
+            .reshow(Duration::ZERO)
+            .autopop(Duration::ZERO)
+            .max_width(0),
+    );
     let rect = h.widget_rect(h.app().button).expect("button");
     let at = Point::new(rect.x + 20, rect.y + 12);
     h.pointer_move(at);

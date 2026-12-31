@@ -231,7 +231,7 @@ fn ctrl_f4_closes_the_active_window() {
     h.press_key(Key::F(4), command_modifiers());
     assert_eq!(windows(&mut h).len(), 3);
     assert_eq!(h.app().docs.len(), 3);
-    assert_eq!(windows(&mut h)[0].title, "Untitled1");
+    assert_eq!(windows(&mut h)[0].caption, "Untitled1");
     // The next window becomes active.
     assert!(windows(&mut h).iter().any(|window| window.active));
 }
@@ -395,19 +395,19 @@ fn edit_menu_uses_the_system_clipboard() {
     let memo = h.app().docs.iter().find(|doc| doc.id == id).unwrap().memo;
     h.focus_widget(memo);
     let text = h.ui()[memo].text().to_owned();
-    h.ui()[memo].select(0, 4);
+    h.ui()[memo].set_selection(0, 4);
     h.send(Msg::Copy);
     assert_eq!(h.clipboard(), text.chars().take(4).collect::<String>());
 
     h.set_clipboard("PASTED");
-    h.ui()[memo].select(0, 0);
+    h.ui()[memo].set_selection(0, 0);
     h.send(Msg::Paste);
     assert!(
         h.ui()[memo].text().starts_with("PASTED"),
         "paste goes through the widget"
     );
 
-    h.ui()[memo].select(0, 6);
+    h.ui()[memo].set_selection(0, 6);
     h.send(Msg::Cut);
     assert_eq!(h.clipboard(), "PASTED");
     assert!(

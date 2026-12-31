@@ -105,7 +105,7 @@ impl CpuWindows {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(addresses)
-                .selected(0)
+                .with_selected(0)
                 .bounds(58, 2, 140, 21)
                 .on_change(|row| Msg::DisasmAddress(row.unwrap_or(0))),
         );
@@ -117,8 +117,8 @@ impl CpuWindows {
                 .window_background(true)
                 .word_wrap(false)
                 .mark_margin(20)
-                .scroll_bars(ScrollBars::Both)
-                .tab_stops(8),
+                .with_scroll_bars(ScrollBars::Both)
+                .with_tab_stops(8),
         );
 
         let register_paint = paint.clone();
@@ -130,7 +130,7 @@ impl CpuWindows {
                 .read_only(true)
                 .window_background(true)
                 .word_wrap(true)
-                .scroll_bars(ScrollBars::Vertical)
+                .with_scroll_bars(ScrollBars::Vertical)
                 .highlighter(move |line, spans| {
                     let Ok(changed) = register_paint.lock() else {
                         return;
@@ -168,7 +168,7 @@ impl CpuWindows {
                         .iter()
                         .map(|address| format!("0x{address:08X}")),
                 )
-                .selected(0)
+                .with_selected(0)
                 .bounds(58, 2, 140, 21)
                 .on_change(|row| Msg::MemoryAddress(row.unwrap_or(0))),
         );
@@ -179,7 +179,7 @@ impl CpuWindows {
                 .read_only(true)
                 .window_background(true)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both),
+                .with_scroll_bars(ScrollBars::Both),
         );
 
         if let Some(font) = mono {
@@ -244,8 +244,8 @@ impl CpuWindows {
         self.refresh_disassembly(ui, debugger);
         self.refresh_registers(ui);
         self.refresh_memory(ui);
-        if ui[self.address].selection() != Some(step) {
-            ui[self.address].select(Some(step));
+        if ui[self.address].selected() != Some(step) {
+            ui[self.address].set_selected(Some(step));
         }
     }
 
@@ -346,7 +346,7 @@ impl CpuWindows {
         let text = ui[self.disassembly].text().to_owned();
         let start = line_start(&text, first);
         let end = line_end(&text, first);
-        ui[self.disassembly].select(start, end);
+        ui[self.disassembly].set_selection(start, end);
     }
 
     /// A user choice in the Disassembly Address combo.
@@ -360,8 +360,8 @@ impl CpuWindows {
             self.memory_base = *address;
         }
         self.refresh(ui, debugger);
-        if ui[self.memory_address].selection() != Some(row) {
-            ui[self.memory_address].select(Some(row));
+        if ui[self.memory_address].selected() != Some(row) {
+            ui[self.memory_address].set_selected(Some(row));
         }
     }
 

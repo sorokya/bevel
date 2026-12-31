@@ -32,16 +32,16 @@ impl Application for WheelApp {
         );
         let list_view = form.add(
             ListView::new()
-                .column(Column::new("Name").width(150))
+                .column(Column::new("Name").with_width(150))
                 .items((0..40).map(|i| ListItem::new(format!("File {i}"))))
                 .bounds(216, 8, 240, 150),
         );
         let tree_view = form.add(TreeView::new().bounds(464, 8, 240, 150));
 
         let mut grid = Grid::new()
-            .row_height(24)
-            .column(GridColumn::new("Name").width(150))
-            .column(GridColumn::new("Kind").width(90))
+            .with_row_height(24)
+            .column(GridColumn::new("Name").with_width(150))
+            .column(GridColumn::new("Kind").with_width(90))
             .bounds(8, 166, 450, 160);
         grid.set_cells(
             (0..40)
@@ -53,7 +53,7 @@ impl Application for WheelApp {
         let text: String = (0..60).map(|i| format!("line {i}\r\n")).collect();
         let memo = form.add(
             Memo::new(text)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .bounds(464, 166, 240, 160),
         );
         let scroll_box = form.add(ScrollBox::new().bounds(8, 334, 696, 300));
@@ -142,7 +142,7 @@ fn one_notch_scrolls_three_lines_in_every_scrolling_widget() {
     let point = point_in(h.widget_rect(scroll_box).unwrap());
     h.wheel(point, -1);
     assert_eq!(
-        h.ui()[scroll_box].position().y,
+        h.ui()[scroll_box].scroll_position().y,
         24,
         "ScrollBox: one notch is 3 lines of 8 px"
     );
@@ -168,7 +168,7 @@ fn lines_per_notch_setting_controls_every_widget() {
     let point = point_in(h.widget_rect(scroll_box).unwrap());
     h.wheel(point, -1);
     assert_eq!(
-        h.ui()[scroll_box].position().y,
+        h.ui()[scroll_box].scroll_position().y,
         40,
         "ScrollBox follows the setting"
     );
@@ -239,7 +239,7 @@ fn many_small_high_resolution_deltas_sum_to_one_notch() {
         h.wheel_notches(point, -0.1);
     }
     assert_eq!(
-        h.ui()[scroll_box].position().y,
+        h.ui()[scroll_box].scroll_position().y,
         24,
         "ScrollBox accumulates fractions"
     );
@@ -305,7 +305,11 @@ fn fast_repeated_notches_are_not_lost() {
     let scroll_box = h.app().scroll_box;
     let point = point_in(h.widget_rect(scroll_box).unwrap());
     h.wheel(point, -3);
-    assert_eq!(h.ui()[scroll_box].position().y, 72, "a three-notch event");
+    assert_eq!(
+        h.ui()[scroll_box].scroll_position().y,
+        72,
+        "a three-notch event"
+    );
 }
 
 #[test]
@@ -315,17 +319,17 @@ fn horizontal_wheel_uses_the_same_lines_per_notch() {
     let point = point_in(h.widget_rect(scroll_box).unwrap());
     h.hwheel(point, 1);
     assert_eq!(
-        h.ui()[scroll_box].position().x,
+        h.ui()[scroll_box].scroll_position().x,
         24,
         "one notch is 3 lines of 8 px"
     );
     h.hwheel(point, -1);
-    assert_eq!(h.ui()[scroll_box].position().x, 0);
+    assert_eq!(h.ui()[scroll_box].scroll_position().x, 0);
 
     h.ui().set_wheel_lines(5);
     h.hwheel(point, 1);
     assert_eq!(
-        h.ui()[scroll_box].position().x,
+        h.ui()[scroll_box].scroll_position().x,
         40,
         "the setting applies sideways too"
     );

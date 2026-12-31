@@ -50,8 +50,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             ThemeChoice::Classic => Theme::classic(),
-            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 }
@@ -292,12 +292,12 @@ fn toolbar(show: bool) -> ToolBar<Msg> {
         .show_captions(true)
         .flat(true)
         .button_size(56, 52)
-        .images(glyphs::images());
+        .with_images(glyphs::images());
     bar = bar.button(
         ToolButton::new(first)
             .image(icon::HIDE)
             .hint(first)
-            .on_click(|| Msg::Tool(Tool::Hide)),
+            .on_click(Msg::Tool(Tool::Hide)),
     );
     for (tool, caption, image) in [
         (Tool::Back, "Back", icon::BACK),
@@ -311,7 +311,7 @@ fn toolbar(show: bool) -> ToolBar<Msg> {
             ToolButton::new(caption)
                 .image(image)
                 .hint(caption)
-                .on_click(move || Msg::Tool(tool)),
+                .on_click_with(move || Msg::Tool(tool)),
         );
     }
     bar.button(ToolButton::drop_down("Options", options_menu()).image(icon::OPTIONS))
@@ -337,7 +337,7 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Print...")
-                        .shortcut(Shortcut::ctrl('p'))
+                        .with_shortcut(Shortcut::ctrl('p'))
                         .on_click(Msg::Tool(Tool::Print)),
                 )
                 .item(MenuItem::new("E&xit").on_click(Msg::Exit)),
@@ -348,7 +348,7 @@ fn main_menu() -> Menu<Msg> {
                 .item(MenuItem::new("&Hide Tabs").on_click(Msg::ToggleNav))
                 .item(
                     MenuItem::new("&Refresh")
-                        .shortcut(Shortcut::key(Key::F(5)))
+                        .with_shortcut(Shortcut::key(Key::F(5)))
                         .on_click(Msg::Tool(Tool::Refresh)),
                 )
                 .item(MenuItem::new("Search &Highlight").on_click(Msg::ToggleHighlight))
@@ -378,7 +378,7 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Back")
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Left,
                             Modifiers {
                                 alt: true,
@@ -389,7 +389,7 @@ fn main_menu() -> Menu<Msg> {
                 )
                 .item(
                     MenuItem::new("&Forward")
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Right,
                             Modifiers {
                                 alt: true,
@@ -400,7 +400,7 @@ fn main_menu() -> Menu<Msg> {
                 )
                 .item(
                     MenuItem::new("&Home")
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Home,
                             Modifiers {
                                 alt: true,
@@ -515,7 +515,7 @@ impl Application for HelpViewer {
             TreeView::new()
                 .align(Align::Client)
                 .show_lines(false)
-                .images(glyphs::tree_images())
+                .with_images(glyphs::tree_images())
                 .on_change(Msg::Contents),
         );
 
@@ -606,9 +606,9 @@ impl Application for HelpViewer {
             search_page,
             ListView::new()
                 .align(Align::Client)
-                .column(Column::new("Title").width(88))
-                .column(Column::new("Location").width(100))
-                .column(Column::new("Rank").width(42))
+                .column(Column::new("Title").with_width(88))
+                .column(Column::new("Location").with_width(100))
+                .column(Column::new("Rank").with_width(42))
                 .row_select(true)
                 .on_change(Msg::SearchPicked)
                 .on_activate(|_| Msg::SearchDisplay),
@@ -682,7 +682,7 @@ impl Application for HelpViewer {
                 .bounds(8, 0, 100, 60)
                 .read_only(true)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::None)
+                .with_scroll_bars(ScrollBars::None)
                 .tab_stop(false)
                 .visible(false);
             if let Some(font) = mono.clone() {
@@ -779,7 +779,7 @@ impl Application for HelpViewer {
             Msg::Contents(node) => self.contents_picked(ui, node),
             Msg::IndexTyped(text) => {
                 if let Some(row) = find_next_index(&self.index_rows, &text) {
-                    ui[self.index_list].select(Some(row));
+                    ui[self.index_list].set_selected(Some(row));
                 }
             }
             Msg::IndexPicked(_) => {}
@@ -826,7 +826,7 @@ impl Application for HelpViewer {
                 self.render_topic(ui);
             }
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Help Viewer\nAn original compiled-help demo built with bevel.\n\nEvery topic, icon and color is original.",
                     "About Bevel Help",
@@ -863,7 +863,7 @@ impl HelpViewer {
             }
             Tool::Print => {
                 self.message = "Printing is not available in this demo".to_owned();
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Printing is not available in the demo.\n\nBevel Help Viewer is a widget demonstration, not a help compiler.",
                     "Print",
@@ -911,7 +911,7 @@ impl HelpViewer {
         self.render_topic(ui);
         ui.set_caption(self.main, format!("Bevel Help - {}", TOPICS[topic].title));
         let node = self.nodes[topic];
-        ui[self.contents].select(Some(node));
+        ui[self.contents].set_selected(Some(node));
         let title = TOPICS[topic].title.to_owned();
         ui[self.favorites_edit].set_text(title);
         self.message = TOPICS[topic].title.to_owned();
@@ -958,7 +958,7 @@ impl HelpViewer {
     }
 
     fn index_display(&mut self, ui: &mut Ui<Msg>) {
-        let Some(row) = ui[self.index_list].selection() else {
+        let Some(row) = ui[self.index_list].selected() else {
             self.message = "Select a keyword first".to_owned();
             return;
         };
@@ -992,8 +992,8 @@ impl HelpViewer {
         let list = form.add(
             ListView::new()
                 .bounds(8, 26, 414, 214)
-                .column(Column::new("Title").width(250))
-                .column(Column::new("Location").width(155))
+                .column(Column::new("Title").with_width(250))
+                .column(Column::new("Location").with_width(155))
                 .row_select(true)
                 .on_activate(|_| Msg::TopicsDisplay),
         );
@@ -1014,7 +1014,7 @@ impl HelpViewer {
             .map(|index| bevel::ListItem::new(TOPICS[*index].title).subitem(location(*index)))
             .collect();
         ui[list].set_items(items);
-        ui[list].select(Some(0));
+        ui[list].set_selected(Some(0));
         self.topics = Some(TopicsDialog {
             form: form_id,
             list,
@@ -1026,7 +1026,7 @@ impl HelpViewer {
         let Some(dialog) = &self.topics else {
             return;
         };
-        let Some(row) = ui[dialog.list].selection() else {
+        let Some(row) = ui[dialog.list].selected() else {
             return;
         };
         let topic = dialog.topics[row];
@@ -1043,7 +1043,7 @@ impl HelpViewer {
     }
 
     fn search_display(&mut self, ui: &mut Ui<Msg>, list: Handle<ListView<Msg>>) {
-        let Some(row) = ui[list].selection() else {
+        let Some(row) = ui[list].selected() else {
             self.message = "Select a topic first".to_owned();
             return;
         };
@@ -1068,7 +1068,7 @@ impl HelpViewer {
             self.message = "Type a word to search for".to_owned();
             return;
         }
-        ui[self.pages].set_active_page(2);
+        ui[self.pages].set_selected_index(2);
         let candidates: Vec<usize> = if self.previous_only && !self.previous.is_empty() {
             self.previous.clone()
         } else {
@@ -1124,7 +1124,7 @@ impl HelpViewer {
             .collect();
         ui[self.results].set_items(items);
         if !hits.is_empty() {
-            ui[self.results].select(Some(0));
+            ui[self.results].set_selected(Some(0));
             self.message = format!("{} topic(s) found", hits.len());
         } else {
             self.message = "No topics found".to_owned();
@@ -1150,7 +1150,7 @@ impl HelpViewer {
         });
         self.rebuild_favorites(ui);
         let last = self.favorites.len().saturating_sub(1);
-        ui[self.favorites_list].select(Some(last));
+        ui[self.favorites_list].set_selected(Some(last));
         self.message = "Favorite added".to_owned();
     }
 
@@ -1164,7 +1164,7 @@ impl HelpViewer {
     }
 
     fn favorite_picked(&mut self, ui: &mut Ui<Msg>) {
-        if let Some(row) = ui[self.favorites_list].selection()
+        if let Some(row) = ui[self.favorites_list].selected()
             && let Some(favorite) = self.favorites.get(row)
         {
             let label = favorite.label.clone();
@@ -1173,7 +1173,7 @@ impl HelpViewer {
     }
 
     fn favorite_display(&mut self, ui: &mut Ui<Msg>) {
-        let Some(row) = ui[self.favorites_list].selection() else {
+        let Some(row) = ui[self.favorites_list].selected() else {
             self.message = "Select a favorite first".to_owned();
             return;
         };
@@ -1185,7 +1185,7 @@ impl HelpViewer {
     }
 
     fn favorite_remove(&mut self, ui: &mut Ui<Msg>) {
-        let Some(row) = ui[self.favorites_list].selection() else {
+        let Some(row) = ui[self.favorites_list].selected() else {
             self.message = "Select a favorite first".to_owned();
             return;
         };
@@ -1194,7 +1194,7 @@ impl HelpViewer {
             self.rebuild_favorites(ui);
             if !self.favorites.is_empty() {
                 let next = row.min(self.favorites.len() - 1);
-                ui[self.favorites_list].select(Some(next));
+                ui[self.favorites_list].set_selected(Some(next));
             }
             self.message = "Favorite removed".to_owned();
         }

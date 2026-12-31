@@ -34,8 +34,9 @@ use crate::{
 /// Only whole quarter turns are supported: the glyph bitmaps are transposed at whole-pixel
 /// positions, exactly as GDI draws a font with a 900 or 2700 escapement. There is no
 /// filtering; 1-bit and 8-bit coverage both stay crisp at every `ui_scale`.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub enum TextRotation {
+pub(crate) enum TextRotation {
     /// Normal, left-to-right text.
     #[default]
     None,
@@ -1162,7 +1163,7 @@ mod tests {
     }
 
     #[test]
-    fn render_line_matches_the_measured_cell_and_carries_colour() {
+    fn render_line_matches_the_measured_cell_and_carries_color() {
         let font = Font::from_bytes(&font::tests::tiny_font_bytes()).unwrap();
         let color = Color::rgb(0x123456);
         let image = font.render_line("AA", 8, false, color);

@@ -47,8 +47,8 @@ new texture on the next platform update.
 ## XP and Vista themes
 
 The `theme-xp` and `theme-vista` crate features compile the built-in data themes in.
-`Theme::xp()` reads the Luna atlas and its Blue, Olive Green, Silver and Dark schemes;
-`Theme::vista()` reads the Aero Basic atlas and its Aero Basic and Aero Dark schemes. Both
+`Theme::try_xp()` reads the Luna atlas and its Blue, Olive Green, Silver and Dark schemes;
+`Theme::try_vista()` reads the Aero Basic atlas and its Aero Basic and Aero Dark schemes. Both
 return `Result<Theme, Error>` because their PNGs and RON are decoded and validated. The dark
 schemes fill every one of the 255 atlas roles plus the manifest's `extra_roles` (part text
 roles and code-drawn chrome), so no role falls back to the light default scheme.
@@ -56,7 +56,7 @@ roles and code-drawn chrome), so no role falls back to the light default scheme.
 ```rust,ignore
 #[cfg(feature = "theme-xp")]
 {
-    ui.set_theme(Theme::xp()?);
+    ui.set_theme(Theme::try_xp()?);
     // The theme's default scheme is applied automatically. Choose another by name:
     let olive = ui.theme().and_then(|theme| theme.scheme("Luna Olive Green")).cloned();
     if let Some(scheme) = olive {
@@ -65,7 +65,7 @@ roles and code-drawn chrome), so no role falls back to the light default scheme.
 }
 
 #[cfg(feature = "theme-vista")]
-ui.set_theme(Theme::vista()?);
+ui.set_theme(Theme::try_vista()?);
 ```
 
 A data theme carries `ThemeMetrics`, `FontRoles` and `ThemePart`s. Parts the theme does not
@@ -165,7 +165,7 @@ Apps keep writing 96-DPI coordinates. Canvas and Viewport receive logical sizes;
 The headless harness can test at 2×:
 
 ```rust,ignore
-let mut harness = Harness::<App>::with_scale(320, 240, 2).expect("a GPU adapter");
+let mut harness = Harness::<App>::scaled(320, 240, 2).expect("a GPU adapter");
 ```
 
 Next: [background work](background.md).

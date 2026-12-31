@@ -836,7 +836,7 @@ impl PartText {
         if text.starts_with('#') {
             Color::from_hex(text)
                 .map(Self::Color)
-                .ok_or_else(|| format!("text: {text:?} is not \"#rrggbb\""))
+                .map_err(|_| format!("text: {text:?} is not \"#rrggbb\""))
         } else if text.is_empty() {
             Err("text: a role name must not be empty".to_owned())
         } else {
@@ -1613,9 +1613,9 @@ impl Theme {
     /// The manifest, both atlases and the four schemes are compiled in by the `theme-xp`
     /// feature. Decoding happens here rather than on the first frame; the images are a
     /// 512×192 atlas (under 4 KB of neutral luminance) and its role map, so the explicit
-    /// `Theme::xp()` call is the only cost and a Classic-only app never includes or decodes
+    /// `Theme::try_xp()` call is the only cost and a Classic-only app never includes or decodes
     /// them. The atlas is recolored lazily per scheme by `Theme::recolored_atlas`.
-    pub fn xp() -> Result<Self, Error> {
+    pub fn try_xp() -> Result<Self, Error> {
         crate::include_theme!(
             "../../themes/xp",
             "schemes/blue.ron",
@@ -1634,7 +1634,7 @@ impl Theme {
     /// feature. The art is opaque only: the Aero Basic look is faked with gradients and a
     /// highlight sheen rather than DWM glass (the "Vista look" decision). The atlas is
     /// recolored lazily by `Theme::recolored_atlas`.
-    pub fn vista() -> Result<Self, Error> {
+    pub fn try_vista() -> Result<Self, Error> {
         crate::include_theme!(
             "../../themes/vista",
             "schemes/aero-basic.ron",
@@ -2384,7 +2384,7 @@ mod tests {
 
     #[test]
     fn scheme_files_must_parse() {
-        let scheme = scheme_text().replace("\"#d4d0c8\"", "\"grey\"");
+        let scheme = scheme_text().replace("\"#d4d0c8\"", "\"gray\"");
         let error = Theme::from_bytes(
             &manifest(),
             &atlas(),

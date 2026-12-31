@@ -44,9 +44,9 @@ impl Application for App {
                 .font_size(10)
                 .line_numbers(true)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .bounds(8, 8, 296, 216)
-                .on_scroll(|| Msg::Scrolled),
+                .on_scroll(Msg::Scrolled),
         );
         App { memo }
     }
@@ -66,7 +66,7 @@ fn the_gutter_scrolls_with_the_memo_in_every_theme() {
     let mut h = harness();
     let memo = h.app().memo;
     h.render();
-    assert!(h.ui()[memo].line_numbers_on());
+    assert!(h.ui()[memo].has_line_numbers());
     assert!(h.ui()[memo].gutter_width() > 0);
     assert_eq!(h.ui()[memo].first_visible_line(), 0);
     h.assert_snapshot("memo_gutter");
@@ -78,11 +78,12 @@ fn the_gutter_scrolls_with_the_memo_in_every_theme() {
         "PageDown scrolls the gutter with the text"
     );
 
-    h.ui().set_theme(Theme::xp().expect("the XP theme loads"));
+    h.ui()
+        .set_theme(Theme::try_xp().expect("the XP theme loads"));
     h.render();
     h.assert_snapshot("memo_gutter_xp");
     h.ui()
-        .set_theme(Theme::vista().expect("the Vista theme loads"));
+        .set_theme(Theme::try_vista().expect("the Vista theme loads"));
     h.render();
     h.assert_snapshot("memo_gutter_vista");
 }

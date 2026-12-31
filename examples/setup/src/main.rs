@@ -92,8 +92,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             ThemeChoice::Classic => Theme::classic(),
-            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 
@@ -596,7 +596,7 @@ impl Application for Setup {
             Memo::new(LICENSE)
                 .read_only(true)
                 .word_wrap(true)
-                .scroll_bars(ScrollBars::Vertical)
+                .with_scroll_bars(ScrollBars::Vertical)
                 .highlighter(license_highlighter)
                 .bounds(16, 70, w - 32, 190)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT),
@@ -730,7 +730,7 @@ impl Application for Setup {
             TreeView::new()
                 .show_lines(false)
                 .show_buttons(false)
-                .images(glyphs::tree_images())
+                .with_images(glyphs::tree_images())
                 .bounds(16, 70, w - 32, 112)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT)
                 .on_change(Msg::FeaturePicked),
@@ -1051,7 +1051,7 @@ impl Application for Setup {
                 self.space_list = None;
             }
             Msg::Help => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Use the feature menu beside each feature to choose whether it is installed. \
                      Select a feature to read its description. The Space button shows the disk \
@@ -1120,7 +1120,7 @@ impl Setup {
     fn cancel(&mut self, ui: &mut Ui<Msg>) {
         if self.page == Page::Installing {
             if self.confirm_form.is_none() {
-                self.confirm_form = Some(ui.message_box(
+                self.confirm_form = Some(ui.message_dialog(
                     self.main,
                     "Are you sure you want to cancel Bevel Setup installation?",
                     "Bevel Setup",
@@ -1257,7 +1257,7 @@ impl Setup {
             self.selected_feature = 0;
         }
         if let Some(node) = nodes.get(self.selected_feature).copied().flatten() {
-            ui[self.tree].select(Some(node));
+            ui[self.tree].set_selected(Some(node));
         }
     }
 
@@ -1504,10 +1504,14 @@ impl Setup {
         ];
         let mut list = ListView::new()
             .row_select(true)
-            .images(glyphs::drive_images())
+            .with_images(glyphs::drive_images())
             .items(items);
         for (caption, width, alignment) in columns {
-            list = list.column(Column::new(caption).width(width).alignment(alignment));
+            list = list.column(
+                Column::new(caption)
+                    .with_width(width)
+                    .with_alignment(alignment),
+            );
         }
         let list = form.add(list.bounds(12, 32, 436, 170));
         form.add(

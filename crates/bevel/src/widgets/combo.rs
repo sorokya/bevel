@@ -133,9 +133,9 @@ impl<M: 'static> ComboBox<M> {
         self
     }
 
-    /// Selects `row` without sending a message.
-    pub fn selected(mut self, row: usize) -> Self {
-        self.select(Some(row));
+    /// Selects `row` without sending a message (`None` or an `Option` selects a row).
+    pub fn with_selected(mut self, row: impl Into<Option<usize>>) -> Self {
+        self.set_selected(row.into());
         self
     }
 
@@ -175,7 +175,7 @@ impl<M: 'static> ComboBox<M> {
 
     /// Sets a small picture drawn at the closed field's left, with the text moved right to
     /// clear it (the Look in folder glyph at x+2, text at x+20).
-    pub fn set_leading_image(&mut self, image: Option<Image>) {
+    pub fn set_image(&mut self, image: Option<Image>) {
         self.leading_image = image;
         self.edit.set_text_origin(if self.leading_image.is_some() {
             Point::new(18, 2)
@@ -214,7 +214,8 @@ impl<M: 'static> ComboBox<M> {
 
     /// The committed row. While the list is open this stays the value until the user
     /// commits, not the row under the pointer or keyboard highlight.
-    pub fn selection(&self) -> Option<usize> {
+    #[doc(alias = "ItemIndex")]
+    pub fn selected(&self) -> Option<usize> {
         self.committed
     }
 
@@ -241,7 +242,8 @@ impl<M: 'static> ComboBox<M> {
 
     /// Selects `row` (or nothing) without sending a message. An open list keeps its
     /// highlight.
-    pub fn select(&mut self, row: Option<usize>) {
+    #[doc(alias = "ItemIndex")]
+    pub fn set_selected(&mut self, row: Option<usize>) {
         let row = row.filter(|r| *r < self.core.len());
         self.committed = row;
         if !self.open {

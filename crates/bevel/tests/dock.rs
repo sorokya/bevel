@@ -9,7 +9,7 @@ use bevel::{
     DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockSide, DockSizes, Edit,
     FormId, Handle, Key, Label, Memo, Menu, MenuItem, Modifiers, MouseButton, Panel, Point, Rect,
     Ui,
-    testing::{Harness, Image, command_modifiers},
+    testing::{Harness, Screenshot, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -37,7 +37,7 @@ struct DockApp {
 fn panel_content(title: &str) -> Panel {
     Panel::new()
         .bevel_outer(Bevel::None)
-        .caption(title)
+        .with_caption(title)
         .align(bevel::Align::Client)
 }
 
@@ -53,7 +53,7 @@ impl Application for DockApp {
                 .on_activate(|id| Msg::Activate(id.to_owned()))
                 .on_tab_double_click(|id| Msg::TabDoubleClick(id.to_owned()))
                 .on_state_changed(|id, state| Msg::State(id.to_owned(), state))
-                .on_layout_changed(|| Msg::LayoutChanged),
+                .on_layout_changed(Msg::LayoutChanged),
         );
         let (inspector, inspector_content) = form.ui().dock_tool(
             host,
@@ -143,7 +143,7 @@ fn pin_panel(harness: &mut Harness<DockApp>, panel: &str) {
 }
 
 /// The horizontal span of dark (icon and text) pixels inside `rect`, in device pixels.
-fn ink_span_x(image: &Image, rect: Rect, scale: i32) -> Option<(i32, i32)> {
+fn ink_span_x(image: &Screenshot, rect: Rect, scale: i32) -> Option<(i32, i32)> {
     // Inset by one logical pixel so the strip's own edge line does not count as ink.
     let x0 = (rect.x + 1) * scale;
     let x1 = (rect.right() - 1) * scale;
@@ -366,7 +366,7 @@ fn pinned_panels_have_raised_frames_and_face_gaps_at_1x_and_2x() {
         let mut h = if scale == 1 {
             Harness::<DockApp>::new(640, 460).expect("a GPU adapter")
         } else {
-            Harness::<DockApp>::with_scale(640, 460, 2).expect("a GPU adapter")
+            Harness::<DockApp>::scaled(640, 460, 2).expect("a GPU adapter")
         };
         let image = h.render();
         let panel = h
@@ -468,11 +468,11 @@ fn widget_rects_are_window_relative_and_match_the_desktop() {
     let pin = h.ui()[host]
         .pin_rect("inspector")
         .expect("the inspector has a pin");
-    let centre = Point::new(
+    let center = Point::new(
         outer.x + window.x + pin.x + pin.width / 2,
         outer.y + window.y + pin.y + pin.height / 2,
     );
-    h.click(centre);
+    h.click(center);
     assert_eq!(
         h.ui()[host].panel_state("inspector"),
         Some(DockPanelState::AutoHidden),
@@ -674,7 +674,7 @@ fn bottom_auto_hide_tabs_fit_their_captions_at_1x_and_2x() {
         let mut h = if scale == 1 {
             Harness::<DockApp>::new(640, 460).expect("a GPU adapter")
         } else {
-            Harness::<DockApp>::with_scale(640, 460, scale).expect("a GPU adapter")
+            Harness::<DockApp>::scaled(640, 460, scale).expect("a GPU adapter")
         };
         let host = h.app().host;
         pin_panel(&mut h, "messages");
@@ -694,7 +694,7 @@ fn bottom_auto_hide_tabs_fit_their_captions_at_1x_and_2x() {
 fn top_auto_hide_tab_fits_its_caption() {
     let mut h = harness();
     let (host, messages) = (h.app().host, h.app().messages);
-    h.ui().set_panel_title(messages, "Problems");
+    h.ui().set_panel_caption(messages, "Problems");
     h.ui().dock_to(messages, None, DockSide::Top);
     h.render();
     pin_panel(&mut h, "messages");
@@ -745,7 +745,7 @@ fn long_horizontal_auto_hide_titles_fit_or_ellipsize_only_when_too_short() {
     let mut h = harness();
     let (host, messages) = (h.app().host, h.app().messages);
     let long_title = "Output Window Caption";
-    h.ui().set_panel_title(messages, long_title);
+    h.ui().set_panel_caption(messages, long_title);
     h.render();
     pin_panel(&mut h, "messages");
     let style = h.ui().text_style(bevel::TextRole::Ui);
@@ -763,7 +763,7 @@ fn long_horizontal_auto_hide_titles_fit_or_ellipsize_only_when_too_short() {
     // A title wider than the whole strip is clipped to the available strip length (and
     // ellipsized in paint) instead of dropping the tab.
     let too_long = "A very long tool window caption ".repeat(8);
-    h.ui().set_panel_title(messages, &too_long);
+    h.ui().set_panel_caption(messages, &too_long);
     h.render();
     let full_measured = h.ui().text_size(&too_long, style.bold);
     let host_rect = h.widget_rect(host).expect("the host is laid out");
@@ -814,7 +814,7 @@ fn horizontal_auto_hide_tabs_hit_test_hover_and_click() {
 fn bottom_auto_hide_strip_renders_its_full_caption() {
     let mut h = harness();
     let messages = h.app().messages;
-    h.ui().set_panel_title(messages, "Problems");
+    h.ui().set_panel_caption(messages, "Problems");
     h.render();
     pin_panel(&mut h, "messages");
     assert_horizontal_tab_fits(&mut h, "messages", "Problems", 1);
@@ -840,7 +840,7 @@ fn right_edge_auto_hide_tabs_rotate_their_titles() {
 
 #[test]
 fn rotated_auto_hide_labels_render_at_2x() {
-    let mut h = Harness::<DockApp>::with_scale(640, 460, 2).expect("a GPU adapter");
+    let mut h = Harness::<DockApp>::scaled(640, 460, 2).expect("a GPU adapter");
     let host = h.app().host;
     for name in ["inspector", "help"] {
         let pin = h.ui()[host]
@@ -1046,7 +1046,7 @@ fn accessible_roles_and_names() {
 
 #[test]
 fn everything_renders_at_2x() {
-    let mut h = Harness::<DockApp>::with_scale(640, 460, 2).expect("a GPU adapter");
+    let mut h = Harness::<DockApp>::scaled(640, 460, 2).expect("a GPU adapter");
     h.assert_snapshot("dock_2x");
 }
 
@@ -1056,10 +1056,10 @@ fn every_theme_paints_tool_captions_and_tabs() {
     let mut h = harness();
     h.assert_snapshot("dock_classic");
     h.ui()
-        .set_theme(bevel::Theme::xp().expect("XP is embedded"));
+        .set_theme(bevel::Theme::try_xp().expect("XP is embedded"));
     h.assert_snapshot("dock_xp");
     h.ui()
-        .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
+        .set_theme(bevel::Theme::try_vista().expect("Vista is embedded"));
     h.assert_snapshot("dock_vista");
 }
 
@@ -1072,10 +1072,10 @@ fn floating_and_auto_hide_render_in_every_theme() {
     h.render();
     h.assert_snapshot("dock_floating_classic");
     h.ui()
-        .set_theme(bevel::Theme::xp().expect("XP is embedded"));
+        .set_theme(bevel::Theme::try_xp().expect("XP is embedded"));
     h.assert_snapshot("dock_floating_xp");
     h.ui()
-        .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
+        .set_theme(bevel::Theme::try_vista().expect("Vista is embedded"));
     h.assert_snapshot("dock_floating_vista");
 
     // Auto-hide strip and flyout in each theme.
@@ -1089,16 +1089,16 @@ fn floating_and_auto_hide_render_in_every_theme() {
     h.ui().set_theme(bevel::Theme::classic());
     h.assert_snapshot("dock_flyout_classic");
     h.ui()
-        .set_theme(bevel::Theme::xp().expect("XP is embedded"));
+        .set_theme(bevel::Theme::try_xp().expect("XP is embedded"));
     h.assert_snapshot("dock_flyout_xp");
     h.ui()
-        .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
+        .set_theme(bevel::Theme::try_vista().expect("Vista is embedded"));
     h.assert_snapshot("dock_flyout_vista");
 }
 
 #[test]
 fn floating_windows_render_at_2x() {
-    let mut h = Harness::<DockApp>::with_scale(640, 460, 2).expect("a GPU adapter");
+    let mut h = Harness::<DockApp>::scaled(640, 460, 2).expect("a GPU adapter");
     let inspector = h.app().inspector;
     h.ui().float(inspector, Rect::new(130, 55, 240, 260));
     h.assert_snapshot("dock_floating_2x");
@@ -1266,10 +1266,10 @@ fn renders_two_groups_in_every_theme() {
     h.ui().dock_new_group(project, DockSide::Left);
     h.assert_snapshot("dock_groups_classic");
     h.ui()
-        .set_theme(bevel::Theme::xp().expect("XP is embedded"));
+        .set_theme(bevel::Theme::try_xp().expect("XP is embedded"));
     h.assert_snapshot("dock_groups_xp");
     h.ui()
-        .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
+        .set_theme(bevel::Theme::try_vista().expect("Vista is embedded"));
     h.assert_snapshot("dock_groups_vista");
 }
 
@@ -1324,7 +1324,7 @@ impl Application for TabApp {
         let mut form = ui.form().caption("Tabs").position(4, 4).size(620, 440);
         let host = form.add(
             DockHost::new()
-                .dirty_marker(DirtyMarker::Star)
+                .with_dirty_marker(DirtyMarker::Star)
                 .active_files_menu(true)
                 .tab_close_buttons(true)
                 .middle_click_closes(true)
@@ -1334,7 +1334,7 @@ impl Application for TabApp {
                 .on_document_order_changed(|order| {
                     TabMsg::Order(order.iter().map(|id| (*id).to_owned()).collect())
                 })
-                .on_layout_changed(|| TabMsg::LayoutChanged),
+                .on_layout_changed(TabMsg::LayoutChanged),
         );
         let mut docs = Vec::new();
         for index in 0..9 {
@@ -1475,13 +1475,13 @@ fn the_dirty_marker_appends_a_star_only_for_the_star_style() {
     let mut h = tab_harness();
     let host = h.app().host;
     let doc = h.app().docs[0];
-    h.ui().set_panel_dirty(doc, true);
+    h.ui().set_dirty(doc, true);
     assert_eq!(h.ui()[host].is_panel_dirty("doc0"), Some(true));
     assert_eq!(
         h.ui()[host].document_caption("doc0").as_deref(),
         Some("Document_00.cpp *")
     );
-    h.ui().set_panel_dirty(doc, false);
+    h.ui().set_dirty(doc, false);
     assert_eq!(
         h.ui()[host].document_caption("doc0").as_deref(),
         Some("Document_00.cpp")
@@ -1490,7 +1490,7 @@ fn the_dirty_marker_appends_a_star_only_for_the_star_style() {
     // The default host (Bevel Studio) has no marker.
     let mut classic = harness();
     let (dock, cpp) = (classic.app().host, classic.app().cpp);
-    classic.ui().set_panel_dirty(cpp, true);
+    classic.ui().set_dirty(cpp, true);
     assert_eq!(
         classic.ui()[dock].document_caption("cpp").as_deref(),
         Some("Unit1.cpp"),
@@ -1798,7 +1798,7 @@ fn removing_panels_after_a_restored_layout_with_documents_keeps_the_host_consist
     let doc = h.app().docs[0];
     h.ui().remove_panel(doc);
     h.render();
-    assert_eq!(h.ui()[host].panel_title("doc0"), None);
+    assert_eq!(h.ui()[host].panel_caption("doc0"), None);
     assert!(h.ui()[host].active_document_id().is_some());
 }
 
@@ -1812,18 +1812,18 @@ fn titles_update_in_host_tabs_captions_auto_hide_and_floating_windows() {
         h.app().help,
         h.app().cpp,
     );
-    h.ui().set_panel_title(inspector, "Inspector 2");
-    assert_eq!(h.ui()[inspector].title(), "Inspector 2");
-    assert_eq!(h.ui()[host].panel_title("inspector"), Some("Inspector 2"));
+    h.ui().set_panel_caption(inspector, "Inspector 2");
+    assert_eq!(h.ui()[inspector].caption(), "Inspector 2");
+    assert_eq!(h.ui()[host].panel_caption("inspector"), Some("Inspector 2"));
 
     // The DockPanel setter also reaches the host on the next UI sync (tabbed group).
-    h.ui()[project].set_title("Projects 2");
+    h.ui()[project].set_caption("Projects 2");
     h.render();
-    assert_eq!(h.ui()[host].panel_title("project"), Some("Projects 2"));
+    assert_eq!(h.ui()[host].panel_caption("project"), Some("Projects 2"));
 
     // A document tab's caption follows its panel title too.
-    h.ui().set_panel_dirty(cpp, true);
-    h.ui()[cpp].set_title("Unit9.cpp");
+    h.ui().set_dirty(cpp, true);
+    h.ui()[cpp].set_caption("Unit9.cpp");
     h.render();
     assert_eq!(
         h.ui()[host].document_caption("cpp").as_deref(),
@@ -1839,12 +1839,15 @@ fn titles_update_in_host_tabs_captions_auto_hide_and_floating_windows() {
         Some("Inspector 2"),
         "floating a pane uses its current title"
     );
-    h.ui().set_panel_title(inspector, "Properties");
+    h.ui().set_panel_caption(inspector, "Properties");
     assert_eq!(h.ui().form_caption(form), Some("Properties"));
-    h.ui()[inspector].set_title("Properties 2");
+    h.ui()[inspector].set_caption("Properties 2");
     h.render();
     assert_eq!(h.ui().form_caption(form), Some("Properties 2"));
-    assert_eq!(h.ui()[host].panel_title("inspector"), Some("Properties 2"));
+    assert_eq!(
+        h.ui()[host].panel_caption("inspector"),
+        Some("Properties 2")
+    );
     h.ui().redock(inspector);
     h.render();
 
@@ -1855,11 +1858,11 @@ fn titles_update_in_host_tabs_captions_auto_hide_and_floating_windows() {
         h.ui()[host].panel_state("help"),
         Some(DockPanelState::AutoHidden)
     );
-    h.ui().set_panel_title(help, "Help 2");
-    assert_eq!(h.ui()[host].panel_title("help"), Some("Help 2"));
-    h.ui()[help].set_title("Help 3");
+    h.ui().set_panel_caption(help, "Help 2");
+    assert_eq!(h.ui()[host].panel_caption("help"), Some("Help 2"));
+    h.ui()[help].set_caption("Help 3");
     h.render();
-    assert_eq!(h.ui()[host].panel_title("help"), Some("Help 3"));
+    assert_eq!(h.ui()[host].panel_caption("help"), Some("Help 3"));
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1964,7 +1967,7 @@ fn a_close_request_waits_for_the_app_and_remove_panel_destroys_the_tab() {
     h.render();
     assert!(h.ui().get(panel).is_none());
     assert!(h.ui().get(memo).is_none());
-    assert_eq!(h.ui()[host].panel_title("doc0"), None);
+    assert_eq!(h.ui()[host].panel_caption("doc0"), None);
     assert_eq!(h.widgets::<DockPanel>().len(), panels_before);
 }
 
@@ -1989,9 +1992,9 @@ fn removing_a_floating_panel_closes_its_tool_window_and_leaves_no_layout_entry()
     assert!(h.form_rect(form).is_none(), "the tool window closed");
     assert!(h.ui().get(memo).is_none());
     assert_eq!(h.widgets::<DockPanel>().len(), panels_before);
-    assert!(h.ui()[host].panel_title("tool").is_none());
+    assert!(h.ui()[host].panel_caption("tool").is_none());
     h.ui().reset_dock_layout(host);
-    assert!(h.ui()[host].panel_title("tool").is_none());
+    assert!(h.ui()[host].panel_caption("tool").is_none());
 }
 
 #[test]
@@ -2024,7 +2027,7 @@ fn the_document_strip_with_a_dirty_tab_and_open_list_renders_in_every_theme() {
     let mut h = tab_harness();
     let host = h.app().host;
     let doc = h.app().docs[0];
-    h.ui().set_panel_dirty(doc, true);
+    h.ui().set_dirty(doc, true);
     h.render();
     let button = h.ui()[host]
         .active_files_rect()
@@ -2037,10 +2040,10 @@ fn the_document_strip_with_a_dirty_tab_and_open_list_renders_in_every_theme() {
     assert_eq!(h.ui().popup_count(), 1);
     h.assert_snapshot("dock_docs_menu_classic");
     h.ui()
-        .set_theme(bevel::Theme::xp().expect("XP is embedded"));
+        .set_theme(bevel::Theme::try_xp().expect("XP is embedded"));
     h.assert_snapshot("dock_docs_menu_xp");
     h.ui()
-        .set_theme(bevel::Theme::vista().expect("Vista is embedded"));
+        .set_theme(bevel::Theme::try_vista().expect("Vista is embedded"));
     h.assert_snapshot("dock_docs_menu_vista");
 }
 
@@ -2072,7 +2075,7 @@ impl Application for FocusDock {
         let host = form.add(
             DockHost::new()
                 .on_activate(|id| FocusMsg::Activate(id.to_owned()))
-                .on_layout_changed(|| FocusMsg::Other),
+                .on_layout_changed(FocusMsg::Other),
         );
         let (_, cpp_edit) = form.ui().dock_document(
             host,
@@ -2239,7 +2242,7 @@ fn flyout_panes_harness(scale: u32) -> Harness<FlyoutPanesApp> {
     if scale == 1 {
         Harness::<FlyoutPanesApp>::new(760, 560).expect("a GPU adapter")
     } else {
-        Harness::<FlyoutPanesApp>::with_scale(760, 560, scale).expect("a GPU adapter")
+        Harness::<FlyoutPanesApp>::scaled(760, 560, scale).expect("a GPU adapter")
     }
 }
 
@@ -2247,9 +2250,9 @@ fn apply_flyout_theme(h: &mut Harness<FlyoutPanesApp>, name: &str) {
     let theme = match name {
         "classic" => bevel::Theme::classic(),
         #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
-        "xp" => bevel::Theme::xp().expect("XP is embedded"),
+        "xp" => bevel::Theme::try_xp().expect("XP is embedded"),
         #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
-        "vista" => bevel::Theme::vista().expect("Vista is embedded"),
+        "vista" => bevel::Theme::try_vista().expect("Vista is embedded"),
         _ => unreachable!("unknown theme"),
     };
     h.ui().set_theme(theme);
@@ -2275,7 +2278,7 @@ fn reset_flyout_panes(h: &mut Harness<FlyoutPanesApp>) {
 
 /// Opens `side`'s auto-hide flyout through a real hover over its edge tab and returns the
 /// frame plus the flyout rectangle in desktop logical pixels.
-fn hover_flyout(h: &mut Harness<FlyoutPanesApp>, side: DockSide) -> (Image, Rect) {
+fn hover_flyout(h: &mut Harness<FlyoutPanesApp>, side: DockSide) -> (Screenshot, Rect) {
     let host = h.app().host;
     let id = flyout_side_id(side);
     let panel = h.app().panel(side);
@@ -2407,7 +2410,7 @@ impl Application for FlyoutApp {
             DockSide::Left,
             Panel::new()
                 .bevel_outer(Bevel::None)
-                .caption("Inspector")
+                .with_caption("Inspector")
                 .align(bevel::Align::Client),
         );
         let edit = form.add_to(content, Edit::new("focus me").bounds(8, 30, 150, 21));
@@ -2416,7 +2419,7 @@ impl Application for FlyoutApp {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["One", "Two", "Three", "Four", "Five", "Six"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(8, 60, 150, 21),
         );
         let child_label = form.add_to(content, Label::new("Child").bounds(8, 90, 150, 13));
@@ -2652,7 +2655,7 @@ fn preview_tabs_set_paint_and_double_click_promotes() {
         before.pixels, preview.pixels,
         "the preview tab title is painted in synthetic italics"
     );
-    h.ui()[cpp].set_title("Unit9.cpp");
+    h.ui()[cpp].set_caption("Unit9.cpp");
     h.render();
     assert!(
         h.ui()[cpp].is_preview(),
@@ -2943,7 +2946,7 @@ fn split_document_layout_round_trips_and_keeps_pinned_tabs() {
         saved
             .groups
             .iter()
-            .filter(|group| group.side == DockSide::Centre)
+            .filter(|group| group.side == DockSide::Center)
             .count()
             == 2,
         "a split layout saves both document groups"
@@ -3039,7 +3042,7 @@ fn panel_badges_show_on_tabs_auto_hide_and_accessible_names() {
 }
 
 /// Counts pixels with a strong red component inside `rect` (the error badge's ink/fill).
-fn red_pixels(image: &Image, rect: Rect) -> usize {
+fn red_pixels(image: &Screenshot, rect: Rect) -> usize {
     let mut count = 0;
     for y in rect.y.max(0)..rect.bottom().min(image.height as i32) {
         for x in rect.x.max(0)..rect.right().min(image.width as i32) {

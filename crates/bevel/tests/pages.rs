@@ -109,7 +109,7 @@ fn clicking_a_tab_shows_its_page() {
     assert_eq!(
         {
             let w = h.app().pages;
-            h.ui()[w].active_page()
+            h.ui()[w].selected_index()
         },
         1
     );
@@ -128,7 +128,7 @@ fn clicking_a_tab_shows_its_page() {
     assert_eq!(
         {
             let w = h.app().pages;
-            h.ui()[w].active_page()
+            h.ui()[w].selected_index()
         },
         2
     );
@@ -136,7 +136,7 @@ fn clicking_a_tab_shows_its_page() {
     assert_eq!(
         {
             let w = h.app().pages;
-            h.ui()[w].active_page()
+            h.ui()[w].selected_index()
         },
         2,
         "no wrapping"
@@ -153,7 +153,7 @@ fn ctrl_tab_cycles_pages_from_inside_them() {
     assert_eq!(
         {
             let w = h.app().pages;
-            h.ui()[w].active_page()
+            h.ui()[w].selected_index()
         },
         1
     );
@@ -176,7 +176,7 @@ fn ctrl_tab_cycles_pages_from_inside_them() {
     assert_eq!(
         {
             let w = h.app().pages;
-            h.ui()[w].active_page()
+            h.ui()[w].selected_index()
         },
         2,
         "wraps around"
@@ -197,7 +197,7 @@ fn accelerators_pick_tabs() {
     assert_eq!(
         {
             let w = h.app().pages;
-            h.ui()[w].active_page()
+            h.ui()[w].selected_index()
         },
         1
     );
@@ -212,7 +212,7 @@ fn accelerators_pick_tabs() {
     assert_eq!(
         {
             let w = h.app().tabs;
-            h.ui()[w].tab_index()
+            h.ui()[w].selected_index()
         },
         2
     );
@@ -224,7 +224,7 @@ fn accelerators_pick_tabs() {
 fn the_app_can_switch_pages() {
     let mut h = harness();
     let pages = h.app().pages;
-    h.ui()[pages].set_active_page(1);
+    h.ui()[pages].set_selected_index(1);
     h.render();
     assert!({
         let w = h.app().settings;
@@ -261,9 +261,12 @@ impl Application for Split {
         for i in 0..8 {
             form.add_to(
                 scroll,
-                Panel::new()
-                    .caption(format!("Panel {i}"))
-                    .bounds(8 + i * 30, 8 + i * 40, 150, 33),
+                Panel::new().with_caption(format!("Panel {i}")).bounds(
+                    8 + i * 30,
+                    8 + i * 40,
+                    150,
+                    33,
+                ),
             );
             last = Some(form.add_to(
                 scroll,
@@ -337,17 +340,17 @@ fn the_scroll_box_scrolls_its_children() {
     let before = h.widget_rect(h.app().last).unwrap();
     let r = h.widget_rect(scroll).unwrap();
     h.wheel(Point::new(r.x + 50, r.y + 50), -2);
-    assert_eq!(h.ui()[scroll].position(), Point::new(0, 48));
+    assert_eq!(h.ui()[scroll].scroll_position(), Point::new(0, 48));
     let after = h.widget_rect(h.app().last).unwrap();
     assert_eq!(after.y, before.y - 48);
     // The horizontal wheel (a tilt wheel or a sideways swipe) scrolls sideways.
     h.hwheel(Point::new(r.x + 50, r.y + 50), 1);
-    assert_eq!(h.ui()[scroll].position(), Point::new(24, 48));
+    assert_eq!(h.ui()[scroll].scroll_position(), Point::new(24, 48));
     h.hwheel(Point::new(r.x + 50, r.y + 50), -1);
-    assert_eq!(h.ui()[scroll].position(), Point::new(0, 48));
-    h.ui()[scroll].scroll_to(Point::new(1000, 1000));
+    assert_eq!(h.ui()[scroll].scroll_position(), Point::new(0, 48));
+    h.ui()[scroll].set_scroll_position(Point::new(1000, 1000));
     h.render();
-    let end = h.ui()[scroll].position();
+    let end = h.ui()[scroll].scroll_position();
     // At the end, the content's bottom-right is at the client area's: the last button's
     // right edge, and 4 px below its bottom, the last panel's.
     let last = h.widget_rect(h.app().last).unwrap();
@@ -373,6 +376,6 @@ fn focusing_a_child_scrolls_it_into_view() {
     h.press_key(Key::Tab, Modifiers::NONE);
     h.press_key(Key::Tab, Modifiers::NONE);
     h.render();
-    let first = h.ui()[scroll].position();
+    let first = h.ui()[scroll].scroll_position();
     assert!(first.y < 40, "{first:?}");
 }

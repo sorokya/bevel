@@ -197,7 +197,7 @@ impl EnvironmentOptionsDialog {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(names)
-                .selected(selected_font)
+                .with_selected(selected_font)
                 .bounds(96, 8, 220, 21)
                 .on_change(|row| Msg::EditorOptions(EditorOptionsAction::Font(row))),
         );
@@ -206,7 +206,7 @@ impl EnvironmentOptionsDialog {
             page,
             SpinEdit::new()
                 .range(6, 72)
-                .value(i32::from(state.font_size))
+                .with_value(i32::from(state.font_size))
                 .bounds(364, 8, 54, 21)
                 .on_change(|value| Msg::EditorOptions(EditorOptionsAction::Size(value))),
         );
@@ -237,7 +237,7 @@ impl EnvironmentOptionsDialog {
             page,
             SpinEdit::new()
                 .range(20, 500)
-                .value(state.margin_column)
+                .with_value(state.margin_column)
                 .bounds(198, 108, 64, 21)
                 .on_change(|value| Msg::EditorOptions(EditorOptionsAction::MarginColumn(value))),
         );
@@ -253,7 +253,7 @@ impl EnvironmentOptionsDialog {
             page,
             ListBox::new()
                 .items(ELEMENTS.iter().map(|(name, _)| *name))
-                .selected(0)
+                .with_selected(0)
                 .bounds(8, 8, 140, 248)
                 .on_change(|row| Msg::EditorOptions(EditorOptionsAction::Element(row))),
         );
@@ -431,7 +431,7 @@ impl EnvironmentOptionsDialog {
         }
         self.page = page;
         if let Some(control) = ui.get(self.pages) {
-            control.set_active_page(page);
+            control.set_selected_index(page);
         }
     }
 
@@ -502,7 +502,7 @@ impl EnvironmentOptionsDialog {
             sample.set_highlighter(Some(highlighter(&self.state)));
         }
         if let Some(elements) = ui.get(self.elements) {
-            elements.select(Some(self.selected));
+            elements.set_selected(Some(self.selected));
         }
         if let Some(size) = ui.get(self.size) {
             size.set_value(i32::from(self.state.font_size));
@@ -521,7 +521,7 @@ impl EnvironmentOptionsDialog {
                 .families
                 .iter()
                 .position(|family| family.name == self.state.font_family);
-            fonts.select(index);
+            fonts.set_selected(index);
         }
         // Repainting the grid is enough; a redraw of the form happens after the message.
         let _ = ui;

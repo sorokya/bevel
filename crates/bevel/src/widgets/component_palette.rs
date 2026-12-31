@@ -158,8 +158,10 @@ impl PaletteLayout {
     }
 
     /// Parses a layout saved with [`save`](Self::save).
-    pub fn load(text: &str) -> Result<Self, String> {
-        ron::from_str(text).map_err(|error| error.to_string())
+    pub fn load(text: &str) -> Result<Self, crate::Error> {
+        ron::from_str(text).map_err(|error| {
+            crate::Error::new(crate::ErrorKind::Layout, format!("palette layout: {error}"))
+        })
     }
 
     /// Hides or shows a page without deleting its components.
@@ -344,6 +346,8 @@ pub struct ComponentPalette<M> {
     rows: i32,
     auto_rows: bool,
     show_hints: bool,
+    /// The arrangement first shown, for [`reset_layout`](Self::reset_layout).
+    initial: Option<PaletteLayout>,
     hovered: Option<Hit>,
     pressed: Option<Hit>,
     focused: bool,
@@ -387,6 +391,7 @@ impl<M: 'static> ComponentPalette<M> {
             rows: 1,
             auto_rows: true,
             show_hints: true,
+            initial: None,
             hovered: None,
             pressed: None,
             focused: false,
@@ -410,7 +415,7 @@ impl<M: 'static> ComponentPalette<M> {
     }
 
     /// The images the component buttons draw.
-    pub fn images(mut self, images: ImageList) -> Self {
+    pub fn with_images(mut self, images: ImageList) -> Self {
         self.images = Some(images);
         self
     }
@@ -439,8 +444,17 @@ impl<M: 'static> ComponentPalette<M> {
         self
     }
 
-    /// Sends a message when the pointer clears the pick.
-    pub fn on_clear(mut self, message: impl Fn() -> M + 'static) -> Self {
+    /// Sends `message` when the pointer clears the pick.
+    pub fn on_clear(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_clear = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when the pointer clears the pick.
+    pub fn on_clear_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_clear = Some(Box::new(message));
         self
     }
@@ -451,14 +465,32 @@ impl<M: 'static> ComponentPalette<M> {
         self
     }
 
-    /// Sends a message for the context menu's Properties….
-    pub fn on_properties(mut self, message: impl Fn() -> M + 'static) -> Self {
+    /// Sends `message` for the context menu's Properties….
+    pub fn on_properties(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_properties = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes for the context menu's Properties….
+    pub fn on_properties_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_properties = Some(Box::new(message));
         self
     }
 
-    /// Sends a message when the context menu hides the palette.
-    pub fn on_hide(mut self, message: impl Fn() -> M + 'static) -> Self {
+    /// Sends `message` when the context menu hides the palette.
+    pub fn on_hide(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_hide = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when the context menu hides the palette.
+    pub fn on_hide_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_hide = Some(Box::new(message));
         self
     }
@@ -469,8 +501,8 @@ impl<M: 'static> ComponentPalette<M> {
         self
     }
 
-    /// The image list supplied with [`images`](Self::images), if any.
-    pub fn images_list(&self) -> Option<&ImageList> {
+    /// The image list supplied with [`with_images`](Self::with_images), if any.
+    pub fn images(&self) -> Option<&ImageList> {
         self.images.as_ref()
     }
 
@@ -500,7 +532,7 @@ impl<M: 'static> ComponentPalette<M> {
     pub fn button_accessibility(&self, component: usize) -> Option<Accessible> {
         let item = self
             .pages
-            .get(self.active_page())?
+            .get(self.selected_index())?
             .components
             .get(component)?;
         Some(Accessible {
@@ -513,8 +545,8 @@ impl<M: 'static> ComponentPalette<M> {
         })
     }
 
-    /// The active page's index in `pages` (hidden pages are skipped).
-    pub fn active_page(&self) -> usize {
+    /// The selected page's index in `pages` (hidden pages are skipped).
+    pub fn selected_index(&self) -> usize {
         self.visible_pages()
             .get(self.tabs.active)
             .copied()
@@ -522,7 +554,7 @@ impl<M: 'static> ComponentPalette<M> {
     }
 
     /// Shows a page (an index in `pages`) without sending a message.
-    pub fn set_active_page(&mut self, page: usize) {
+    pub fn set_selected_index(&mut self, page: usize) {
         if let Some(index) = self
             .visible_pages()
             .iter()
@@ -553,7 +585,7 @@ impl<M: 'static> ComponentPalette<M> {
     pub fn pick(&mut self, component: usize) {
         if self
             .pages
-            .get(self.active_page())
+            .get(self.selected_index())
             .is_some_and(|page| component < page.components.len())
         {
             self.picked = Some(component);
@@ -637,12 +669,12 @@ impl<M: 'static> ComponentPalette<M> {
             .items
             .iter()
             .find(|(_, rect)| rect.contains(point))
-            .map(|(index, _)| (self.active_page(), *index))
+            .map(|(index, _)| (self.selected_index(), *index))
     }
 
     /// A component button's rectangle in the palette's coordinates.
     pub fn button_rect(&self, page: usize, component: usize) -> Option<Rect> {
-        if page != self.active_page() {
+        if page != self.selected_index() {
             return None;
         }
         self.strip_layout(
@@ -672,8 +704,13 @@ impl<M: 'static> ComponentPalette<M> {
         }
     }
 
-    /// Applies a saved arrangement without sending messages.
-    pub fn set_layout(&mut self, layout: &PaletteLayout) {
+    /// Applies a saved arrangement without sending messages. Returns whether anything
+    /// changed.
+    pub fn apply_layout(&mut self, layout: &PaletteLayout) -> bool {
+        if self.initial.is_none() {
+            self.initial = Some(self.layout());
+        }
+        let before = self.layout();
         self.pages = layout.pages.clone();
         self.rows = layout.rows.clamp(1, 8);
         self.auto_rows = false;
@@ -685,6 +722,15 @@ impl<M: 'static> ComponentPalette<M> {
         self.first = 0;
         self.cursor = None;
         self.sync_tabs();
+        self.layout() != before
+    }
+
+    /// Restores the arrangement the palette first had. Returns whether anything changed.
+    pub fn reset_layout(&mut self) -> bool {
+        let Some(initial) = self.initial.clone() else {
+            return false;
+        };
+        self.apply_layout(&initial)
     }
 
     fn visible_pages(&self) -> Vec<usize> {
@@ -699,7 +745,7 @@ impl<M: 'static> ComponentPalette<M> {
     /// The visible components of the active page: `(index in page, item)`.
     fn visible_items(&self) -> Vec<(usize, &PaletteItem)> {
         self.pages
-            .get(self.active_page())
+            .get(self.selected_index())
             .map(|page| {
                 page.components
                     .iter()
@@ -713,7 +759,7 @@ impl<M: 'static> ComponentPalette<M> {
     fn sync_tabs(&mut self) {
         let active_caption = self
             .pages
-            .get(self.active_page())
+            .get(self.selected_index())
             .map(|page| page.caption.clone());
         self.tabs.captions = self
             .pages
@@ -742,7 +788,7 @@ impl<M: 'static> ComponentPalette<M> {
         cx.request_redraw();
         cx.notify = Some(Notify::Layout);
         if let Some(message) = &self.on_page {
-            cx.emit(message(self.active_page()));
+            cx.emit(message(self.selected_index()));
         }
     }
 
@@ -865,7 +911,7 @@ impl<M: 'static> ComponentPalette<M> {
         self.reveal(component);
         cx.request_redraw();
         if let Some(message) = &self.on_pick {
-            cx.emit(message(self.active_page(), component));
+            cx.emit(message(self.selected_index(), component));
         }
     }
 
@@ -1020,7 +1066,7 @@ impl<M: 'static> ComponentPalette<M> {
         }
         let item_at = |index: usize| {
             self.pages
-                .get(self.active_page())
+                .get(self.selected_index())
                 .and_then(|page| page.components.get(index))
         };
         let pointer_hot = self.hovered == Some(Hit::Pointer);
@@ -1091,7 +1137,7 @@ impl<M: 'static> WidgetImpl<M> for ComponentPalette<M> {
             name: "Component palette".to_owned(),
             value: self
                 .pages
-                .get(self.active_page())
+                .get(self.selected_index())
                 .map(|page| page.caption.clone()),
             checked: None,
             description: None,
@@ -1136,7 +1182,12 @@ impl<M: 'static> WidgetImpl<M> for ComponentPalette<M> {
             .items
             .iter()
             .find(|(_, rect)| rect.contains(point))
-            .and_then(|(index, _)| self.pages.get(self.active_page())?.components.get(*index))
+            .and_then(|(index, _)| {
+                self.pages
+                    .get(self.selected_index())?
+                    .components
+                    .get(*index)
+            })
             .map(|item| {
                 if item.hint.is_empty() {
                     item.name.as_str()
@@ -1398,7 +1449,7 @@ mod tests {
         ComponentPalette::new()
             .pages(pages)
             .on_pick(|page, item| (page * 100 + item) as u8)
-            .on_clear(|| 200)
+            .on_clear(200)
     }
 
     fn press(
@@ -1560,9 +1611,9 @@ mod tests {
         let mut layout = p.layout();
         assert!(layout.hide_component(0, 1, true));
         assert!(layout.hide_page(1, true));
-        p.set_layout(&layout);
+        assert!(p.apply_layout(&layout));
         assert_eq!(p.tabs.captions, vec!["Page 0".to_owned()]);
-        assert_eq!(p.active_page(), 0);
+        assert_eq!(p.selected_index(), 0);
         assert_eq!(p.visible_items().len(), 2);
         assert!(
             p.button_rect(0, 1).is_none(),

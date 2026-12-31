@@ -21,7 +21,7 @@ const CLEAR: Color = Color::new(0, 0, 0, 0);
 const INK: Color = Color::rgb(0x202020);
 const WHITE: Color = Color::rgb(0xffffff);
 const SILVER: Color = Color::rgb(0xc8c8c8);
-const GREY: Color = Color::rgb(0x808080);
+const GRAY: Color = Color::rgb(0x808080);
 const BLUE: Color = Color::rgb(0x0a3f8f);
 const LIGHT_BLUE: Color = Color::rgb(0xa6caf0);
 const GOLD: Color = Color::rgb(0xd8b040);
@@ -129,7 +129,7 @@ fn new_page() -> Image {
     g.set(11, 2, INK);
     g.set(11, 3, INK);
     for y in [7, 9, 11] {
-        g.fill(6, y, 4, 1, GREY);
+        g.fill(6, y, 4, 1, GRAY);
     }
     g.image()
 }
@@ -157,8 +157,8 @@ fn save_disk() -> Image {
     g.fill(7, 3, 2, 3, INK);
     g.fill(4, 8, 8, 5, WHITE);
     g.frame(4, 8, 8, 5, INK);
-    g.fill(5, 9, 6, 1, GREY);
-    g.fill(5, 11, 4, 1, GREY);
+    g.fill(5, 9, 6, 1, GRAY);
+    g.fill(5, 11, 4, 1, GRAY);
     g.image()
 }
 
@@ -183,7 +183,7 @@ fn copy() -> Image {
     g.fill(6, 5, 7, 9, WHITE);
     g.frame(6, 5, 7, 9, INK);
     for y in [8, 10, 12] {
-        g.fill(8, y, 3, 1, GREY);
+        g.fill(8, y, 3, 1, GRAY);
     }
     g.image()
 }

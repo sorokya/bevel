@@ -9,11 +9,13 @@
 //! [`MenuPreviewEvent`]s. The app keeps the model; the widget keeps only the transient open
 //! path and in-place edit.
 
+use std::any::Any;
+
 use crate::{
     command_bar,
     geometry::{Point, Rect, Size},
     input::{Key, KeyEvent},
-    menu::{self, BarLayout, Menu, MenuItem, PopupState},
+    menu::{self, Action, BarLayout, Menu, MenuItem, PopupState},
     paint::PaintCx,
     text::{Font, TextStyle, measure, parse_mnemonic},
     theme::ThemeMetrics,
@@ -36,6 +38,7 @@ pub enum MenuPreviewStyle {
 /// A user edit in a [`MenuBarPreview`]. The app changes its own model and calls
 /// [`MenuBarPreview::set_menu`] and [`MenuBarPreview::set_state`] with the result.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MenuPreviewEvent {
     /// The selected item changed. A path is a list of item indices from the root menu.
     Select(Option<Vec<usize>>),
@@ -71,8 +74,6 @@ pub enum MenuPreviewEvent {
     /// The user activated an item with the pointer or Enter (double click).
     Activate(Vec<usize>),
 }
-
-type EventHandler<M> = Box<dyn Fn(MenuPreviewEvent) -> M>;
 
 #[derive(Debug, Clone)]
 enum EditKind {
@@ -124,9 +125,11 @@ struct Layout {
 }
 
 /// A static 2002 menu designer strip: the runtime menu bar plus open drop panels.
-pub struct MenuBarPreview<M> {
+pub struct MenuBarPreview {
     base: Base,
-    menu: Menu<M>,
+    /// The message-free shape of the painted menu. Item messages are never dispatched by
+    /// the preview; edits go through [`MenuBarPreview::on_event`].
+    menu: Menu<()>,
     /// The deepest open panel: a path to a submenu (`[0]` is the first top-level item's
     /// submenu, `[0, 1]` its second item's submenu).
     open: Vec<usize>,
@@ -140,17 +143,19 @@ pub struct MenuBarPreview<M> {
     /// Show the open drop panels.
     show_panels: bool,
     hover: Option<Vec<usize>>,
-    on_event: Option<EventHandler<M>>,
+    /// The type-erased `Box<dyn Fn(MenuPreviewEvent) -> M>` installed by `on_event`. A
+    /// `WidgetImpl<M>` downcasts it to its own message type when an edit is emitted.
+    on_event: Option<Box<dyn Any>>,
     layout_cache: Option<Layout>,
 }
 
-impl<M: 'static> Default for MenuBarPreview<M> {
+impl Default for MenuBarPreview {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<M: 'static> MenuBarPreview<M> {
+impl MenuBarPreview {
     /// An empty Windows-style menu preview.
     pub fn new() -> Self {
         Self {
@@ -179,7 +184,7 @@ impl<M: 'static> MenuBarPreview<M> {
     }
 
     /// The empty-slot drawing style.
-    pub fn style(mut self, style: MenuPreviewStyle) -> Self {
+    pub fn with_style(mut self, style: MenuPreviewStyle) -> Self {
         self.style = style;
         self
     }
@@ -190,7 +195,7 @@ impl<M: 'static> MenuBarPreview<M> {
     }
 
     /// The empty-slot drawing style.
-    pub fn preview_style(&self) -> MenuPreviewStyle {
+    pub fn style(&self) -> MenuPreviewStyle {
         self.style
     }
 
@@ -239,14 +244,15 @@ impl<M: 'static> MenuBarPreview<M> {
         self.show_panels = panels;
     }
 
-    /// The menu model to paint.
-    pub fn menu(&self) -> &Menu<M> {
+    /// The message-free menu model the preview paints.
+    pub fn menu(&self) -> &Menu<()> {
         &self.menu
     }
 
-    /// Replaces the painted menu. Silent, like the other programmatic setters.
-    pub fn set_menu(&mut self, menu: Menu<M>) {
-        self.menu = menu;
+    /// Replaces the painted menu, keeping only its captions, shortcuts, states and shape.
+    /// Silent, like the other programmatic setters.
+    pub fn set_menu<M>(&mut self, menu: Menu<M>) {
+        self.menu = preview_menu(&menu);
     }
 
     /// The open panel path and selected item path.
@@ -281,14 +287,21 @@ impl<M: 'static> MenuBarPreview<M> {
     }
 
     /// Sends every edit as a [`MenuPreviewEvent`].
-    pub fn on_event(mut self, handler: impl Fn(MenuPreviewEvent) -> M + 'static) -> Self {
-        self.on_event = Some(Box::new(handler));
+    pub fn on_event<M: 'static>(
+        mut self,
+        handler: impl Fn(MenuPreviewEvent) -> M + 'static,
+    ) -> Self {
+        self.on_event = Some(Box::new(
+            Box::new(handler) as Box<dyn Fn(MenuPreviewEvent) -> M>
+        ));
         self
     }
 
     /// Replaces the event handler without consuming the widget.
-    pub fn set_on_event(&mut self, handler: impl Fn(MenuPreviewEvent) -> M + 'static) {
-        self.on_event = Some(Box::new(handler));
+    pub fn set_on_event<M: 'static>(&mut self, handler: impl Fn(MenuPreviewEvent) -> M + 'static) {
+        self.on_event = Some(Box::new(
+            Box::new(handler) as Box<dyn Fn(MenuPreviewEvent) -> M>
+        ));
     }
 
     /// The editing text, for tests and the app's status line.
@@ -314,8 +327,10 @@ impl<M: 'static> MenuBarPreview<M> {
             })
     }
 
-    fn emit(&self, event: MenuPreviewEvent, cx: &mut EventCx<'_, M>) {
-        if let Some(handler) = &self.on_event {
+    fn emit<M: 'static>(&self, event: MenuPreviewEvent, cx: &mut EventCx<'_, M>) {
+        if let Some(any) = &self.on_event
+            && let Some(handler) = any.downcast_ref::<Box<dyn Fn(MenuPreviewEvent) -> M>>()
+        {
             cx.emit(handler(event));
         }
     }
@@ -489,7 +504,7 @@ impl<M: 'static> MenuBarPreview<M> {
         item_at(&self.menu, path).is_some_and(|item| item.submenu().is_some())
     }
 
-    fn select(&mut self, path: Vec<usize>, cx: &mut EventCx<'_, M>) {
+    fn select<M: 'static>(&mut self, path: Vec<usize>, cx: &mut EventCx<'_, M>) {
         self.selection = Some(path.clone());
         if path.len() == 1 || self.path_has_children(&path) {
             // Selecting a top-level item drops its panel even before it has children, so
@@ -518,7 +533,7 @@ impl<M: 'static> MenuBarPreview<M> {
             .unwrap_or_default()
     }
 
-    fn commit_edit(&mut self, cx: &mut EventCx<'_, M>) {
+    fn commit_edit<M: 'static>(&mut self, cx: &mut EventCx<'_, M>) {
         let Some(edit) = self.edit.take() else {
             return;
         };
@@ -555,7 +570,7 @@ impl<M: 'static> MenuBarPreview<M> {
         cx.request_redraw();
     }
 
-    fn key_edit(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
+    fn key_edit<M: 'static>(&mut self, event: &KeyEvent, cx: &mut EventCx<'_, M>) -> bool {
         if !event.pressed {
             return true;
         }
@@ -597,7 +612,7 @@ impl<M: 'static> MenuBarPreview<M> {
         true
     }
 
-    fn navigate(&mut self, key: Key, cx: &mut EventCx<'_, M>) -> bool {
+    fn navigate<M: 'static>(&mut self, key: Key, cx: &mut EventCx<'_, M>) -> bool {
         let Some(path) = self.selection.clone() else {
             if key == Key::Down || key == Key::Enter {
                 if let Some(first) = self.menu.items().first() {
@@ -671,7 +686,7 @@ impl<M: 'static> MenuBarPreview<M> {
         true
     }
 
-    fn pointer_down(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
+    fn pointer_down<M: 'static>(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
         let Some(layout) = self.layout_cache.clone() else {
             return;
         };
@@ -743,7 +758,7 @@ impl<M: 'static> MenuBarPreview<M> {
         cx.request_redraw();
     }
 
-    fn pointer_move(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
+    fn pointer_move<M: 'static>(&mut self, event: &PointerEvent, cx: &mut EventCx<'_, M>) {
         let Some(layout) = self.layout_cache.as_ref() else {
             return;
         };
@@ -773,7 +788,7 @@ impl<M: 'static> MenuBarPreview<M> {
     }
 }
 
-impl<M: 'static> MenuBarPreview<M> {
+impl MenuBarPreview {
     /// The layout in widget coordinates. Kept as a hidden field through interior mutability
     /// is not possible with `paint(&self)`, so this is recomputed on demand; the caches are
     /// filled by [`WidgetImpl::paint`] before events in the same frame.
@@ -787,7 +802,7 @@ impl<M: 'static> MenuBarPreview<M> {
     }
 }
 
-impl<M: 'static> WidgetImpl<M> for MenuBarPreview<M> {
+impl<M: 'static> WidgetImpl<M> for MenuBarPreview {
     fn base(&self) -> &Base {
         &self.base
     }
@@ -1083,9 +1098,9 @@ impl<M: 'static> WidgetImpl<M> for MenuBarPreview<M> {
     }
 }
 
-impl<M: 'static> Widget<M> for MenuBarPreview<M> {}
+impl<M: 'static> Widget<M> for MenuBarPreview {}
 
-impl<M: 'static> MenuBarPreview<M> {
+impl MenuBarPreview {
     fn edit_rect(&self, layout: &Layout, edit: &Edit, origin: Point) -> Option<Rect> {
         match &edit.kind {
             EditKind::New { parent, index } => layout
@@ -1151,6 +1166,28 @@ impl<M: 'static> MenuBarPreview<M> {
     }
 }
 
+fn preview_menu<M>(menu: &Menu<M>) -> Menu<()> {
+    let mut out = Menu::new();
+    for item in &menu.items {
+        let mut preview = MenuItem::new(item.caption.clone());
+        preview.shortcut = item.shortcut;
+        preview.checked = item.checked;
+        preview.radio = item.radio;
+        preview.enabled = item.enabled;
+        preview.default = item.default;
+        preview.image = item.image;
+        preview.action = match &item.action {
+            Action::Submenu(submenu) => Action::Submenu(preview_menu(submenu)),
+            Action::Separator => Action::Separator,
+            Action::Message(_) | Action::Command(_) | Action::System(_) | Action::None => {
+                Action::None
+            }
+        };
+        out.items.push(preview);
+    }
+    out
+}
+
 fn panel_item(layout: &Layout, parent: &[usize], index: usize) -> Option<Rect> {
     layout
         .panels
@@ -1181,8 +1218,8 @@ mod tests {
         Menu::new().submenu("&File", Menu::new().item(MenuItem::new("E&xit")))
     }
 
-    fn preview() -> MenuBarPreview<()> {
-        let mut preview = MenuBarPreview::<()>::new().bounds(0, 0, 300, 200);
+    fn preview() -> MenuBarPreview {
+        let mut preview = MenuBarPreview::new().bounds(0, 0, 300, 200);
         preview.set_menu(file_menu());
         preview.set_state(vec![0], Some(vec![0, 0]));
         preview

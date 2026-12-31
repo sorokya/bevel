@@ -249,13 +249,13 @@ fn renders_only_when_needed() {
 fn a_scroll_box_clips_and_scrolls_it() {
     let mut h = harness();
     let scroll = h.app().scroll;
-    h.ui()[scroll].scroll_to(Point::new(0, 50));
+    h.ui()[scroll].set_scroll_position(Point::new(0, 50));
     h.assert_snapshot("viewport_scrolled");
 }
 
 #[test]
 fn twice_the_scale_is_twice_the_texture() {
-    let mut h = Harness::<App>::with_scale(310, 210, 2).unwrap();
+    let mut h = Harness::<App>::scaled(310, 210, 2).unwrap();
     h.render();
     let view = h.app().view;
     assert_eq!(h.ui()[view].renderer().sizes, [(240, 160)]);

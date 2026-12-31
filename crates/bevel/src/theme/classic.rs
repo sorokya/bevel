@@ -648,7 +648,7 @@ mod tests {
     }
 
     #[test]
-    fn old_scheme_files_default_the_general_colours() {
+    fn old_scheme_files_default_the_general_colors() {
         let text = Scheme::windows_standard().to_ron();
         let new_fields = [
             "secondary_text",
@@ -691,7 +691,7 @@ mod tests {
     }
 
     #[test]
-    fn old_scheme_files_default_the_error_text_colour() {
+    fn old_scheme_files_default_the_error_text_color() {
         let text = Scheme::windows_standard().to_ron();
         let without = text
             .lines()
@@ -753,7 +753,7 @@ mod tests {
     fn errors_name_the_problem() {
         let text = Scheme::windows_standard()
             .to_ron()
-            .replace("\"#d4d0c8\"", "\"grey\"");
+            .replace("\"#d4d0c8\"", "\"gray\"");
         let error = Scheme::from_ron(&text).unwrap_err().to_string();
         assert!(error.contains("#rrggbb"), "{error}");
         assert!(error.contains("line"), "{error}");

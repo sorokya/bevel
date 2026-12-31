@@ -55,14 +55,14 @@ impl EvalDialog {
         let expression_box = form.add(
             ComboBox::new()
                 .items(history.to_vec())
-                .selected(0)
+                .with_selected(0)
                 .bounds(10, 26, 398, 21),
         );
         form.add(Label::new("&Result:").bounds(10, 56, 50, 14));
         let result = form.add(
             Memo::new("")
                 .read_only(true)
-                .scroll_bars(bevel::ScrollBars::Vertical)
+                .with_scroll_bars(bevel::ScrollBars::Vertical)
                 .bounds(10, 72, 398, 108),
         );
         form.add(Label::new("&New value:").bounds(10, 190, 74, 14));
@@ -175,7 +175,7 @@ impl InspectorWindow {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items([title])
-                .selected(0)
+                .with_selected(0)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT)
                 .bounds(6, 6, 248, 21),
         );
@@ -207,9 +207,9 @@ impl InspectorWindow {
                 Grid::new()
                     .indicator(false)
                     .header(true)
-                    .row_height(18)
-                    .column(GridColumn::new("Name").width(108).read_only())
-                    .column(GridColumn::new("Value").width(128).read_only())
+                    .with_row_height(18)
+                    .column(GridColumn::new("Name").with_width(108).read_only())
+                    .column(GridColumn::new("Value").with_width(128).read_only())
                     .align(Align::Client)
                     .on_activate(move |row, _| Msg::InspectRow(form_id, page_index, row)),
             );

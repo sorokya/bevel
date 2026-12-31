@@ -304,7 +304,7 @@ impl From<u32> for MarkId {
 /// the pointer rests over the character at that index (or `None`). Shared by
 /// [`Memo::hover_hint`](crate::Memo::hover_hint) and
 /// [`Memo::set_hover_hint`](crate::Memo::set_hover_hint).
-pub type HoverHint = Box<dyn Fn(&str, usize) -> Option<String> + Send + Sync>;
+pub(crate) type HoverHint = Box<dyn Fn(&str, usize) -> Option<String> + Send + Sync>;
 
 /// How a [`Decoration`] marks its text: the 2002 IDEs' red compiler squiggle, a straight
 /// underline, or a one-pixel box.
@@ -396,6 +396,7 @@ pub struct Chip {
 /// coordinates as [`Chip`]. `arrow` is true when the pointer was over the drop-down arrow
 /// area at the chip's right edge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ChipEvent {
     /// The chip's index in [`Memo::chips`].
     pub index: usize,
@@ -1870,7 +1871,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Which scroll bars to show (VCL's `TMemo.ScrollBars`).
-    pub fn scroll_bars(mut self, scroll_bars: ScrollBars) -> Self {
+    pub fn with_scroll_bars(mut self, scroll_bars: ScrollBars) -> Self {
         self.scroll_bars = scroll_bars;
         self
     }
@@ -1976,7 +1977,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Whether the line-number gutter is on.
-    pub fn line_numbers_on(&self) -> bool {
+    pub fn has_line_numbers(&self) -> bool {
         self.line_numbers
     }
 
@@ -2134,7 +2135,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Sets the tab stops, in space widths (the default is eight, as in Win32's edit).
-    pub fn tab_stops(mut self, stops: i32) -> Self {
+    pub fn with_tab_stops(mut self, stops: i32) -> Self {
         self.tab_stops = stops.max(1);
         self.caret_dirty.set(true);
         self
@@ -2147,7 +2148,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// The tab stops, in space widths.
-    pub fn tab_stops_value(&self) -> i32 {
+    pub fn tab_stops(&self) -> i32 {
         self.tab_stops
     }
 
@@ -2332,17 +2333,26 @@ impl<M: 'static> Memo<M> {
         self
     }
 
-    /// Sends `message()` after a user action scrolls the text (a key that moves the caret
+    /// Sends `message` after a user action scrolls the text (a key that moves the caret
     /// out of view, the wheel, or a scroll bar). Read [`first_visible_line`](Self::first_visible_line)
     /// and [`line_height`](Self::line_height) in `update` to redraw a gutter or ruler.
-    pub fn on_scroll(mut self, message: impl Fn() -> M + 'static) -> Self {
+    pub fn on_scroll(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_scroll = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes after a user action scrolls the text.
+    pub fn on_scroll_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_scroll = Some(Box::new(message));
         self
     }
 
     /// Sends `message(caret)` after a user action moves the caret: typing, an arrow or
     /// navigation key, Backspace/Delete, paste, undo or a click. Programmatic
-    /// [`set_caret`](Self::set_caret), [`select`](Self::select) and [`set_text`](Self::set_text)
+    /// [`set_caret`](Self::set_caret), [`set_selection`](Self::set_selection) and [`set_text`](Self::set_text)
     /// send nothing.
     pub fn on_caret(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
         self.on_caret = Some(Box::new(message));
@@ -2635,7 +2645,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Whether long lines wrap.
-    pub fn word_wrap_on(&self) -> bool {
+    pub fn has_word_wrap(&self) -> bool {
         self.word_wrap
     }
 
@@ -2646,7 +2656,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Which scroll bars the memo shows.
-    pub fn scroll_bars_value(&self) -> ScrollBars {
+    pub fn scroll_bars(&self) -> ScrollBars {
         self.scroll_bars
     }
 
@@ -2780,7 +2790,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Selects chars `start..end`.
-    pub fn select(&mut self, start: usize, end: usize) {
+    pub fn set_selection(&mut self, start: usize, end: usize) {
         self.text.select(start, end);
         self.sticky = None;
         self.caret_dirty.set(true);

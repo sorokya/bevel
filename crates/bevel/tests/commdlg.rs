@@ -36,7 +36,7 @@ fn setup_xp(ui: &mut Ui<Msg>) {
         "bevel Caption Sans",
         bevel::Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),
     );
-    ui.set_theme(bevel::Theme::xp().expect("the embedded XP theme loads"));
+    ui.set_theme(bevel::Theme::try_xp().expect("the embedded XP theme loads"));
 }
 
 fn setup_vista(ui: &mut Ui<Msg>) {
@@ -49,7 +49,7 @@ fn setup_vista(ui: &mut Ui<Msg>) {
         "bevel Vista UI Sans",
         bevel::Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
     );
-    ui.set_theme(bevel::Theme::vista().expect("the embedded Vista theme loads"));
+    ui.set_theme(bevel::Theme::try_vista().expect("the embedded Vista theme loads"));
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -142,7 +142,7 @@ impl Dialogs {
 
     fn show_open(&mut self, ui: &mut Ui<Msg>, read_only: bool) {
         let options = FileDialogOptions::new()
-            .title("Open")
+            .caption("Open")
             .initial_dir("/Documents")
             .filters(tests_file_filters())
             .allow_read_only(read_only)
@@ -159,7 +159,7 @@ impl Dialogs {
 
     fn show_save_as(&mut self, ui: &mut Ui<Msg>) {
         let options = FileDialogOptions::new()
-            .title("Save As")
+            .caption("Save As")
             .initial_dir("/Documents")
             .initial_name("letter.txt")
             .filters(tests_file_filters())
@@ -176,7 +176,7 @@ impl Dialogs {
 
     fn show_folder(&mut self, ui: &mut Ui<Msg>) {
         let options = FolderDialogOptions::new()
-            .title("Browse for Folder")
+            .caption("Browse for Folder")
             .initial_dir("/Documents");
         self.folder = Some(FolderDialog::browse(
             ui,
@@ -260,8 +260,9 @@ macro_rules! dialog_app {
                         dialogs.messages.push(match &result {
                             FileDialogResult::Open { path, .. } => format!("open {path}"),
                             FileDialogResult::Save { path, .. } => format!("save {path}"),
-                            FileDialogResult::Cancelled => "canceled".to_owned(),
+                            FileDialogResult::Canceled => "canceled".to_owned(),
                             FileDialogResult::Failed { message } => format!("failed {message}"),
+                            _ => String::new(),
                         });
                         dialogs.results.push(result);
                         dialogs.file = None;
@@ -277,8 +278,9 @@ macro_rules! dialog_app {
                     Msg::FolderResult(result) => {
                         dialogs.messages.push(match &result {
                             FolderDialogResult::Folder { path } => format!("folder {path}"),
-                            FolderDialogResult::Cancelled => "canceled".to_owned(),
+                            FolderDialogResult::Canceled => "canceled".to_owned(),
                             FolderDialogResult::Failed { message } => format!("failed {message}"),
+                            _ => String::new(),
                         });
                         dialogs.folder_results.push(result);
                         dialogs.folder = None;
@@ -438,7 +440,7 @@ fn folder_dialog_creates_and_selects_a_new_folder_and_cancels() {
     h.press_key(Key::Escape, Modifiers::NONE);
     assert_eq!(
         h.app().dialogs.folder_results,
-        [FolderDialogResult::Cancelled]
+        [FolderDialogResult::Canceled]
     );
     assert!(h.app().dialogs.folder.is_none());
 }
@@ -621,7 +623,7 @@ fn open_as_read_only_and_escape_cancel() {
     let mut h = harness::<ClassicDialogs>();
     h.send(Msg::ShowOpen);
     h.press_key(Key::Escape, Modifiers::NONE);
-    assert_eq!(h.app().dialogs.results, [FileDialogResult::Cancelled]);
+    assert_eq!(h.app().dialogs.results, [FileDialogResult::Canceled]);
     assert!(h.app().dialogs.file.is_none());
 }
 

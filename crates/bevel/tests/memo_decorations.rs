@@ -53,7 +53,7 @@ impl Application for App {
                 .font(mono)
                 .font_size(10)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .bounds(8, 8, 316, 216),
         );
         App { memo }
@@ -181,7 +181,7 @@ fn decorations_shift_through_typing_and_dropping_the_marked_text() {
 
     // Deleting the marked word drops the decoration.
     let start = line_start(h.ui()[memo].text(), 1);
-    h.ui()[memo].select(start + 5, start + 13);
+    h.ui()[memo].set_selection(start + 5, start + 13);
     h.press_key(Key::Backspace, Modifiers::NONE);
     assert!(h.ui()[memo].decorations().is_empty());
 }
@@ -189,12 +189,13 @@ fn decorations_shift_through_typing_and_dropping_the_marked_text() {
 #[test]
 fn hovering_a_decorated_range_shows_its_hint() {
     let mut h = harness();
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        reshow: Duration::ZERO,
-        autopop: Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(Duration::ZERO)
+            .reshow(Duration::ZERO)
+            .autopop(Duration::ZERO)
+            .max_width(0),
+    );
     let memo = h.app().memo;
     h.ui()[memo].set_decorations(sample_decorations());
     h.render();
@@ -219,11 +220,12 @@ fn decorations_are_drawn_in_each_theme() {
     h.render();
     h.assert_snapshot("memo_decorations");
 
-    h.ui().set_theme(Theme::xp().expect("the XP theme loads"));
+    h.ui()
+        .set_theme(Theme::try_xp().expect("the XP theme loads"));
     h.render();
     h.assert_snapshot("memo_decorations_xp");
     h.ui()
-        .set_theme(Theme::vista().expect("the Vista theme loads"));
+        .set_theme(Theme::try_vista().expect("the Vista theme loads"));
     h.render();
     h.assert_snapshot("memo_decorations_vista");
 }

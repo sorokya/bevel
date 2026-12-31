@@ -600,14 +600,14 @@ pub fn format_menu() -> Menu<Msg> {
 /// The flat Layout toolbar, in VS.NET 2002's button and separator order, with its final
 /// Tab Order check button.
 pub fn toolbar(images: ImageList) -> ToolBar<Msg> {
-    let mut bar = ToolBar::new().flat(true).images(images);
+    let mut bar = ToolBar::new().flat(true).with_images(images);
     for entry in BAR {
         bar = match entry {
             Some(command) => bar.button(
                 ToolButton::new(command.label())
                     .image(command.glyph())
                     .hint(command.label())
-                    .on_click(move || Msg::Layout(command)),
+                    .on_click_with(move || Msg::Layout(command)),
             ),
             None => bar.button(ToolButton::separator()),
         };
@@ -616,7 +616,7 @@ pub fn toolbar(images: ImageList) -> ToolBar<Msg> {
         ToolButton::check("Tab Order")
             .image(icon::TAB_ORDER)
             .hint("Tab Order")
-            .on_click(|| Msg::ToggleTabOrder),
+            .on_click(Msg::ToggleTabOrder),
     )
 }
 
@@ -888,7 +888,7 @@ mod tests {
     }
 
     #[test]
-    fn centre_in_form_and_order() {
+    fn center_in_form_and_order() {
         let (mut components, selection) = three();
         apply(
             Command::CenterHorizontally,

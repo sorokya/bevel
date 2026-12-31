@@ -36,7 +36,7 @@ const CLEAR: Color = Color::new(0, 0, 0, 0);
 const INK: Color = Color::rgb(0x202020);
 const WHITE: Color = Color::rgb(0xffffff);
 const SILVER: Color = Color::rgb(0xc0c0c0);
-const GREY: Color = Color::rgb(0x808080);
+const GRAY: Color = Color::rgb(0x808080);
 const BLUE: Color = Color::rgb(0x0000a0);
 const LIGHT_BLUE: Color = Color::rgb(0x80a0e0);
 const RED: Color = Color::rgb(0xff0000);
@@ -239,7 +239,7 @@ fn glyph_brush() -> Glyph {
     g.frame(10, 3, 3, 3, INK);
     g.fill(4, 10, 5, 3, INK);
     g.fill(3, 12, 4, 2, INK);
-    g.set(3, 13, GREY);
+    g.set(3, 13, GRAY);
     g
 }
 
@@ -261,7 +261,7 @@ fn glyph_fill() -> Glyph {
     g.line((10, 4), (12, 6), INK);
     g.fill(12, 3, 2, 3, BLUE);
     g.fill(12, 6, 2, 2, LIGHT_BLUE);
-    g.fill(11, 2, 2, 2, GREY);
+    g.fill(11, 2, 2, 2, GRAY);
     g
 }
 
@@ -279,7 +279,7 @@ fn glyph_picker() -> Glyph {
 fn glyph_line() -> Glyph {
     let mut g = Glyph::new();
     g.line((3, 12), (12, 3), INK);
-    g.line((4, 12), (12, 4), GREY);
+    g.line((4, 12), (12, 4), GRAY);
     g
 }
 
@@ -365,8 +365,8 @@ fn glyph_redo() -> Glyph {
 
 fn glyph_cut() -> Glyph {
     let mut g = Glyph::new();
-    g.line((3, 3), (11, 11), GREY);
-    g.line((11, 3), (3, 11), GREY);
+    g.line((3, 3), (11, 11), GRAY);
+    g.line((11, 3), (3, 11), GRAY);
     g.fill(2, 12, 2, 2, INK);
     g.fill(11, 12, 2, 2, INK);
     g
@@ -385,7 +385,7 @@ fn glyph_paste() -> Glyph {
     let mut g = Glyph::new();
     g.fill(3, 3, 10, 11, SILVER);
     g.frame(3, 3, 10, 11, INK);
-    g.fill(6, 2, 4, 3, GREY);
+    g.fill(6, 2, 4, 3, GRAY);
     g.frame(6, 2, 4, 3, INK);
     g.fill(5, 6, 6, 1, WHITE);
     g.fill(5, 8, 6, 1, WHITE);
@@ -397,7 +397,7 @@ fn glyph_zoom_in() -> Glyph {
     let mut g = Glyph::new();
     g.ellipse(2, 2, 9, 9, INK, false);
     g.line((10, 10), (13, 13), INK);
-    g.line((11, 10), (13, 12), GREY);
+    g.line((11, 10), (13, 12), GRAY);
     g.fill(5, 6, 4, 1, INK);
     g.fill(6, 5, 2, 3, INK);
     g
@@ -407,7 +407,7 @@ fn glyph_zoom_out() -> Glyph {
     let mut g = Glyph::new();
     g.ellipse(2, 2, 9, 9, INK, false);
     g.line((10, 10), (13, 13), INK);
-    g.line((11, 10), (13, 12), GREY);
+    g.line((11, 10), (13, 12), GRAY);
     g.fill(5, 6, 4, 1, INK);
     g
 }
@@ -415,10 +415,10 @@ fn glyph_zoom_out() -> Glyph {
 fn glyph_grid() -> Glyph {
     let mut g = Glyph::new();
     g.frame(2, 3, 12, 10, INK);
-    g.fill(6, 3, 1, 10, GREY);
-    g.fill(10, 3, 1, 10, GREY);
-    g.fill(2, 6, 12, 1, GREY);
-    g.fill(2, 10, 12, 1, GREY);
+    g.fill(6, 3, 1, 10, GRAY);
+    g.fill(10, 3, 1, 10, GRAY);
+    g.fill(2, 6, 12, 1, GRAY);
+    g.fill(2, 10, 12, 1, GRAY);
     g
 }
 

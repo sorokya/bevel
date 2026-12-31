@@ -77,16 +77,16 @@ impl Application for States {
         );
 
         // Column 3: panels.
-        form.add(Panel::new().caption("Raised").bounds(258, 8, 120, 30));
+        form.add(Panel::new().with_caption("Raised").bounds(258, 8, 120, 30));
         form.add(
             Panel::new()
-                .caption("Lowered")
+                .with_caption("Lowered")
                 .bevel_outer(Bevel::Lowered)
                 .bounds(258, 44, 120, 30),
         );
         form.add(
             Panel::new()
-                .caption("Frame")
+                .with_caption("Frame")
                 .bevel_outer(Bevel::Raised)
                 .bevel_inner(Bevel::Lowered)
                 .border_width(2)
@@ -94,7 +94,7 @@ impl Application for States {
         );
         form.add(
             Panel::new()
-                .caption("None")
+                .with_caption("None")
                 .bevel_outer(Bevel::None)
                 .bounds(258, 122, 120, 30),
         );
@@ -145,14 +145,14 @@ impl Application for Aligned {
         form.add_to(tools, Button::new("&New").bounds(4, 3, 75, 23));
         form.add(
             Panel::new()
-                .caption("Tree")
+                .with_caption("Tree")
                 .bevel_outer(Bevel::Lowered)
                 .align(Align::Left)
                 .bounds(0, 0, 80, 0),
         );
         form.add(
             Panel::new()
-                .caption("Client")
+                .with_caption("Client")
                 .bevel_outer(Bevel::Lowered)
                 .align(Align::Client),
         );
@@ -331,12 +331,12 @@ impl Application for PlaceholderEdits {
         let plain = form.add(Edit::new("").bounds(10, 10, 180, 21));
         let cue = form.add(
             Edit::new("")
-                .placeholder("Filter items")
+                .with_placeholder("Filter items")
                 .bounds(10, 40, 180, 21),
         );
         let filled = form.add(
             Edit::new("Filter items")
-                .placeholder("Filter items")
+                .with_placeholder("Filter items")
                 .bounds(10, 70, 180, 21),
         );
         PlaceholderEdits { plain, cue, filled }
@@ -356,18 +356,18 @@ fn edit_placeholder_is_a_gray_cue_banner_when_empty_even_when_focused() {
     let background = [window.r, window.g, window.b];
 
     assert_eq!(h.ui()[cue].text(), "");
-    assert_eq!(h.ui()[cue].placeholder_text(), "Filter items");
+    assert_eq!(h.ui()[cue].placeholder(), "Filter items");
     assert_eq!(
         h.ui()[filled].text(),
         "Filter items",
         "the placeholder is never part of text"
     );
     h.ui()[plain].set_placeholder("Filter");
-    assert_eq!(h.ui()[plain].placeholder_text(), "Filter");
+    assert_eq!(h.ui()[plain].placeholder(), "Filter");
     h.ui()[plain].set_placeholder("");
-    assert_eq!(h.ui()[plain].placeholder_text(), "");
+    assert_eq!(h.ui()[plain].placeholder(), "");
 
-    let count_non_background = |image: &bevel::testing::Image, rect: bevel::Rect| {
+    let count_non_background = |image: &bevel::testing::Screenshot, rect: bevel::Rect| {
         let mut count = 0;
         for y in rect.y as u32 + 4..rect.bottom() as u32 - 4 {
             for x in rect.x as u32 + 4..rect.right() as u32 - 4 {
@@ -379,7 +379,7 @@ fn edit_placeholder_is_a_gray_cue_banner_when_empty_even_when_focused() {
         }
         count
     };
-    let count_dark = |image: &bevel::testing::Image, rect: bevel::Rect| {
+    let count_dark = |image: &bevel::testing::Screenshot, rect: bevel::Rect| {
         let mut count = 0;
         for y in rect.y as u32 + 4..rect.bottom() as u32 - 4 {
             for x in rect.x as u32 + 4..rect.right() as u32 - 4 {
@@ -391,7 +391,7 @@ fn edit_placeholder_is_a_gray_cue_banner_when_empty_even_when_focused() {
         }
         count
     };
-    let count_gray = |image: &bevel::testing::Image, rect: bevel::Rect| {
+    let count_gray = |image: &bevel::testing::Screenshot, rect: bevel::Rect| {
         let mut count = 0;
         for y in rect.y as u32 + 4..rect.bottom() as u32 - 4 {
             for x in rect.x as u32 + 4..rect.right() as u32 - 4 {

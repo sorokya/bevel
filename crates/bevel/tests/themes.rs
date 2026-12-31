@@ -45,11 +45,14 @@ fn classic_is_the_default_theme() {
 #[test]
 fn explorer_tree_rows_are_measured_per_theme() {
     assert_eq!(
-        Theme::xp().expect("the XP theme").metrics().tree_row_height,
+        Theme::try_xp()
+            .expect("the XP theme")
+            .metrics()
+            .tree_row_height,
         18
     );
     assert_eq!(
-        Theme::vista()
+        Theme::try_vista()
             .expect("the Vista theme")
             .metrics()
             .tree_row_height,
@@ -312,7 +315,7 @@ mod xp_snapshots {
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(FONT).expect("valid font"));
             use_xp_fonts(ui);
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             let mut form = ui
                 .form()
                 .caption("Luna controls")
@@ -380,7 +383,7 @@ mod xp_snapshots {
                     .enabled(false),
             );
             form.add(GroupBox::new("Group").bounds(8, 226, 160, 56));
-            form.add(Panel::new().caption("Panel").bounds(180, 226, 160, 56));
+            form.add(Panel::new().with_caption("Panel").bounds(180, 226, 160, 56));
             ui.focus(edit);
             ui.set_keyboard_cues(KeyboardCues::Always);
             Controls {
@@ -406,7 +409,7 @@ mod xp_snapshots {
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(FONT).expect("valid font"));
             use_xp_fonts(ui);
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             ui.set_keyboard_cues(KeyboardCues::Always);
             ui.form()
                 .caption("Inactive window")
@@ -432,7 +435,7 @@ mod xp_snapshots {
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(FONT).expect("valid font"));
             use_xp_fonts(ui);
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             ui.set_keyboard_cues(KeyboardCues::Always);
             let mut form = ui
                 .form()
@@ -461,11 +464,11 @@ mod xp_snapshots {
     }
 
     fn controls(scale: u32) -> Harness<Controls> {
-        Harness::with_scale(440, 400, scale).expect("a GPU adapter")
+        Harness::scaled(440, 400, scale).expect("a GPU adapter")
     }
 
     fn frames(scale: u32) -> Harness<Frames> {
-        Harness::with_scale(640, 420, scale).expect("a GPU adapter")
+        Harness::scaled(640, 420, scale).expect("a GPU adapter")
     }
 
     #[test]
@@ -495,7 +498,7 @@ mod xp_snapshots {
     /// the caption sat against the box.
     #[test]
     fn xp_check_box_and_radio_labels_keep_the_measured_gap() {
-        let theme = Theme::xp().expect("the embedded XP theme loads");
+        let theme = Theme::try_xp().expect("the embedded XP theme loads");
         for name in [
             "Button.CheckBox.UncheckedNormal",
             "Button.CheckBox.CheckedHot",
@@ -659,7 +662,7 @@ mod xp_snapshots {
             fn init(ui: &mut Ui<()>) -> Self {
                 ui.set_font(Font::from_bytes(FONT).expect("valid font"));
                 use_xp_fonts(ui);
-                ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+                ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
                 ui.set_keyboard_cues(KeyboardCues::Always);
                 let owner = ui
                     .form()
@@ -667,7 +670,7 @@ mod xp_snapshots {
                     .position(8, 8)
                     .size(320, 220)
                     .id();
-                ui.message_box(
+                ui.message_dialog(
                     owner,
                     "The close button is grayed.",
                     "Message",
@@ -687,7 +690,7 @@ mod xp_snapshots {
     fn xp_edit_selection_and_focus() {
         let mut h = controls(1);
         let edit = h.app().edit;
-        h.ui()[edit].select(0, 4);
+        h.ui()[edit].set_selection(0, 4);
         h.focus_widget(edit);
         h.assert_snapshot("xp_edit_selection");
     }
@@ -735,7 +738,7 @@ mod xp_widgets {
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(FONT).expect("valid font"));
             use_xp_fonts(ui);
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             let mut form = ui
                 .form()
                 .caption("Luna widgets")
@@ -766,14 +769,14 @@ mod xp_widgets {
             form.add(
                 ListBox::new()
                     .items((0..20).map(|i| format!("Item {i}")))
-                    .selected(1)
+                    .with_selected(1)
                     .bounds(8, 38, 140, 100),
             );
             let combo = form.add(
                 ComboBox::new()
                     .style(DropDownList)
                     .items((0..10).map(|i| format!("Item {i}")))
-                    .selected(1)
+                    .with_selected(1)
                     .bounds(156, 38, 110, 22),
             );
             form.add(
@@ -789,8 +792,8 @@ mod xp_widgets {
             );
             let header = form.add(
                 Header::new()
-                    .column(Column::new("Name").width(120))
-                    .column(Column::new("Size").width(70))
+                    .column(Column::new("Name").with_width(120))
+                    .column(Column::new("Size").with_width(70))
                     .sort_indicator(Some((0, true)))
                     .align(Align::None)
                     .auto_size(false)
@@ -798,11 +801,11 @@ mod xp_widgets {
             );
             form.add(
                 ListView::new()
-                    .column(Column::new("Name").width(130))
+                    .column(Column::new("Name").with_width(130))
                     .column(
                         Column::new("Size")
-                            .width(70)
-                            .alignment(bevel::Alignment::Right),
+                            .with_width(70)
+                            .with_alignment(bevel::Alignment::Right),
                     )
                     .items([
                         ListItem::new("readme.txt").subitem("4 KB"),
@@ -834,30 +837,30 @@ mod xp_widgets {
             let scroll = form.add(
                 ScrollBar::vertical()
                     .range(100, 40)
-                    .position(20)
+                    .with_position(20)
                     .bounds(156, 254, 17, 110),
             );
             form.add(
                 ScrollBar::horizontal()
                     .range(100, 20)
-                    .position(20)
+                    .with_position(20)
                     .bounds(8, 370, 120, 17),
             );
             form.add(
                 ProgressBar::horizontal()
-                    .position(35)
+                    .with_position(35)
                     .bounds(276, 304, 150, 16),
             );
             form.add(
                 ProgressBar::horizontal()
-                    .position(65)
+                    .with_position(65)
                     .smooth(true)
                     .bounds(440, 304, 142, 16),
             );
             let track = form.add(
                 TrackBar::horizontal()
-                    .range(0, 10)
-                    .position(4)
+                    .with_range(0, 10)
+                    .with_position(4)
                     .wide_channel(false)
                     .tick_marks(TickMarks::BottomRight)
                     .bounds(140, 370, 120, 29),
@@ -881,7 +884,7 @@ mod xp_widgets {
     }
 
     fn widgets(scale: u32) -> Harness<Widgets> {
-        Harness::with_scale(620, 510, scale).expect("a GPU adapter")
+        Harness::scaled(620, 510, scale).expect("a GPU adapter")
     }
 
     fn use_scheme<A: Application>(h: &mut Harness<A>, name: &str) {
@@ -1065,8 +1068,8 @@ mod xp_widgets {
 
     fn file_menu() -> Menu<()> {
         Menu::new()
-            .item(MenuItem::new("&New").shortcut(bevel::Shortcut::ctrl('n')))
-            .item(MenuItem::new("&Open...").shortcut(bevel::Shortcut::ctrl('o')))
+            .item(MenuItem::new("&New").with_shortcut(bevel::Shortcut::ctrl('n')))
+            .item(MenuItem::new("&Open...").with_shortcut(bevel::Shortcut::ctrl('o')))
             .item(MenuItem::new("&Print...").enabled(false))
             .separator()
             .item(MenuItem::new("&Recent Files"))
@@ -1079,7 +1082,7 @@ mod xp_widgets {
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(FONT).expect("valid font"));
             use_xp_fonts(ui);
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             let mut form = ui
                 .form()
                 .caption("Luna menus")
@@ -1170,7 +1173,7 @@ mod xp_text_metrics {
                 "bevel Caption Sans",
                 Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),
             );
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             ui.form().caption("Text").size(200, 100);
             App
         }
@@ -1225,7 +1228,7 @@ mod vista_text_metrics {
                 "bevel Vista UI Sans",
                 Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
             );
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             ui.form().caption("Text").size(200, 100);
             App
         }
@@ -1292,7 +1295,7 @@ mod vista_snapshots {
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(FONT).expect("valid font"));
             use_vista_fonts(ui);
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let mut form = ui
                 .form()
                 .caption("Vista controls")
@@ -1360,7 +1363,7 @@ mod vista_snapshots {
                     .enabled(false),
             );
             form.add(GroupBox::new("Group").bounds(8, 226, 160, 56));
-            form.add(Panel::new().caption("Panel").bounds(180, 226, 160, 56));
+            form.add(Panel::new().with_caption("Panel").bounds(180, 226, 160, 56));
             ui.focus(edit);
             ui.set_keyboard_cues(KeyboardCues::Always);
             Controls {
@@ -1386,7 +1389,7 @@ mod vista_snapshots {
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(FONT).expect("valid font"));
             use_vista_fonts(ui);
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             ui.set_keyboard_cues(KeyboardCues::Always);
             ui.form()
                 .caption("Inactive window")
@@ -1412,7 +1415,7 @@ mod vista_snapshots {
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(FONT).expect("valid font"));
             use_vista_fonts(ui);
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             ui.set_keyboard_cues(KeyboardCues::Always);
             let mut form = ui
                 .form()
@@ -1429,11 +1432,11 @@ mod vista_snapshots {
     }
 
     fn controls(scale: u32) -> Harness<Controls> {
-        Harness::with_scale(440, 400, scale).expect("a GPU adapter")
+        Harness::scaled(440, 400, scale).expect("a GPU adapter")
     }
 
     fn frames(scale: u32) -> Harness<Frames> {
-        Harness::with_scale(640, 420, scale).expect("a GPU adapter")
+        Harness::scaled(640, 420, scale).expect("a GPU adapter")
     }
 
     #[test]
@@ -1452,7 +1455,7 @@ mod vista_snapshots {
     /// caption's text cell at x = 16.
     #[test]
     fn vista_check_box_and_radio_labels_keep_the_measured_gap() {
-        let theme = Theme::vista().expect("the embedded Vista theme loads");
+        let theme = Theme::try_vista().expect("the embedded Vista theme loads");
         for name in [
             "Button.CheckBox.UncheckedNormal",
             "Button.CheckBox.CheckedHot",
@@ -1523,7 +1526,7 @@ mod vista_snapshots {
             fn init(ui: &mut Ui<()>) -> Self {
                 ui.set_font(Font::from_bytes(FONT).expect("valid font"));
                 use_vista_fonts(ui);
-                ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+                ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
                 let mut form = ui
                     .form()
                     .caption("Hot default")
@@ -1535,7 +1538,7 @@ mod vista_snapshots {
             fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
         }
         assert!(
-            Theme::vista()
+            Theme::try_vista()
                 .expect("theme")
                 .resolve("Button.PushButton.HotDefault")
                 .is_some(),
@@ -1606,7 +1609,7 @@ mod vista_snapshots {
             fn init(ui: &mut Ui<()>) -> Self {
                 ui.set_font(Font::from_bytes(FONT).expect("valid font"));
                 use_vista_fonts(ui);
-                ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+                ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
                 ui.set_keyboard_cues(KeyboardCues::Always);
                 let owner = ui
                     .form()
@@ -1614,7 +1617,7 @@ mod vista_snapshots {
                     .position(8, 8)
                     .size(320, 220)
                     .id();
-                ui.message_box(
+                ui.message_dialog(
                     owner,
                     "The close button is grayed.",
                     "Message",
@@ -1634,7 +1637,7 @@ mod vista_snapshots {
     fn vista_edit_selection_and_focus() {
         let mut h = controls(1);
         let edit = h.app().edit;
-        h.ui()[edit].select(0, 4);
+        h.ui()[edit].set_selection(0, 4);
         h.focus_widget(edit);
         h.assert_snapshot("vista_edit_selection");
     }
@@ -1682,7 +1685,7 @@ mod vista_widgets {
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(FONT).expect("valid font"));
             use_vista_fonts(ui);
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let mut form = ui
                 .form()
                 .caption("Vista widgets")
@@ -1713,14 +1716,14 @@ mod vista_widgets {
             form.add(
                 ListBox::new()
                     .items((0..20).map(|i| format!("Item {i}")))
-                    .selected(1)
+                    .with_selected(1)
                     .bounds(8, 46, 140, 110),
             );
             let combo = form.add(
                 ComboBox::new()
                     .style(DropDownList)
                     .items((0..10).map(|i| format!("Item {i}")))
-                    .selected(1)
+                    .with_selected(1)
                     .bounds(156, 46, 110, 22),
             );
             form.add(
@@ -1736,8 +1739,8 @@ mod vista_widgets {
             );
             let header = form.add(
                 Header::new()
-                    .column(Column::new("Name").width(120))
-                    .column(Column::new("Size").width(70))
+                    .column(Column::new("Name").with_width(120))
+                    .column(Column::new("Size").with_width(70))
                     .sort_indicator(Some((0, true)))
                     .align(Align::None)
                     .auto_size(false)
@@ -1745,11 +1748,11 @@ mod vista_widgets {
             );
             form.add(
                 ListView::new()
-                    .column(Column::new("Name").width(130))
+                    .column(Column::new("Name").with_width(130))
                     .column(
                         Column::new("Size")
-                            .width(70)
-                            .alignment(bevel::Alignment::Right),
+                            .with_width(70)
+                            .with_alignment(bevel::Alignment::Right),
                     )
                     .items([
                         ListItem::new("readme.txt").subitem("4 KB"),
@@ -1781,30 +1784,30 @@ mod vista_widgets {
             let scroll = form.add(
                 ScrollBar::vertical()
                     .range(100, 40)
-                    .position(20)
+                    .with_position(20)
                     .bounds(156, 276, 16, 110),
             );
             form.add(
                 ScrollBar::horizontal()
                     .range(100, 20)
-                    .position(20)
+                    .with_position(20)
                     .bounds(8, 394, 120, 16),
             );
             form.add(
                 ProgressBar::horizontal()
-                    .position(35)
+                    .with_position(35)
                     .bounds(276, 336, 150, 16),
             );
             form.add(
                 ProgressBar::horizontal()
-                    .position(65)
+                    .with_position(65)
                     .smooth(true)
                     .bounds(440, 336, 142, 16),
             );
             let track = form.add(
                 TrackBar::horizontal()
-                    .range(0, 10)
-                    .position(4)
+                    .with_range(0, 10)
+                    .with_position(4)
                     .wide_channel(false)
                     .tick_marks(TickMarks::BottomRight)
                     .bounds(140, 394, 120, 29),
@@ -1828,7 +1831,7 @@ mod vista_widgets {
     }
 
     fn widgets(scale: u32) -> Harness<Widgets> {
-        Harness::with_scale(620, 600, scale).expect("a GPU adapter")
+        Harness::scaled(620, 600, scale).expect("a GPU adapter")
     }
 
     #[test]
@@ -1917,8 +1920,8 @@ mod vista_widgets {
 
     fn file_menu() -> Menu<()> {
         Menu::new()
-            .item(MenuItem::new("&New").shortcut(bevel::Shortcut::ctrl('n')))
-            .item(MenuItem::new("&Open...").shortcut(bevel::Shortcut::ctrl('o')))
+            .item(MenuItem::new("&New").with_shortcut(bevel::Shortcut::ctrl('n')))
+            .item(MenuItem::new("&Open...").with_shortcut(bevel::Shortcut::ctrl('o')))
             .item(MenuItem::new("&Print...").enabled(false))
             .separator()
             .item(MenuItem::new("&Recent Files"))
@@ -1931,7 +1934,7 @@ mod vista_widgets {
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_font(Font::from_bytes(FONT).expect("valid font"));
             use_vista_fonts(ui);
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let mut form = ui
                 .form()
                 .caption("Vista menus")
@@ -2086,15 +2089,16 @@ mod switching {
         let mut h = harness();
         let classic = h.render();
 
-        h.ui().set_theme(Theme::xp().expect("the XP theme"));
+        h.ui().set_theme(Theme::try_xp().expect("the XP theme"));
         let xp = h.render();
         assert_ne!(classic, xp, "XP must change the frame");
 
-        h.ui().set_theme(Theme::vista().expect("the Vista theme"));
+        h.ui()
+            .set_theme(Theme::try_vista().expect("the Vista theme"));
         let vista = h.render();
         assert_ne!(xp, vista, "Vista must differ from XP");
 
-        h.ui().set_theme(Theme::xp().expect("the XP theme"));
+        h.ui().set_theme(Theme::try_xp().expect("the XP theme"));
         assert_eq!(h.render(), xp, "XP again must paint the same pixels");
 
         h.ui().set_theme(Theme::classic());
@@ -2112,9 +2116,10 @@ mod switching {
         // Many switches: every theme texture is replaced or freed, and no cached glyph or
         // atlas texel from another theme survives.
         for _ in 0..6 {
-            h.ui().set_theme(Theme::xp().expect("the XP theme"));
+            h.ui().set_theme(Theme::try_xp().expect("the XP theme"));
             h.render();
-            h.ui().set_theme(Theme::vista().expect("the Vista theme"));
+            h.ui()
+                .set_theme(Theme::try_vista().expect("the Vista theme"));
             h.render();
             h.ui().set_theme(Theme::classic());
             h.render();
@@ -2129,15 +2134,17 @@ mod switching {
         // The same app under each theme is also identical to a harness created with it, so
         // nothing about the earlier frames leaks into the theme's first paint.
         let mut fresh_xp = harness();
-        fresh_xp.ui().set_theme(Theme::xp().expect("the XP theme"));
-        h.ui().set_theme(Theme::xp().expect("the XP theme"));
+        fresh_xp
+            .ui()
+            .set_theme(Theme::try_xp().expect("the XP theme"));
+        h.ui().set_theme(Theme::try_xp().expect("the XP theme"));
         assert_eq!(h.render(), fresh_xp.render());
     }
 
     #[test]
     fn scheme_changes_return_to_a_fresh_frame() {
         let mut h = harness();
-        h.ui().set_theme(Theme::xp().expect("the XP theme"));
+        h.ui().set_theme(Theme::try_xp().expect("the XP theme"));
         let blue = h.render();
 
         let theme = h.ui().theme().expect("the XP theme").clone();
@@ -2152,7 +2159,7 @@ mod switching {
         assert_eq!(h.render(), blue, "Blue again must be a cache hit in pixels");
 
         let mut fresh = harness();
-        fresh.ui().set_theme(Theme::xp().expect("the XP theme"));
+        fresh.ui().set_theme(Theme::try_xp().expect("the XP theme"));
         assert_eq!(
             fresh.render(),
             blue,
@@ -2166,7 +2173,7 @@ mod switching {
         assert_eq!(loaded.name, "Luna Blue");
 
         let mut h = harness();
-        h.ui().set_theme(Theme::xp().expect("the XP theme"));
+        h.ui().set_theme(Theme::try_xp().expect("the XP theme"));
         let blue = h.render();
         h.ui().set_scheme(loaded.clone());
         assert_eq!(h.render(), blue, "the RON scheme is the built-in Luna Blue");
@@ -2306,18 +2313,36 @@ mod small_frames {
         };
     }
 
-    app!(VistaFixed120, Theme::vista, 120, 80, BorderStyle::Dialog);
-    app!(VistaFixed200, Theme::vista, 200, 120, BorderStyle::Dialog);
+    app!(
+        VistaFixed120,
+        Theme::try_vista,
+        120,
+        80,
+        BorderStyle::Dialog
+    );
+    app!(
+        VistaFixed200,
+        Theme::try_vista,
+        200,
+        120,
+        BorderStyle::Dialog
+    );
     app!(
         VistaResizable160,
-        Theme::vista,
+        Theme::try_vista,
         160,
         100,
         BorderStyle::Sizeable
     );
-    app!(XpFixed120, Theme::xp, 120, 80, BorderStyle::Dialog);
-    app!(XpFixed200, Theme::xp, 200, 120, BorderStyle::Dialog);
-    app!(XpResizable160, Theme::xp, 160, 100, BorderStyle::Sizeable);
+    app!(XpFixed120, Theme::try_xp, 120, 80, BorderStyle::Dialog);
+    app!(XpFixed200, Theme::try_xp, 200, 120, BorderStyle::Dialog);
+    app!(
+        XpResizable160,
+        Theme::try_xp,
+        160,
+        100,
+        BorderStyle::Sizeable
+    );
 
     fn review_dir() -> std::path::PathBuf {
         let root = std::env::var_os("CARGO_TARGET_DIR")
@@ -2461,11 +2486,23 @@ mod frame_geometry {
         };
     }
 
-    app!(XpFrame, Theme::xp, 300, 200, BorderStyle::Sizeable);
-    app!(XpDialog, Theme::xp, 300, 200, BorderStyle::Dialog);
-    app!(VistaFrame, Theme::vista, 300, 200, BorderStyle::Sizeable);
-    app!(VistaDialog, Theme::vista, 300, 200, BorderStyle::Dialog);
-    app!(VistaTool, Theme::vista, 300, 200, BorderStyle::ToolWindow);
+    app!(XpFrame, Theme::try_xp, 300, 200, BorderStyle::Sizeable);
+    app!(XpDialog, Theme::try_xp, 300, 200, BorderStyle::Dialog);
+    app!(
+        VistaFrame,
+        Theme::try_vista,
+        300,
+        200,
+        BorderStyle::Sizeable
+    );
+    app!(VistaDialog, Theme::try_vista, 300, 200, BorderStyle::Dialog);
+    app!(
+        VistaTool,
+        Theme::try_vista,
+        300,
+        200,
+        BorderStyle::ToolWindow
+    );
 
     struct ClassicFrame {
         form: bevel::FormId,
@@ -2494,7 +2531,7 @@ mod frame_geometry {
     fn frames<A: Application<Message = ()> + AppWithForm>(
         scale: u32,
     ) -> (Harness<A>, bevel::FormId) {
-        let harness = Harness::<A>::with_scale(320, 200, scale).expect("a GPU adapter");
+        let harness = Harness::<A>::scaled(320, 200, scale).expect("a GPU adapter");
         let form = harness.app().form_id();
         (harness, form)
     }
@@ -2565,7 +2602,7 @@ mod frame_geometry {
     /// rim and the edge just inside it) never show the frame's face color. The bottom
     /// border band is skipped because its inner column is face by design.
     fn assert_side_outline_has_no_face(
-        image: &bevel::testing::Image,
+        image: &bevel::testing::Screenshot,
         outer: Rect,
         scale: i32,
         border: i32,
@@ -2600,7 +2637,7 @@ mod frame_geometry {
     /// the rim and the column inside it continuous through the caption, so both outline
     /// columns are checked for every theme, every caption size and at 2×.
     #[test]
-    fn frame_side_outline_never_shows_the_face_colour() {
+    fn frame_side_outline_never_shows_the_face_color() {
         for scale in [1, 2] {
             let (mut h, form) = frames::<ClassicFrame>(scale);
             let outer = h.form_rect(form).expect("the form's outer rect");
@@ -2624,7 +2661,7 @@ mod frame_geometry {
                 rgba(scheme.roles["frame_inner"]),
                 rgba(scheme.roles["frame_right_inner"]),
             ];
-            let border = Theme::xp().expect("XP theme").metrics().border_width + 3;
+            let border = Theme::try_xp().expect("XP theme").metrics().border_width + 3;
             let image = h.render();
             assert_side_outline_has_no_face(
                 &image,
@@ -2642,7 +2679,10 @@ mod frame_geometry {
                 rgba(scheme.roles["frame_inner"]),
                 rgba(scheme.roles["frame_right_inner"]),
             ];
-            let border = Theme::xp().expect("XP theme").metrics().fixed_border_width;
+            let border = Theme::try_xp()
+                .expect("XP theme")
+                .metrics()
+                .fixed_border_width;
             let image = h.render();
             assert_side_outline_has_no_face(
                 &image,
@@ -2670,7 +2710,7 @@ mod frame_geometry {
                     );
                 }};
             }
-            let metrics = *Theme::vista().expect("Vista theme").metrics();
+            let metrics = *Theme::try_vista().expect("Vista theme").metrics();
             check_vista!(VistaFrame, "Vista resizable", metrics.border_width + 3);
             check_vista!(
                 VistaDialog,
@@ -3051,7 +3091,7 @@ mod frame_geometry {
         );
     }
 
-    fn glyph_bounds(image: &bevel::testing::Image, cell: Rect, background_x: i32) -> Rect {
+    fn glyph_bounds(image: &bevel::testing::Screenshot, cell: Rect, background_x: i32) -> Rect {
         let mut min_x = i32::MAX;
         let mut min_y = i32::MAX;
         let mut max_x = i32::MIN;

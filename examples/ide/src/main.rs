@@ -240,8 +240,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             ThemeChoice::Classic => Theme::classic(),
-            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 }
@@ -310,7 +310,7 @@ fn build_menu(items: &[MenuItemModel]) -> Menu<Msg> {
             .checked(item.checked)
             .enabled(item.enabled);
         if let Some(shortcut) = item.shortcut {
-            entry = entry.shortcut(shortcut);
+            entry = entry.with_shortcut(shortcut);
         }
         if !item.children.is_empty() {
             entry.set_submenu(build_menu(&item.children));
@@ -809,7 +809,7 @@ pub struct Ide {
     /// The separate "Form1->MainMenu1" Menu Designer tool window and its preview, created
     /// the first time the menu component is opened.
     menu_designer: Option<Handle<DockPanel>>,
-    menu_preview: Option<Handle<bevel::MenuBarPreview<Msg>>>,
+    menu_preview: Option<Handle<bevel::MenuBarPreview>>,
     /// The selected components' ids, in selection order (the last is the primary).
     selection: Vec<u32>,
     /// The component the palette has armed for the next drop.
@@ -1156,7 +1156,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             Menu::new()
                 .item(
                     item("&New Items...", Msg::ShowNewItems)
-                        .shortcut(Shortcut::ctrl('n'))
+                        .with_shortcut(Shortcut::ctrl('n'))
                         .default(true),
                 )
                 .item(item("New &Unit", Msg::NewUnit))
@@ -1164,10 +1164,10 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                 .item(item("New &Form", Msg::Status("New Form")))
                 .item(item("New &Application", Msg::Status("New Application")))
                 .separator()
-                .item(item("&Open...", Msg::ShowOpen).shortcut(Shortcut::ctrl('o')))
+                .item(item("&Open...", Msg::ShowOpen).with_shortcut(Shortcut::ctrl('o')))
                 .item(item("&Reopen", Msg::Status("Reopen")))
                 .separator()
-                .item(item("&Save", Msg::Save).shortcut(Shortcut::ctrl('s')))
+                .item(item("&Save", Msg::Save).with_shortcut(Shortcut::ctrl('s')))
                 .item(item("Save &As...", Msg::ShowSaveAs))
                 .item(item("Save A&ll", Msg::Status("Save All")))
                 .separator()
@@ -1181,25 +1181,28 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Undo")
-                        .shortcut(Shortcut::ctrl('z'))
+                        .with_shortcut(Shortcut::ctrl('z'))
                         .on_click(Msg::Undo),
                 )
                 .item(
                     MenuItem::new("&Redo")
-                        .shortcut(Shortcut::ctrl('y'))
+                        .with_shortcut(Shortcut::ctrl('y'))
                         .on_click(Msg::Redo),
                 )
                 .separator()
-                .item(item("Cu&t", Msg::Status("Cut")).shortcut(Shortcut::ctrl('x')))
-                .item(item("&Copy", Msg::Status("Copy")).shortcut(Shortcut::ctrl('c')))
-                .item(item("&Paste", Msg::Status("Paste")).shortcut(Shortcut::ctrl('v')))
+                .item(item("Cu&t", Msg::Status("Cut")).with_shortcut(Shortcut::ctrl('x')))
+                .item(item("&Copy", Msg::Status("Copy")).with_shortcut(Shortcut::ctrl('c')))
+                .item(item("&Paste", Msg::Status("Paste")).with_shortcut(Shortcut::ctrl('v')))
                 .item(
                     MenuItem::new("&Delete")
-                        .shortcut(Shortcut::key(Key::Delete))
+                        .with_shortcut(Shortcut::key(Key::Delete))
                         .on_click(Msg::DeleteSelection),
                 )
                 .separator()
-                .item(item("Select &All", Msg::Status("Select All")).shortcut(Shortcut::ctrl('a')))
+                .item(
+                    item("Select &All", Msg::Status("Select All"))
+                        .with_shortcut(Shortcut::ctrl('a')),
+                )
                 .separator()
                 .item(item("Align to &Grid", Msg::Status("Align to Grid")))
                 .item(item("Bring to &Front", Msg::Status("Bring to Front")))
@@ -1208,18 +1211,19 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
         .submenu(
             "&Search",
             Menu::new()
-                .item(item("&Find...", Msg::ShowFind).shortcut(Shortcut::ctrl('f')))
+                .item(item("&Find...", Msg::ShowFind).with_shortcut(Shortcut::ctrl('f')))
                 // CB5's Ctrl+Shift+F is already the demo's Float Active Pane shortcut;
                 // the command stays on the menu without a conflicting binding.
                 .item(item("Find in &Files...", Msg::ShowFindInFiles))
-                .item(item("&Replace...", Msg::ShowReplace).shortcut(Shortcut::ctrl('r')))
+                .item(item("&Replace...", Msg::ShowReplace).with_shortcut(Shortcut::ctrl('r')))
                 .item(
                     item("Search A&gain", Msg::Status("Search Again"))
-                        .shortcut(Shortcut::key(Key::F(3))),
+                        .with_shortcut(Shortcut::key(Key::F(3))),
                 )
                 .separator()
                 .item(
-                    item("&Go to Line...", Msg::Status("Go to Line")).shortcut(Shortcut::ctrl('g')),
+                    item("&Go to Line...", Msg::Status("Go to Line"))
+                        .with_shortcut(Shortcut::ctrl('g')),
                 ),
         )
         .submenu(
@@ -1227,13 +1231,13 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Object Inspector")
-                        .shortcut(Shortcut::key(Key::F(11)))
+                        .with_shortcut(Shortcut::key(Key::F(11)))
                         .checked(true)
                         .on_click(Msg::ToggleInspector),
                 )
                 .item(
                     MenuItem::new("&Project Manager")
-                        .shortcut(Shortcut::new(Key::F(11), Modifiers::CTRL))
+                        .with_shortcut(Shortcut::new(Key::F(11), Modifiers::CTRL))
                         .checked(true)
                         .on_click(Msg::ToggleProject),
                 )
@@ -1250,7 +1254,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                 .submenu(
                     "&Debug Windows",
                     Menu::new()
-                        .item(item("&CPU", Msg::ShowCpu).shortcut(Shortcut::new(
+                        .item(item("&CPU", Msg::ShowCpu).with_shortcut(Shortcut::new(
                             Key::Char('c'),
                             Modifiers {
                                 ctrl: true,
@@ -1286,7 +1290,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                 .separator()
                 .item(item("&Reset Layout", Msg::ResetLayout))
                 .item(
-                    item("&Float Active Pane", Msg::FloatActive).shortcut(Shortcut::new(
+                    item("&Float Active Pane", Msg::FloatActive).with_shortcut(Shortcut::new(
                         Key::Char('f'),
                         Modifiers {
                             ctrl: true,
@@ -1296,7 +1300,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                     )),
                 )
                 .item(
-                    item("&Dock Active Pane", Msg::DockActive).shortcut(Shortcut::new(
+                    item("&Dock Active Pane", Msg::DockActive).with_shortcut(Shortcut::new(
                         Key::Char('d'),
                         Modifiers {
                             ctrl: true,
@@ -1310,11 +1314,11 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                 .separator()
                 .item(
                     item("&Next Error", Msg::NextBuildError)
-                        .shortcut(Shortcut::new(Key::F(8), Modifiers::ALT)),
+                        .with_shortcut(Shortcut::new(Key::F(8), Modifiers::ALT)),
                 )
                 .item(
                     item("&Previous Error", Msg::PreviousBuildError)
-                        .shortcut(Shortcut::new(Key::F(7), Modifiers::ALT)),
+                        .with_shortcut(Shortcut::new(Key::F(7), Modifiers::ALT)),
                 ),
         )
         .submenu(
@@ -1330,11 +1334,11 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
                 .separator()
                 .item(
                     item("&Make Unit1.cpp", Msg::Make)
-                        .shortcut(Shortcut::new(Key::F(9), Modifiers::CTRL)),
+                        .with_shortcut(Shortcut::new(Key::F(9), Modifiers::CTRL)),
                 )
                 .item(
                     item("&Build Project", Msg::Make)
-                        .shortcut(Shortcut::new(Key::F(9), Modifiers::SHIFT)),
+                        .with_shortcut(Shortcut::new(Key::F(9), Modifiers::SHIFT)),
                 )
                 .item(item("&Syntax Check", Msg::Status("Syntax Check")))
                 .item(item("&Information", Msg::Status("Project Information")))
@@ -1344,37 +1348,38 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
         .submenu(
             "&Run",
             Menu::new()
-                .item(item("&Run", Msg::Run).shortcut(Shortcut::key(Key::F(9))))
+                .item(item("&Run", Msg::Run).with_shortcut(Shortcut::key(Key::F(9))))
                 .item(
-                    item("&Pause", Msg::Pause).shortcut(Shortcut::new(Key::F(9), Modifiers::CTRL)),
+                    item("&Pause", Msg::Pause)
+                        .with_shortcut(Shortcut::new(Key::F(9), Modifiers::CTRL)),
                 )
                 .separator()
-                .item(item("&Step Over", Msg::Step).shortcut(Shortcut::key(Key::F(8))))
-                .item(item("&Trace Into", Msg::StepInto).shortcut(Shortcut::key(Key::F(7))))
-                .item(item("Run to &Cursor", Msg::Step).shortcut(Shortcut::key(Key::F(4))))
+                .item(item("&Step Over", Msg::Step).with_shortcut(Shortcut::key(Key::F(8))))
+                .item(item("&Trace Into", Msg::StepInto).with_shortcut(Shortcut::key(Key::F(7))))
+                .item(item("Run to &Cursor", Msg::Step).with_shortcut(Shortcut::key(Key::F(4))))
                 .separator()
                 .item(
                     item("&Toggle Breakpoint", Msg::ToggleBreakpoint)
-                        .shortcut(Shortcut::key(Key::F(5))),
+                        .with_shortcut(Shortcut::key(Key::F(5))),
                 )
                 .item(
                     item("&Add Watch...", Msg::AddWatch)
-                        .shortcut(Shortcut::new(Key::F(5), Modifiers::CTRL)),
+                        .with_shortcut(Shortcut::new(Key::F(5), Modifiers::CTRL)),
                 )
                 .separator()
                 .item(
                     item("&Evaluate/Modify...", Msg::ShowEvaluate)
-                        .shortcut(Shortcut::new(Key::F(7), Modifiers::CTRL)),
+                        .with_shortcut(Shortcut::new(Key::F(7), Modifiers::CTRL)),
                 )
                 .item(
                     item("&Inspect...", Msg::ShowInspect)
-                        .shortcut(Shortcut::new(Key::F(5), Modifiers::ALT)),
+                        .with_shortcut(Shortcut::new(Key::F(5), Modifiers::ALT)),
                 )
                 .separator()
                 .item(item("&Parameters...", Msg::Status("Run Parameters")))
                 .item(
                     item("Program &Reset", Msg::Stop)
-                        .shortcut(Shortcut::new(Key::F(2), Modifiers::CTRL)),
+                        .with_shortcut(Shortcut::new(Key::F(2), Modifiers::CTRL)),
                 ),
         )
         .submenu(
@@ -1417,7 +1422,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             Menu::new()
                 .item(
                     item("&Contents", Msg::Status("Help Contents"))
-                        .shortcut(Shortcut::key(Key::F(1))),
+                        .with_shortcut(Shortcut::key(Key::F(1))),
                 )
                 .item(item("&Keyboard Map", Msg::Status("Keyboard Map")))
                 .separator()
@@ -1853,7 +1858,7 @@ impl Ide {
         self.header_outline = outline::scan(outline::Language::Cpp, ui[self.code_h].text());
         self.cpp_outline = outline::scan(outline::Language::Cpp, ui[self.code_cpp].text());
         let selected = ui[self.code_explorer]
-            .selection()
+            .selected()
             .and_then(|node| ui[self.code_explorer].key(node).map(str::to_owned));
         let tree = &mut ui[self.code_explorer];
         tree.clear();
@@ -2023,7 +2028,7 @@ impl Ide {
         if let Some(key) = selected
             && let Some(node) = tree.find(&key)
         {
-            tree.select(Some(node));
+            tree.set_selected(Some(node));
         }
     }
 
@@ -2047,7 +2052,7 @@ impl Ide {
     /// Opens the node under the Code Explorer's selection.
     fn open_code_explorer_node(&mut self, ui: &mut Ui<Msg>) {
         let Some(key) = ui[self.code_explorer]
-            .selection()
+            .selected()
             .and_then(|node| ui[self.code_explorer].key(node).map(str::to_owned))
         else {
             return;
@@ -2127,7 +2132,7 @@ impl Ide {
         let text = ui[memo].text().to_owned();
         let offset = Self::line_start(&text, line) + column;
         ui[memo].set_caret(offset);
-        ui[memo].select(offset + length, offset);
+        ui[memo].set_selection(offset + length, offset);
         ui.focus(memo);
         self.update_editor_position(ui, header);
         ui[self.status].set_text(
@@ -2187,9 +2192,9 @@ impl Ide {
         }
         if let Some(key) = key
             && let Some(node) = ui[self.code_explorer].find(&key)
-            && ui[self.code_explorer].selection() != Some(node)
+            && ui[self.code_explorer].selected() != Some(node)
         {
-            ui[self.code_explorer].select(Some(node));
+            ui[self.code_explorer].set_selected(Some(node));
         }
     }
 
@@ -2227,11 +2232,11 @@ impl Ide {
         ui[self.code_h].set_text(lines.join("\n"));
         let cpp = ui[self.code_cpp].text().trim_end().to_owned();
         ui[self.code_cpp].set_text(format!("{cpp}\r\n\r\nvoid {owner}::{name}() {{\r\n}}\r\n"));
-        ui.set_panel_dirty(self.header_doc, true);
-        ui.set_panel_dirty(self.cpp_doc, true);
+        ui.set_dirty(self.header_doc, true);
+        ui.set_dirty(self.cpp_doc, true);
         self.refresh_code_explorer(ui);
         if let Some(node) = ui[self.code_explorer].find(&format!("h:member:{owner}:{name}")) {
-            ui[self.code_explorer].select(Some(node));
+            ui[self.code_explorer].set_selected(Some(node));
         }
         ui[self.status].set_text(3, format!("Added {owner}::{name} to Unit1.h and Unit1.cpp"));
     }
@@ -2240,7 +2245,7 @@ impl Ide {
     /// definition.
     fn selected_identifier(&self, ui: &Ui<Msg>) -> Option<(String, String)> {
         let key = ui[self.code_explorer]
-            .selection()
+            .selected()
             .and_then(|node| ui[self.code_explorer].key(node))?;
         let rest = key
             .strip_prefix("h:member:")
@@ -2313,8 +2318,8 @@ impl Ide {
         let cpp = outline::rename_identifier(ui[self.code_cpp].text(), old, &new);
         ui[self.code_h].set_text(header);
         ui[self.code_cpp].set_text(cpp);
-        ui.set_panel_dirty(self.header_doc, true);
-        ui.set_panel_dirty(self.cpp_doc, true);
+        ui.set_dirty(self.header_doc, true);
+        ui.set_dirty(self.cpp_doc, true);
         self.refresh_code_explorer(ui);
         ui[self.status].set_text(3, format!("Renamed {old} to {new} in both files"));
     }
@@ -2331,7 +2336,7 @@ impl Ide {
         if ui[self.dock].panel_state("code_explorer").is_none() || !rect.contains(point) {
             return;
         }
-        let title = ui[self.code_explorer_panel].title().to_owned();
+        let title = ui[self.code_explorer_panel].caption().to_owned();
         ui[self.status].set_text(3, title);
         let menu = Menu::new()
             .item(MenuItem::new("&New Method").on_click(Msg::NewMethod))
@@ -2414,7 +2419,7 @@ impl Ide {
         let Some(key) = ui[self.project].key(node).map(str::to_owned) else {
             return true;
         };
-        ui[self.project].select(Some(node));
+        ui[self.project].set_selected(Some(node));
         self.project_model.selected = Some(key.clone());
         let Some(kind) = self.project_model.kind(&key) else {
             return true;
@@ -2460,7 +2465,7 @@ impl Ide {
                 .clone()
                 .or_else(|| {
                     ui[self.project]
-                        .selection()
+                        .selected()
                         .and_then(|node| ui[self.project].key(node).map(str::to_owned))
                 })
                 .unwrap_or_default()
@@ -2471,8 +2476,8 @@ impl Ide {
             ProjectCommand::Add => self.show_add_file(ui),
             ProjectCommand::RemoveDialog => self.show_remove_dialog(ui),
             ProjectCommand::Save => {
-                ui.set_panel_dirty(self.cpp_doc, false);
-                ui.set_panel_dirty(self.header_doc, false);
+                ui.set_dirty(self.cpp_doc, false);
+                ui.set_dirty(self.header_doc, false);
                 if let Some(unit) = self.project_model.unit_mut(&key) {
                     unit.modified = false;
                 }
@@ -2530,7 +2535,7 @@ impl Ide {
                 );
                 if replaced != cpp_text {
                     ui[self.code_cpp].set_text(replaced);
-                    ui.set_panel_dirty(self.cpp_doc, true);
+                    ui.set_dirty(self.cpp_doc, true);
                 }
             }
             let doc = if key == unit.cpp_key {
@@ -2541,12 +2546,12 @@ impl Ide {
                 unit.form_doc
             };
             if let Some(doc) = doc {
-                ui[doc].set_title(new.clone());
+                ui[doc].set_caption(new.clone());
             }
         } else if let Some(file) = self.project_model.file(key).cloned()
             && let Some(doc) = file.doc
         {
-            ui[doc].set_title(new.clone());
+            ui[doc].set_caption(new.clone());
         }
         self.project_model.refresh(&mut ui[self.project]);
         self.refresh_code_explorer(ui);
@@ -2706,7 +2711,7 @@ impl Ide {
         ui.show_panel(self.messages_panel);
         ui.activate_panel(self.messages_panel);
         if let Some(&row) = self.build_message_rows.get(diagnostic) {
-            ui[self.messages].select(Some(row));
+            ui[self.messages].set_selected(Some(row));
         }
         ui.activate_panel(self.cpp_doc);
         let index: usize = ui[self.code_cpp]
@@ -2717,7 +2722,7 @@ impl Ide {
             .sum::<usize>()
             + item.column;
         ui[self.code_cpp].set_caret(index);
-        ui[self.code_cpp].select(index + item.length.max(1), index);
+        ui[self.code_cpp].set_selection(index + item.length.max(1), index);
         ui.focus(self.code_cpp);
         self.update_editor_position(ui, false);
         self.highlight_build_line(ui, Some(item.line.saturating_sub(1)));
@@ -2787,7 +2792,7 @@ impl Ide {
         ui[self.code_cpp].set_text(text);
         ui.focus(self.code_cpp);
         ui.activate_panel(self.cpp_doc);
-        ui.set_panel_dirty(self.cpp_doc, true);
+        ui.set_dirty(self.cpp_doc, true);
         self.schedule_outline(ui);
         ui[self.status].set_text(3, "Demo errors introduced: Make (Ctrl+F9) to compile");
     }
@@ -2823,7 +2828,7 @@ impl Ide {
             .map(|source| source.chars().count() + 1)
             .sum();
         ui[memo].set_caret(index);
-        ui[memo].select(index, index);
+        ui[memo].set_selection(index, index);
         ui.focus(memo);
         self.update_editor_position(ui, source == 1);
         ui[self.status].set_text(3, format!("{} line {}", debug::file_name(source), line + 1));
@@ -2941,9 +2946,9 @@ impl Ide {
             .breakpoint_selected
             .min(self.debugger.breakpoints.len().saturating_sub(1));
         if !self.debugger.breakpoints.is_empty() {
-            ui[self.breakpoints_grid].select(Some((self.breakpoint_selected, 0)));
+            ui[self.breakpoints_grid].set_selected(Some((self.breakpoint_selected, 0)));
         } else {
-            ui[self.breakpoints_grid].select(None);
+            ui[self.breakpoints_grid].set_selected(None);
         }
 
         let events: Vec<ListItem> = self
@@ -3324,7 +3329,7 @@ impl Ide {
             .components
             .iter()
             .position(|component| component.kind == Kind::ActionList);
-        ui[self.inspector_box].select(if self.editors.selected_action.is_some() {
+        ui[self.inspector_box].set_selected(if self.editors.selected_action.is_some() {
             action_component
         } else if self.menu_selection.is_some() {
             menu_component
@@ -3344,7 +3349,7 @@ impl Ide {
         if index != self.selected {
             self.selected = index;
             // A new component shows its properties; the Events page is one tab away.
-            ui[self.inspector_pages].set_active_page(0);
+            ui[self.inspector_pages].set_selected_index(0);
         }
         self.menu_selection = None;
         self.editors.selected_action = None;
@@ -3355,7 +3360,7 @@ impl Ide {
             vec![self.components[index].id]
         };
         self.refresh_inspector(ui);
-        ui[self.properties].select(prop::NAME);
+        ui[self.properties].set_selected(prop::NAME);
         self.sync_selection(ui);
         self.refresh_edit_menu(ui);
         let name = self.components[self.selected].name.clone();
@@ -3808,10 +3813,11 @@ impl Ide {
                 }
                 self.refresh_inspector(ui);
                 self.sync_design(ui);
-                ui[self.properties].select(prop::MENU_CAPTION);
+                ui[self.properties].set_selected(prop::MENU_CAPTION);
                 ui[self.status].set_text(3, "Menu item placeholder: type its Caption");
             }
             MenuPreviewEvent::Activate(_) => {}
+            _ => {}
         }
         if let Some(preview) = self.menu_preview {
             ui[preview].set_state(self.menu_open.clone(), self.menu_selection.clone());
@@ -3837,7 +3843,7 @@ impl Ide {
                 self.refresh_inspector(ui);
                 self.sync_design(ui);
                 self.sync_menu_header(ui);
-                ui[self.properties].select(prop::MENU_CAPTION);
+                ui[self.properties].set_selected(prop::MENU_CAPTION);
                 ui.focus(self.properties);
                 ui[self.status].set_text(3, "Create Submenu: type the Caption");
             }
@@ -3888,7 +3894,7 @@ impl Ide {
                 if let Some(editor) = &self.data.editor {
                     let rows = self.data.fields.len();
                     for row in 0..rows {
-                        ui[editor.list].set_row_selected(row, true);
+                        ui[editor.list].set_selected_row(row, true);
                     }
                 }
             }
@@ -3925,8 +3931,8 @@ impl Ide {
             _ => last,
         });
         let row = editor.selected.unwrap_or(0);
-        ui[editor.list].select(Some(row));
-        ui[editor.list].set_row_selected(row, true);
+        ui[editor.list].set_selected(Some(row));
+        ui[editor.list].set_selected_row(row, true);
         self.data.selected_field = Some(row);
         self.refresh_inspector(ui);
     }
@@ -3959,7 +3965,7 @@ impl Ide {
                     DockPanel::new("Form1->MainMenu1").id("menu_designer"),
                     DockSide::Bottom,
                     bevel::MenuBarPreview::new()
-                        .style(bevel::MenuPreviewStyle::Vcl)
+                        .with_style(bevel::MenuPreviewStyle::Vcl)
                         .on_event(Msg::Menu),
                 );
                 ui[preview].set_menu(build_menu(&self.menu_items));
@@ -4116,7 +4122,7 @@ impl Ide {
         };
         ui.activate_panel(doc);
         ui[memo].set_caret(hit.start);
-        ui[memo].select(hit.start + hit.length, hit.start);
+        ui[memo].set_selection(hit.start + hit.length, hit.start);
         ui.focus(memo);
         self.update_editor_position(ui, source == 1);
         let message = if wrapped {
@@ -4213,7 +4219,7 @@ impl Ide {
         let (name, panel, memo) = (doc.name.clone(), doc.doc, doc.memo);
         ui.activate_panel(panel);
         ui[memo].set_caret(target.start);
-        ui[memo].select(target.start + target.length, target.start);
+        ui[memo].set_selection(target.start + target.length, target.start);
         ui.focus(memo);
         ui[self.status].set_text(0, format!("Ln {}, Col {}", target.line, target.column + 1));
         ui[self.status].set_text(3, format!("{name}({}): match selected", target.line));
@@ -4229,7 +4235,7 @@ impl Ide {
         };
         match find_next(&text, from, &request) {
             Some(found) => {
-                ui[self.code_cpp].select(found.start, found.end);
+                ui[self.code_cpp].set_selection(found.start, found.end);
                 ui.focus(self.code_cpp);
                 let message = if found.wrapped {
                     "Find: search wrapped"
@@ -4240,7 +4246,7 @@ impl Ide {
                 ui[self.status].set_text(3, message);
             }
             None => {
-                ui.message_box(
+                ui.message_dialog(
                     self.form,
                     &format!("Cannot find \"{}\"", request.what),
                     "Find",
@@ -4277,7 +4283,7 @@ impl Ide {
             replaced.push_str(&text[end..]);
             ui[self.code_cpp].set_text(replaced);
             let caret = start + request.replace.len();
-            ui[self.code_cpp].select(caret, caret);
+            ui[self.code_cpp].set_selection(caret, caret);
             self.replace_request(request, FindAction::FindNext, ui);
             return;
         }
@@ -4295,14 +4301,14 @@ impl Ide {
         ];
         let options = if save {
             FileDialogOptions::new()
-                .title("Save As")
+                .caption("Save As")
                 .initial_dir("/Documents/Projects")
                 .initial_name("Unit1.cpp")
                 .view(FileView::Details)
                 .filters(filters)
         } else {
             FileDialogOptions::new()
-                .title("Open")
+                .caption("Open")
                 .initial_dir("/Documents/Projects")
                 .filters(filters)
         };
@@ -4376,12 +4382,13 @@ impl Ide {
                     }
                 }
             }
-            FileDialogResult::Cancelled => {
+            FileDialogResult::Canceled => {
                 ui[self.status].set_text(3, "File dialog canceled");
             }
             FileDialogResult::Failed { message } => {
                 ui[self.status].set_text(3, &message);
             }
+            _ => {}
         }
     }
 
@@ -4514,7 +4521,7 @@ impl Ide {
         let mut cpp_editor = Memo::new(source)
             .align(Align::Client)
             .word_wrap(false)
-            .scroll_bars(ScrollBars::Both)
+            .with_scroll_bars(ScrollBars::Both)
             .want_tab(true)
             .highlighter(cpp_highlighter);
         if let Some(font) = &self.mono_font {
@@ -4536,7 +4543,7 @@ impl Ide {
         ))
         .align(Align::Client)
         .word_wrap(false)
-        .scroll_bars(ScrollBars::Both)
+        .with_scroll_bars(ScrollBars::Both)
         .want_tab(true)
         .highlighter(cpp_highlighter);
         if let Some(font) = &self.mono_font {
@@ -4601,12 +4608,12 @@ impl Ide {
                 .auto_size(true)
                 .form_caption("DataModule2")
                 .form_size(280, 160)
-                .grid(Some(8))
+                .with_grid(Some(8))
                 .snap(true)
                 .guides(false)
                 .keyboard_style(DesignKeyboard::Vcl)
                 .handle_style(bevel::HandleStyle::Solid)
-                .form_color(Some(data_access::data_module_color()))
+                .with_form_color(Some(data_access::data_module_color()))
                 .on_event(|_| Msg::Status("DataModule2")),
         );
         ui[surface].set_items(data_access::data_module_items(&self.images));
@@ -4642,7 +4649,7 @@ impl Ide {
                 .auto_size(true)
                 .form_caption(caption.clone())
                 .form_size(560, 360)
-                .grid(Some(8))
+                .with_grid(Some(8))
                 .snap(true)
                 .guides(false)
                 .keyboard_style(DesignKeyboard::Vcl)
@@ -4782,7 +4789,7 @@ impl Ide {
                         _ => self.timer_glyph.clone(),
                     };
                     if let Some(glyph) = glyph {
-                        item = item.glyph(glyph);
+                        item = item.image(glyph);
                     }
                     item
                 }
@@ -5365,14 +5372,14 @@ impl Application for Ide {
             ToolBand::new()
                 .align(Align::Top)
                 .images(images.clone())
-                .on_layout_change(|| Msg::ToolBandLayoutChanged)
-                .on_customize(|| Msg::CustomizeToolBands)
+                .on_layout_change(Msg::ToolBandLayoutChanged)
+                .on_customize(Msg::CustomizeToolBands)
                 .command(
                     ToolBandCommand::new("new-unit", "New Unit", "Standard").image(icon::NEW),
                     || {
                         ToolButton::new("New Unit")
                             .image(icon::NEW)
-                            .on_click(|| Msg::NewUnit)
+                            .on_click(Msg::NewUnit)
                     },
                 )
                 .command(
@@ -5380,7 +5387,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Open")
                             .image(icon::OPEN)
-                            .on_click(|| Msg::Status("Open"))
+                            .on_click(Msg::Status("Open"))
                     },
                 )
                 .command(
@@ -5388,7 +5395,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Save")
                             .image(icon::SAVE)
-                            .on_click(|| Msg::Save)
+                            .on_click(Msg::Save)
                     },
                 )
                 .command(
@@ -5396,7 +5403,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Cut")
                             .image(icon::CUT)
-                            .on_click(|| Msg::Status("Cut"))
+                            .on_click(Msg::Status("Cut"))
                     },
                 )
                 .command(
@@ -5404,7 +5411,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Copy")
                             .image(icon::COPY)
-                            .on_click(|| Msg::Status("Copy"))
+                            .on_click(Msg::Status("Copy"))
                     },
                 )
                 .command(
@@ -5412,7 +5419,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Paste")
                             .image(icon::PASTE)
-                            .on_click(|| Msg::Status("Paste"))
+                            .on_click(Msg::Status("Paste"))
                     },
                 )
                 .command(
@@ -5420,7 +5427,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Undo")
                             .image(icon::UNDO)
-                            .on_click(|| Msg::Status("Undo"))
+                            .on_click(Msg::Status("Undo"))
                     },
                 )
                 .command(
@@ -5428,23 +5435,19 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Redo")
                             .image(icon::REDO)
-                            .on_click(|| Msg::Status("Redo"))
+                            .on_click(Msg::Status("Redo"))
                     },
                 )
                 .command(
                     ToolBandCommand::new("run", "Run", "Debug").image(icon::RUN),
-                    || {
-                        ToolButton::new("Run")
-                            .image(icon::RUN)
-                            .on_click(|| Msg::Run)
-                    },
+                    || ToolButton::new("Run").image(icon::RUN).on_click(Msg::Run),
                 )
                 .command(
                     ToolBandCommand::new("pause", "Pause", "Debug").image(icon::PAUSE),
                     || {
                         ToolButton::new("Pause")
                             .image(icon::PAUSE)
-                            .on_click(|| Msg::Pause)
+                            .on_click(Msg::Pause)
                     },
                 )
                 .command(
@@ -5452,7 +5455,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Step Over")
                             .image(icon::STEP)
-                            .on_click(|| Msg::Step)
+                            .on_click(Msg::Step)
                     },
                 )
                 .command(
@@ -5460,7 +5463,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Stop")
                             .image(icon::STOP)
-                            .on_click(|| Msg::Stop)
+                            .on_click(Msg::Stop)
                     },
                 )
                 .command(
@@ -5469,7 +5472,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Toggle Form/Unit")
                             .image(icon::FORM)
-                            .on_click(|| Msg::Status("Toggle Form/Unit"))
+                            .on_click(Msg::Status("Toggle Form/Unit"))
                     },
                 )
                 .command(
@@ -5477,7 +5480,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("View Unit")
                             .image(icon::UNIT)
-                            .on_click(|| Msg::Status("View Unit"))
+                            .on_click(Msg::Status("View Unit"))
                     },
                 )
                 .command(
@@ -5485,7 +5488,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("View Object")
                             .image(icon::OBJECT)
-                            .on_click(|| Msg::Status("View Object"))
+                            .on_click(Msg::Status("View Object"))
                     },
                 ),
         );
@@ -5494,55 +5497,55 @@ impl Application for Ide {
             ToolBar::new()
                 .band("standard", "Standard")
                 .band_row(0)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::new("New Unit")
                         .image(icon::NEW)
-                        .on_click(|| Msg::NewUnit),
+                        .on_click(Msg::NewUnit),
                 )
                 .button(
                     ToolButton::new("Open")
                         .image(icon::OPEN)
-                        .on_click(|| Msg::Status("Open")),
+                        .on_click(Msg::Status("Open")),
                 )
                 .button(
                     ToolButton::new("Save")
                         .image(icon::SAVE)
-                        .on_click(|| Msg::Save),
+                        .on_click(Msg::Save),
                 )
                 .button(
                     ToolButton::new("Save All")
                         .image(icon::SAVE_ALL)
-                        .on_click(|| Msg::Status("Save All")),
+                        .on_click(Msg::Status("Save All")),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Cut")
                         .image(icon::CUT)
-                        .on_click(|| Msg::Status("Cut")),
+                        .on_click(Msg::Status("Cut")),
                 )
                 .button(
                     ToolButton::new("Copy")
                         .image(icon::COPY)
-                        .on_click(|| Msg::Status("Copy")),
+                        .on_click(Msg::Status("Copy")),
                 )
                 .button(
                     ToolButton::new("Paste")
                         .image(icon::PASTE)
-                        .on_click(|| Msg::Status("Paste")),
+                        .on_click(Msg::Status("Paste")),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Undo")
                         .image(icon::UNDO)
                         .enabled(false)
-                        .on_click(|| Msg::Status("Undo")),
+                        .on_click(Msg::Status("Undo")),
                 )
                 .button(
                     ToolButton::new("Redo")
                         .image(icon::REDO)
                         .enabled(false)
-                        .on_click(|| Msg::Status("Redo")),
+                        .on_click(Msg::Status("Redo")),
                 ),
         );
         let debug_bar = form.add_to(
@@ -5550,29 +5553,25 @@ impl Application for Ide {
             ToolBar::new()
                 .band("debug", "Debug")
                 .band_row(0)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(ToolButton::separator())
-                .button(
-                    ToolButton::new("Run")
-                        .image(icon::RUN)
-                        .on_click(|| Msg::Run),
-                )
+                .button(ToolButton::new("Run").image(icon::RUN).on_click(Msg::Run))
                 .button(
                     ToolButton::new("Pause")
                         .image(icon::PAUSE)
                         .enabled(false)
-                        .on_click(|| Msg::Pause),
+                        .on_click(Msg::Pause),
                 )
                 .button(
                     ToolButton::new("Step Over")
                         .image(icon::STEP)
-                        .on_click(|| Msg::Step),
+                        .on_click(Msg::Step),
                 )
                 .button(
                     ToolButton::new("Stop")
                         .image(icon::STOP)
                         .enabled(false)
-                        .on_click(|| Msg::Stop),
+                        .on_click(Msg::Stop),
                 ),
         );
         let view_bar = form.add_to(
@@ -5580,22 +5579,22 @@ impl Application for Ide {
             ToolBar::new()
                 .band("view", "View")
                 .band_row(0)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Toggle Form/Unit")
                         .image(icon::FORM)
-                        .on_click(|| Msg::Status("Toggle Form/Unit")),
+                        .on_click(Msg::Status("Toggle Form/Unit")),
                 )
                 .button(
                     ToolButton::new("View Unit")
                         .image(icon::UNIT)
-                        .on_click(|| Msg::Status("View Unit")),
+                        .on_click(Msg::Status("View Unit")),
                 )
                 .button(
                     ToolButton::new("View Object")
                         .image(icon::OBJECT)
-                        .on_click(|| Msg::Status("View Object")),
+                        .on_click(Msg::Status("View Object")),
                 ),
         );
         let custom_bar = form.add_to(
@@ -5603,7 +5602,7 @@ impl Application for Ide {
             ToolBar::new()
                 .band("custom", "Custom")
                 .band_row(0)
-                .images(images.clone()),
+                .with_images(images.clone()),
         );
 
         // The component palette: C++Builder 5's tabbed strip of flat component buttons.
@@ -5613,12 +5612,12 @@ impl Application for Ide {
                 .bounds(0, 0, 0, 64)
                 .pointer_image(icon::POINTER)
                 .pointer_style(bevel::PointerStyle::Flat)
-                .images(images.clone())
+                .with_images(images.clone())
                 .pages(palette_pages())
                 .on_pick(Msg::PalettePick)
-                .on_clear(|| Msg::PaletteCleared)
-                .on_properties(|| Msg::ShowPaletteProperties)
-                .on_hide(|| Msg::PaletteHidden)
+                .on_clear(Msg::PaletteCleared)
+                .on_properties(Msg::ShowPaletteProperties)
+                .on_hide(Msg::PaletteHidden)
                 .on_changed(Msg::PaletteLayoutChanged),
         );
 
@@ -5644,7 +5643,7 @@ impl Application for Ide {
                 .on_close(|id| Msg::DockClose(id.to_owned()))
                 .on_activate(|id| Msg::DockActivate(id.to_owned()))
                 .on_state_changed(|id, state| Msg::DockState(id.to_owned(), state))
-                .on_layout_changed(|| Msg::DockLayoutChanged),
+                .on_layout_changed(Msg::DockLayoutChanged),
         );
 
         let (inspector_panel, inspector) = form.ui().dock_tool(
@@ -5700,24 +5699,27 @@ impl Application for Ide {
             ToolBar::new()
                 .flat(true)
                 .align(Align::Top)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::new("New")
                         .image(icon::NEW)
                         .hint("New unit")
-                        .on_click(|| Msg::NewUnit),
+                        .on_click(Msg::NewUnit),
                 )
                 .button(
                     ToolButton::new("Remove")
                         .image(icon::CUT)
                         .hint("Remove File...")
-                        .on_click(|| Msg::ProjectMenu(ProjectCommand::RemoveDialog, String::new())),
+                        .on_click(Msg::ProjectMenu(
+                            ProjectCommand::RemoveDialog,
+                            String::new(),
+                        )),
                 )
                 .button(
                     ToolButton::new("Activate")
                         .image(icon::OPEN)
                         .hint("Open the selected item")
-                        .on_click(|| Msg::ProjectMenu(ProjectCommand::Open, String::new())),
+                        .on_click(Msg::ProjectMenu(ProjectCommand::Open, String::new())),
                 ),
         );
         form.add_to(
@@ -5731,7 +5733,7 @@ impl Application for Ide {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Project1.exe"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(46, 28, 140, 21)
                 .align(Align::Top)
                 .on_change(|_| Msg::Status("Project target")),
@@ -5739,7 +5741,7 @@ impl Application for Ide {
         let project = form.add_to(
             project_body,
             TreeView::new()
-                .images(images.clone())
+                .with_images(images.clone())
                 .align(Align::Client)
                 .editable_labels(true)
                 .on_change(Msg::Project)
@@ -5754,7 +5756,7 @@ impl Application for Ide {
             DockPanel::new("Code Explorer").id("code_explorer"),
             DockSide::Left,
             TreeView::new()
-                .images(images.clone())
+                .with_images(images.clone())
                 .hide_selection(false)
                 .on_change(Msg::CodeExplorer)
                 .on_activate(|_| Msg::CodeExplorerActivated),
@@ -5763,7 +5765,7 @@ impl Application for Ide {
         let messages_view = ListView::new()
             .row_select(true)
             .show_header(false)
-            .column(Column::new("Messages").width(720))
+            .column(Column::new("Messages").with_width(720))
             .on_activate(Msg::MessageActivated);
         let (messages_panel, messages) = form.ui().dock_tool(
             dock,
@@ -5775,8 +5777,8 @@ impl Application for Ide {
         // The debugger windows are ordinary bottom tool tabs: Watch List, Local Variables,
         // Call Stack, Breakpoints and Event Log, as C++Builder's debug desktop had.
         let watch_view = ListView::new()
-            .column(Column::new("Expression").width(160))
-            .column(Column::new("Value").width(220));
+            .column(Column::new("Expression").with_width(160))
+            .column(Column::new("Value").with_width(220));
         let (watch_panel, watch_view) = form.ui().dock_tool(
             dock,
             DockPanel::new("Watch List").id("watch"),
@@ -5784,8 +5786,8 @@ impl Application for Ide {
             watch_view,
         );
         let locals_view = ListView::new()
-            .column(Column::new("Name").width(170))
-            .column(Column::new("Value").width(210));
+            .column(Column::new("Name").with_width(170))
+            .column(Column::new("Value").with_width(210));
         let (locals_panel, locals_view) = form.ui().dock_tool(
             dock,
             DockPanel::new("Local Variables").id("locals"),
@@ -5793,8 +5795,8 @@ impl Application for Ide {
             locals_view,
         );
         let stack_view = ListView::new()
-            .column(Column::new("Function").width(230))
-            .column(Column::new("Line").width(90));
+            .column(Column::new("Function").with_width(230))
+            .column(Column::new("Line").with_width(90));
         let (stack_panel, stack_view) = form.ui().dock_tool(
             dock,
             DockPanel::new("Call Stack").id("stack"),
@@ -5802,11 +5804,11 @@ impl Application for Ide {
             stack_view,
         );
         let breakpoints_grid = Grid::new()
-            .column(GridColumn::new("Enabled").width(58).check())
-            .column(GridColumn::new("Filename").width(110).read_only())
-            .column(GridColumn::new("Line").width(56).read_only())
-            .column(GridColumn::new("Condition").width(150).read_only())
-            .column(GridColumn::new("Pass Count").width(80).read_only())
+            .column(GridColumn::new("Enabled").with_width(58).check())
+            .column(GridColumn::new("Filename").with_width(110).read_only())
+            .column(GridColumn::new("Line").with_width(56).read_only())
+            .column(GridColumn::new("Condition").with_width(150).read_only())
+            .column(GridColumn::new("Pass Count").with_width(80).read_only())
             .row_select(true)
             .on_select(|row, _| Msg::BreakpointSelected(row))
             .on_edit(|row, col, text| Msg::BreakpointEnabled(row, col == 0 && text != "False"))
@@ -5817,7 +5819,7 @@ impl Application for Ide {
             DockSide::Bottom,
             breakpoints_grid,
         );
-        let events_view = ListView::new().column(Column::new("Event").width(480));
+        let events_view = ListView::new().column(Column::new("Event").with_width(480));
         let (events_panel, events_view) = form.ui().dock_tool(
             dock,
             DockPanel::new("Event Log").id("events"),
@@ -5836,7 +5838,7 @@ impl Application for Ide {
                 .auto_size(true)
                 .form_caption("Form1")
                 .form_size(420, 220)
-                .grid(Some(8))
+                .with_grid(Some(8))
                 .snap(true)
                 .guides(false)
                 .keyboard_style(DesignKeyboard::Vcl)
@@ -5856,10 +5858,10 @@ impl Application for Ide {
             .word_wrap(false)
             .mark_margin(26)
             .line_numbers(false)
-            .tab_stops(8)
-            .scroll_bars(ScrollBars::Both)
+            .with_tab_stops(8)
+            .with_scroll_bars(ScrollBars::Both)
             .want_tab(true)
-            .on_scroll(|| Msg::EditorScrolled)
+            .on_scroll(Msg::EditorScrolled)
             .on_caret(|caret| Msg::EditorCaret(0, caret))
             .on_change(|_| Msg::CodeChanged(0))
             .on_gutter_click(|line| Msg::GutterClick(0, line))
@@ -5883,10 +5885,10 @@ impl Application for Ide {
             .word_wrap(false)
             .mark_margin(26)
             .line_numbers(false)
-            .tab_stops(8)
-            .scroll_bars(ScrollBars::Both)
+            .with_tab_stops(8)
+            .with_scroll_bars(ScrollBars::Both)
             .want_tab(true)
-            .on_scroll(|| Msg::EditorScrolled)
+            .on_scroll(Msg::EditorScrolled)
             .on_caret(|caret| Msg::EditorCaret(1, caret))
             .on_change(|_| Msg::CodeChanged(1))
             .on_gutter_click(|line| Msg::GutterClick(1, line))
@@ -6115,7 +6117,7 @@ impl Application for Ide {
                      pages are live Memo widgets.",
                     bevel::VERSION
                 );
-                ui.message_box(
+                ui.message_dialog(
                     self.form,
                     &text,
                     "About Bevel Studio",
@@ -6306,8 +6308,8 @@ impl Application for Ide {
                 self.file_result(result, ui);
             }
             Msg::Save => {
-                ui.set_panel_dirty(self.cpp_doc, false);
-                ui.set_panel_dirty(self.header_doc, false);
+                ui.set_dirty(self.cpp_doc, false);
+                ui.set_dirty(self.header_doc, false);
                 self.log_message(ui, "Hint", "Saved Unit1.cpp and Unit1.h.", "Unit1.cpp", "1");
                 ui[self.status].set_text(3, "Saved");
             }
@@ -6685,6 +6687,7 @@ impl Application for Ide {
                 // The C++Builder-style studio has no Tab Order view.
                 DesignEvent::TabOrder(_) | DesignEvent::TabOrderDone => {}
                 DesignEvent::Zoom(_) | DesignEvent::ContextMenu(..) => {}
+                _ => {}
             },
             Msg::EditComponent(id) => self.edit_component(id, ui),
             Msg::DataNav(command) => self.data_navigate(command, ui),
@@ -6868,7 +6871,7 @@ impl Application for Ide {
                 } else {
                     self.cpp_doc
                 };
-                ui.set_panel_dirty(doc, true);
+                ui.set_dirty(doc, true);
                 self.mark_document_modified(ui, doc);
                 self.schedule_outline(ui);
             }
@@ -6923,12 +6926,13 @@ impl Application for Ide {
                     | PalettePropertiesEvent::Applied(layout) => {
                         ui.apply_palette_layout(self.palette, layout);
                     }
-                    PalettePropertiesEvent::Cancelled => {
+                    PalettePropertiesEvent::Canceled => {
                         if let Some(layout) = self.palette_before.take() {
                             ui.apply_palette_layout(self.palette, &layout);
                         }
                         ui[self.status].set_text(3, "Palette properties canceled");
                     }
+                    _ => {}
                 }
                 if matches!(event, PalettePropertiesEvent::Applied(_)) {
                     self.palette_before = None;

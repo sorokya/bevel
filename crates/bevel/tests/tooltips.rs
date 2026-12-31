@@ -11,7 +11,7 @@ use bevel::Theme;
 use bevel::{
     Application, Font, Handle, Label, Menu, MenuItem, Point, ToolBar, ToolButton, Tooltip,
     TooltipImagePosition, TooltipOptions, Ui,
-    testing::{Harness, Image},
+    testing::{Harness, Screenshot},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -47,7 +47,7 @@ impl Application for Tooltips {
         let form_id = form.id();
         let toolbar = form.add(
             ToolBar::new()
-                .button(ToolButton::new("Back").on_click(|| Msg::Back))
+                .button(ToolButton::new("Back").on_click(Msg::Back))
                 .button(ToolButton::new("Forward"))
                 .button(ToolButton::new("Cut"))
                 .button(ToolButton::drop_down(
@@ -57,12 +57,12 @@ impl Application for Tooltips {
         );
         let hint = form.add(
             Label::new("A hint")
-                .hint("Saves the active document")
+                .with_hint("Saves the active document")
                 .bounds(20, 60, 100, 13),
         );
         let corner = form.add(
             Label::new("Corner")
-                .hint("Corner hint")
+                .with_hint("Corner hint")
                 .bounds(330, 260, 50, 13),
         );
         Tooltips {
@@ -112,7 +112,7 @@ fn show(h: &mut Harness<Tooltips>, at: Point) {
 }
 
 /// The tooltip's rectangle in a rendered image, found by its Classic info background.
-fn info_rect(image: &Image) -> (u32, u32, u32, u32) {
+fn info_rect(image: &Screenshot) -> (u32, u32, u32, u32) {
     let background = [255, 255, 225, 255];
     let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
     for y in 0..image.height {
@@ -142,12 +142,13 @@ fn the_defaults_are_the_win32_ttm_times() {
 #[test]
 fn initial_delay_autopop_and_reshow_use_simulated_time() {
     let mut h = harness();
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::from_millis(100),
-        reshow: Duration::from_millis(20),
-        autopop: Duration::from_millis(500),
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(Duration::from_millis(100))
+            .reshow(Duration::from_millis(20))
+            .autopop(Duration::from_millis(500))
+            .max_width(0),
+    );
     let first = button_point(&h, 0);
     let second = button_point(&h, 1);
     h.pointer_move(first);
@@ -250,11 +251,8 @@ fn newlines_and_a_max_width_make_several_lines() {
     let hint = h.app().hint;
     h.ui()[hint].set_hint("A long hint that wraps");
     let options = h.ui().tooltip_options();
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        max_width: 70,
-        ..options
-    });
+    h.ui()
+        .set_tooltip_options(options.initial(Duration::ZERO).max_width(70));
     show(&mut h, at);
     assert!(h.ui().has_tooltip());
     let image = h.render();
@@ -278,18 +276,15 @@ fn the_hint_is_the_accessible_description() {
 fn snapshots_of_a_shown_tooltip_in_every_theme() {
     for (name, theme) in [
         ("classic", None),
-        ("xp", Some(Theme::xp().expect("the XP theme"))),
-        ("vista", Some(Theme::vista().expect("the Vista theme"))),
+        ("xp", Some(Theme::try_xp().expect("the XP theme"))),
+        ("vista", Some(Theme::try_vista().expect("the Vista theme"))),
     ] {
         let mut h = harness();
         if let Some(theme) = theme {
             register_theme_fonts(&mut h, &theme);
         }
         let options = h.ui().tooltip_options();
-        h.ui().set_tooltip_options(TooltipOptions {
-            initial: Duration::ZERO,
-            ..options
-        });
+        h.ui().set_tooltip_options(options.initial(Duration::ZERO));
         let at = point(&h, |app| app.hint);
         show(&mut h, at);
         assert!(h.ui().has_tooltip(), "{name}");
@@ -299,12 +294,9 @@ fn snapshots_of_a_shown_tooltip_in_every_theme() {
 
 #[test]
 fn snapshot_of_a_tooltip_at_2x() {
-    let mut h = Harness::<Tooltips>::with_scale(400, 300, 2).expect("a GPU adapter");
+    let mut h = Harness::<Tooltips>::scaled(400, 300, 2).expect("a GPU adapter");
     let options = h.ui().tooltip_options();
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        ..options
-    });
+    h.ui().set_tooltip_options(options.initial(Duration::ZERO));
     let at = point(&h, |app| app.hint);
     show(&mut h, at);
     assert!(h.ui().has_tooltip());
@@ -348,19 +340,19 @@ impl Application for RichTooltips {
         let picture = quadrants();
         let above = form.add(
             Label::new("Picture")
-                .tooltip(
+                .with_tooltip(
                     Tooltip::new("Quartered picture")
                         .line("Shown above the text")
-                        .image(picture.clone()),
+                        .with_image(picture.clone()),
                 )
                 .bounds(20, 60, 100, 13),
         );
         let beside = form.add(
             Label::new("Beside")
-                .tooltip(
+                .with_tooltip(
                     Tooltip::new("Quartered picture")
                         .line("Shown above the text")
-                        .image(picture.clone())
+                        .with_image(picture.clone())
                         .image_position(TooltipImagePosition::Left),
                 )
                 .bounds(150, 60, 100, 13),
@@ -369,7 +361,7 @@ impl Application for RichTooltips {
         let huge = bevel::Image::from_rgba(512, 512, huge_rgba).expect("a large image");
         let big = form.add(
             Label::new("Huge")
-                .tooltip(Tooltip::new("A picture capped to 256 px").image(huge))
+                .with_tooltip(Tooltip::new("A picture capped to 256 px").with_image(huge))
                 .bounds(250, 60, 100, 13),
         );
         RichTooltips { above, beside, big }
@@ -381,10 +373,7 @@ impl Application for RichTooltips {
 fn show_rich(at: Point) -> Harness<RichTooltips> {
     let mut h = Harness::<RichTooltips>::new(400, 300).expect("a GPU adapter");
     let options = h.ui().tooltip_options();
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        ..options
-    });
+    h.ui().set_tooltip_options(options.initial(Duration::ZERO));
     h.pointer_move(at);
     h.run_timers_after(Duration::from_millis(1));
     h
@@ -399,10 +388,7 @@ fn rich_point(h: &Harness<RichTooltips>, helper: impl Fn(&RichTooltips) -> Handl
 fn a_rich_tooltip_draws_an_image_and_lines() {
     let mut h = Harness::<RichTooltips>::new(400, 300).expect("a GPU adapter");
     let options = h.ui().tooltip_options();
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        ..options
-    });
+    h.ui().set_tooltip_options(options.initial(Duration::ZERO));
     let above = rich_point(&h, |app| app.above);
     h.pointer_move(above);
     h.run_timers_after(Duration::from_millis(1));
@@ -468,10 +454,7 @@ fn a_long_tooltip_wraps_at_the_width_cap() {
     let long = "This is a deliberately long tooltip sentence that runs far past three hundred pixels without any chance of fitting on one line in a well behaved tooltip";
     h.ui()[hint].set_hint(long);
     let options = h.ui().tooltip_options();
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        ..options
-    });
+    h.ui().set_tooltip_options(options.initial(Duration::ZERO));
     show(&mut h, at);
     assert!(h.ui().has_tooltip());
     let image = h.render();
@@ -492,10 +475,7 @@ fn an_unbroken_tooltip_word_wraps_at_the_width_cap() {
     let long = "https://example.invalid/".repeat(30);
     h.ui()[hint].set_hint(long);
     let options = h.ui().tooltip_options();
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        ..options
-    });
+    h.ui().set_tooltip_options(options.initial(Duration::ZERO));
     show(&mut h, at);
     let image = h.render();
     let (x0, _, x1, _) = info_rect(&image);
@@ -510,10 +490,7 @@ fn an_unbroken_tooltip_word_wraps_at_the_width_cap() {
 fn a_tooltip_avoids_the_hovered_widget_and_the_pointer() {
     let mut h = harness();
     let options = h.ui().tooltip_options();
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        ..options
-    });
+    h.ui().set_tooltip_options(options.initial(Duration::ZERO));
     let target = h.app().corner;
     let at = point(&h, |app| app.corner);
     let client = h
@@ -552,7 +529,7 @@ fn an_explicit_accessible_description_is_separate_from_the_tooltip() {
             let mut form = ui.form().caption("Descriptions").size(320, 200);
             let label = form.add(
                 Label::new("Plain")
-                    .accessible_description("Screen reader description")
+                    .with_accessible_description("Screen reader description")
                     .bounds(20, 60, 120, 14),
             );
             App2 { label }

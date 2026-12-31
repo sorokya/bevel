@@ -97,8 +97,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             ThemeChoice::Classic => Theme::classic(),
-            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 }
@@ -377,7 +377,7 @@ impl BandKind {
     }
 
     /// The label tab's color; each band has its own, as the 2002 designers did.
-    fn colour(self) -> Color {
+    fn color(self) -> Color {
         match self {
             BandKind::PageHeader => Color::rgb(0x3f67a8),
             BandKind::Title => Color::rgb(0x8350a0),
@@ -988,7 +988,7 @@ struct DesignComp {
     text: String,
     text_x: i32,
     bold: bool,
-    colour: Color,
+    color: Color,
     frame: Frame,
 }
 
@@ -1641,7 +1641,7 @@ impl Reports {
         {
             selected = ui[tree].find(&format!("band-{b}"));
         }
-        ui[tree].select(selected);
+        ui[tree].set_selected(selected);
     }
 
     fn sync_properties(&mut self, ui: &mut Ui<Msg>) {
@@ -2016,7 +2016,7 @@ impl Reports {
                     Alignment::Center => rect.x + (rect.width - width) / 2,
                     Alignment::Right => rect.right() - width - 2,
                 };
-                let colour = match component.kind {
+                let color = match component.kind {
                     Kind::DbField | Kind::Expression | Kind::SystemData => NAVY,
                     Kind::RichText => Color::rgb(0x606060),
                     Kind::ChildBand | Kind::GroupBand => Color::rgb(0x204080),
@@ -2028,7 +2028,7 @@ impl Reports {
                     text,
                     text_x,
                     bold,
-                    colour,
+                    color,
                     frame: component.frame,
                 });
             }
@@ -2493,7 +2493,7 @@ impl Reports {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(Paper::ALL.iter().map(|p| p.name()))
-                .selected(
+                .with_selected(
                     Paper::ALL
                         .iter()
                         .position(|p| *p == draft.paper)
@@ -2550,7 +2550,7 @@ impl Reports {
                 margin_page,
                 SpinEdit::new()
                     .range(5, 50)
-                    .value(value)
+                    .with_value(value)
                     .bounds(104, 21 + index as i32 * 30, 64, 21)
                     .on_change(move |value| {
                         let margin = [Margin::Left, Margin::Top, Margin::Right, Margin::Bottom]
@@ -2574,7 +2574,7 @@ impl Reports {
             columns_page,
             SpinEdit::new()
                 .range(1, 3)
-                .value(draft.columns)
+                .with_value(draft.columns)
                 .bounds(104, 21, 64, 21)
                 .on_change(Msg::SettingsColumns),
         );
@@ -2586,7 +2586,7 @@ impl Reports {
             columns_page,
             SpinEdit::new()
                 .range(2, 20)
-                .value(draft.column_gap)
+                .with_value(draft.column_gap)
                 .bounds(104, 51, 64, 21)
                 .on_change(Msg::SettingsGap),
         );
@@ -2618,7 +2618,7 @@ impl Reports {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(Numbering::ALL.iter().map(|n| n.name()))
-                .selected(draft.numbering.index())
+                .with_selected(draft.numbering.index())
                 .bounds(20, 94, 150, 21)
                 .on_change(|row| Msg::SettingsNumbering(row.unwrap_or(1))),
         );
@@ -2721,28 +2721,28 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&New")
-                        .shortcut(Shortcut::ctrl('n'))
+                        .with_shortcut(Shortcut::ctrl('n'))
                         .on_click(Msg::Tool(Tool::New)),
                 )
                 .item(
                     MenuItem::new("&Open...")
-                        .shortcut(Shortcut::ctrl('o'))
+                        .with_shortcut(Shortcut::ctrl('o'))
                         .enabled(false),
                 )
                 .item(
                     MenuItem::new("&Save")
-                        .shortcut(Shortcut::ctrl('s'))
+                        .with_shortcut(Shortcut::ctrl('s'))
                         .enabled(false),
                 )
                 .separator()
                 .item(
                     MenuItem::new("&Print...")
-                        .shortcut(Shortcut::ctrl('p'))
+                        .with_shortcut(Shortcut::ctrl('p'))
                         .on_click(Msg::Tool(Tool::Print)),
                 )
                 .item(
                     MenuItem::new("Pre&view")
-                        .shortcut(Shortcut::key(Key::F(9)))
+                        .with_shortcut(Shortcut::key(Key::F(9)))
                         .on_click(Msg::Preview),
                 )
                 .item(MenuItem::new("Report &Settings...").on_click(Msg::SettingsOpen))
@@ -2754,7 +2754,7 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Undo")
-                        .shortcut(Shortcut::ctrl('z'))
+                        .with_shortcut(Shortcut::ctrl('z'))
                         .enabled(false),
                 )
                 .item(MenuItem::new("&Redo").enabled(false))
@@ -2765,7 +2765,7 @@ fn main_menu() -> Menu<Msg> {
                 .separator()
                 .item(
                     MenuItem::new("&Delete")
-                        .shortcut(Shortcut::key(Key::Delete))
+                        .with_shortcut(Shortcut::key(Key::Delete))
                         .on_click(Msg::DeleteSelection),
                 ),
         )
@@ -2857,7 +2857,7 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Preview")
-                        .shortcut(Shortcut::key(Key::F(9)))
+                        .with_shortcut(Shortcut::key(Key::F(9)))
                         .on_click(Msg::Preview),
                 )
                 .item(MenuItem::new("Report Se&ttings...").on_click(Msg::SettingsOpen))
@@ -2876,7 +2876,9 @@ fn main_menu() -> Menu<Msg> {
 }
 
 fn standard_toolbar() -> ToolBar<Msg> {
-    let mut bar = ToolBar::new().images(glyphs::images()).button_size(24, 22);
+    let mut bar = ToolBar::new()
+        .with_images(glyphs::images())
+        .button_size(24, 22);
     for (tool, caption, image, enabled) in [
         (Tool::New, "New", icon::NEW, true),
         (Tool::Open, "Open", icon::OPEN, false),
@@ -2888,7 +2890,7 @@ fn standard_toolbar() -> ToolBar<Msg> {
                 .image(image)
                 .enabled(enabled)
                 .hint(caption)
-                .on_click(move || Msg::Tool(tool)),
+                .on_click_with(move || Msg::Tool(tool)),
         );
     }
     bar = bar.button(ToolButton::separator());
@@ -2896,7 +2898,7 @@ fn standard_toolbar() -> ToolBar<Msg> {
         ToolButton::new("Preview")
             .image(icon::PREVIEW)
             .hint("Print preview (F9)")
-            .on_click(|| Msg::Preview),
+            .on_click(Msg::Preview),
     );
     bar = bar.button(ToolButton::separator());
     for (tool, caption, image, enabled) in [
@@ -2909,7 +2911,7 @@ fn standard_toolbar() -> ToolBar<Msg> {
                 .image(image)
                 .enabled(enabled)
                 .hint(caption)
-                .on_click(move || Msg::Tool(tool)),
+                .on_click_with(move || Msg::Tool(tool)),
         );
     }
     bar = bar.button(ToolButton::separator());
@@ -2922,21 +2924,23 @@ fn standard_toolbar() -> ToolBar<Msg> {
                 .image(image)
                 .enabled(enabled)
                 .hint(caption)
-                .on_click(move || Msg::Tool(tool)),
+                .on_click_with(move || Msg::Tool(tool)),
         );
     }
     bar
 }
 
 fn component_toolbar() -> ToolBar<Msg> {
-    let mut bar = ToolBar::new().images(glyphs::images()).button_size(24, 22);
+    let mut bar = ToolBar::new()
+        .with_images(glyphs::images())
+        .button_size(24, 22);
     bar = bar.button(
         ToolButton::check("Pointer")
             .image(icon::POINTER)
             .down(true)
             .grouped(true)
             .hint("Select objects")
-            .on_click(|| Msg::PickTool(None)),
+            .on_click(Msg::PickTool(None)),
     );
     for kind in Kind::ALL {
         bar = bar.button(
@@ -2944,7 +2948,7 @@ fn component_toolbar() -> ToolBar<Msg> {
                 .image(kind.icon())
                 .grouped(true)
                 .hint(format!("Place a {}", kind.name()))
-                .on_click(move || Msg::PickTool(Some(kind))),
+                .on_click_with(move || Msg::PickTool(Some(kind))),
         );
     }
     bar
@@ -2952,7 +2956,7 @@ fn component_toolbar() -> ToolBar<Msg> {
 
 fn preview_toolbar() -> ToolBar<Msg> {
     let mut bar = ToolBar::new()
-        .images(glyphs::images())
+        .with_images(glyphs::images())
         .flat(true)
         .show_captions(true)
         .button_size(58, 38);
@@ -2965,7 +2969,7 @@ fn preview_toolbar() -> ToolBar<Msg> {
             ToolButton::new(caption)
                 .image(image)
                 .hint(caption)
-                .on_click(move || message.clone()),
+                .on_click_with(move || message.clone()),
         );
     }
     bar = bar.button(ToolButton::separator());
@@ -2979,7 +2983,7 @@ fn preview_toolbar() -> ToolBar<Msg> {
             ToolButton::new(caption)
                 .image(image)
                 .hint(caption)
-                .on_click(move || Msg::PreviewGo(nav)),
+                .on_click_with(move || Msg::PreviewGo(nav)),
         );
     }
     bar = bar.button(ToolButton::separator());
@@ -2987,13 +2991,13 @@ fn preview_toolbar() -> ToolBar<Msg> {
         ToolButton::new("Print")
             .image(icon::PRINT)
             .hint("Print the report")
-            .on_click(|| Msg::PreviewPrint),
+            .on_click(Msg::PreviewPrint),
     );
     bar = bar.button(
         ToolButton::new("Close")
             .image(icon::CLOSE)
             .hint("Close the preview")
-            .on_click(|| Msg::PreviewClose),
+            .on_click(Msg::PreviewClose),
     );
     bar
 }
@@ -3073,7 +3077,7 @@ fn draw_design(d: &mut Drawing, paint: &DesignPaint, units: Units) {
             Point::new(band.rect.right(), band.rect.y),
             Color::rgb(0xb8b8b8),
         );
-        d.fill_rect(band.tab, band.kind.colour());
+        d.fill_rect(band.tab, band.kind.color());
         d.frame_rect(band.tab, Color::rgb(0x303030));
         for (index, c) in band.kind.tab().chars().enumerate() {
             let y = band.tab.y + 2 + index as i32 * 10;
@@ -3131,13 +3135,13 @@ fn draw_design(d: &mut Drawing, paint: &DesignPaint, units: Units) {
                             d.bold_text(
                                 Point::new(comp.text_x, comp.rect.y + 2),
                                 &comp.text,
-                                comp.colour,
+                                comp.color,
                             );
                         } else {
                             d.text(
                                 Point::new(comp.text_x, comp.rect.y + 2),
                                 &comp.text,
-                                comp.colour,
+                                comp.color,
                             );
                         }
                         d.pop_clip();
@@ -3150,13 +3154,13 @@ fn draw_design(d: &mut Drawing, paint: &DesignPaint, units: Units) {
                             d.bold_text(
                                 Point::new(comp.text_x, comp.rect.y + 2),
                                 &comp.text,
-                                comp.colour,
+                                comp.color,
                             );
                         } else {
                             d.text(
                                 Point::new(comp.text_x, comp.rect.y + 2),
                                 &comp.text,
-                                comp.colour,
+                                comp.color,
                             );
                         }
                         d.pop_clip();
@@ -3450,12 +3454,12 @@ impl Application for Reports {
                     ToolButton::check("Properties")
                         .down(true)
                         .grouped(true)
-                        .on_click(|| Msg::Status("Properties")),
+                        .on_click(Msg::Status("Properties")),
                 )
                 .button(
                     ToolButton::new("Events")
                         .grouped(true)
-                        .on_click(|| Msg::Status("No events in this demo")),
+                        .on_click(Msg::Status("No events in this demo")),
                 )
                 .align(Align::Top),
         );
@@ -3480,7 +3484,7 @@ impl Application for Reports {
             left,
             TreeView::new()
                 .align(Align::Client)
-                .images(glyphs::tree_images())
+                .with_images(glyphs::tree_images())
                 .show_lines(true)
                 .on_change(Msg::TreeSelect),
         );
@@ -3671,7 +3675,7 @@ impl Application for Reports {
             }
             Msg::SettingsCancel => self.close_settings(ui),
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Reports\n\nAn original banded report designer and print preview \
                      built with bevel.\n\nThe Orders dataset is a deterministic sample: forty \

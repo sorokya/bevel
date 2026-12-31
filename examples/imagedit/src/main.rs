@@ -42,8 +42,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             ThemeChoice::Classic => Theme::classic(),
-            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 }
@@ -395,17 +395,17 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&New...")
-                        .shortcut(Shortcut::ctrl('n'))
+                        .with_shortcut(Shortcut::ctrl('n'))
                         .on_click(Msg::NewOpen),
                 )
                 .item(
                     MenuItem::new("&Open...")
-                        .shortcut(Shortcut::ctrl('o'))
+                        .with_shortcut(Shortcut::ctrl('o'))
                         .on_click(Msg::OpenFile),
                 )
                 .item(
                     MenuItem::new("Save &As...")
-                        .shortcut(Shortcut::ctrl('s'))
+                        .with_shortcut(Shortcut::ctrl('s'))
                         .on_click(Msg::SaveFile),
                 )
                 .separator()
@@ -416,39 +416,39 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Undo")
-                        .shortcut(Shortcut::ctrl('z'))
+                        .with_shortcut(Shortcut::ctrl('z'))
                         .on_click(Msg::Undo),
                 )
                 .item(
                     MenuItem::new("&Redo")
-                        .shortcut(Shortcut::ctrl('y'))
+                        .with_shortcut(Shortcut::ctrl('y'))
                         .on_click(Msg::Redo),
                 )
                 .separator()
                 .item(
                     MenuItem::new("Cu&t")
-                        .shortcut(Shortcut::ctrl('x'))
+                        .with_shortcut(Shortcut::ctrl('x'))
                         .on_click(Msg::Cut),
                 )
                 .item(
                     MenuItem::new("&Copy")
-                        .shortcut(Shortcut::ctrl('c'))
+                        .with_shortcut(Shortcut::ctrl('c'))
                         .on_click(Msg::Copy),
                 )
                 .item(
                     MenuItem::new("&Paste")
-                        .shortcut(Shortcut::ctrl('v'))
+                        .with_shortcut(Shortcut::ctrl('v'))
                         .on_click(Msg::Paste),
                 )
                 .separator()
                 .item(
                     MenuItem::new("Select &All")
-                        .shortcut(Shortcut::ctrl('a'))
+                        .with_shortcut(Shortcut::ctrl('a'))
                         .on_click(Msg::SelectAll),
                 )
                 .item(
                     MenuItem::new("&Delete")
-                        .shortcut(Shortcut::key(Key::Delete))
+                        .with_shortcut(Shortcut::key(Key::Delete))
                         .on_click(Msg::DeleteSelection),
                 ),
         )
@@ -508,75 +508,75 @@ fn main_menu() -> Menu<Msg> {
 
 fn standard_toolbar(images: bevel::ImageList) -> ToolBar<Msg> {
     ToolBar::new()
-        .images(images)
+        .with_images(images)
         .button(
             ToolButton::new("New")
                 .image(icon::NEW)
                 .hint("New image")
-                .on_click(|| Msg::NewOpen),
+                .on_click(Msg::NewOpen),
         )
         .button(
             ToolButton::new("Open")
                 .image(icon::OPEN)
                 .hint("Open a bitmap")
-                .on_click(|| Msg::OpenFile),
+                .on_click(Msg::OpenFile),
         )
         .button(
             ToolButton::new("Save")
                 .image(icon::SAVE)
                 .hint("Save as a bitmap")
-                .on_click(|| Msg::SaveFile),
+                .on_click(Msg::SaveFile),
         )
         .button(ToolButton::separator())
         .button(
             ToolButton::new("Undo")
                 .image(icon::UNDO)
                 .hint("Undo the last stroke")
-                .on_click(|| Msg::Undo),
+                .on_click(Msg::Undo),
         )
         .button(
             ToolButton::new("Redo")
                 .image(icon::REDO)
                 .hint("Redo the last stroke")
-                .on_click(|| Msg::Redo),
+                .on_click(Msg::Redo),
         )
         .button(ToolButton::separator())
         .button(
             ToolButton::new("Cut")
                 .image(icon::CUT)
                 .hint("Cut the selection")
-                .on_click(|| Msg::Cut),
+                .on_click(Msg::Cut),
         )
         .button(
             ToolButton::new("Copy")
                 .image(icon::COPY)
                 .hint("Copy the selection")
-                .on_click(|| Msg::Copy),
+                .on_click(Msg::Copy),
         )
         .button(
             ToolButton::new("Paste")
                 .image(icon::PASTE)
                 .hint("Paste over the selection")
-                .on_click(|| Msg::Paste),
+                .on_click(Msg::Paste),
         )
         .button(ToolButton::separator())
         .button(
             ToolButton::new("Zoom In")
                 .image(icon::ZOOM_IN)
                 .hint("Zoom in (+)")
-                .on_click(|| Msg::ZoomIn),
+                .on_click(Msg::ZoomIn),
         )
         .button(
             ToolButton::new("Zoom Out")
                 .image(icon::ZOOM_OUT)
                 .hint("Zoom out (-)")
-                .on_click(|| Msg::ZoomOut),
+                .on_click(Msg::ZoomOut),
         )
         .button(
             ToolButton::check("Grid")
                 .image(icon::GRID)
                 .hint("Show the pixel grid at 4x and up")
-                .on_click(|| Msg::ToggleGrid),
+                .on_click(Msg::ToggleGrid),
         )
 }
 
@@ -632,7 +632,7 @@ impl Application for ImageEditor {
         );
         let mut tool_bars = Vec::new();
         for row in 0..6 {
-            let mut bar = ToolBar::new().images(images.clone());
+            let mut bar = ToolBar::new().with_images(images.clone());
             for column in 0..2 {
                 let tool = Tool::ALL[row * 2 + column];
                 bar = bar.button(
@@ -641,7 +641,7 @@ impl Application for ImageEditor {
                         .hint(format!("{} ({})", tool.caption(), tool.shortcut()))
                         .grouped(true)
                         .down(tool == Tool::Pencil)
-                        .on_click(move || Msg::Tool(tool)),
+                        .on_click_with(move || Msg::Tool(tool)),
                 );
             }
             tool_bars.push(form.add_to(side, bar));
@@ -880,7 +880,7 @@ impl Application for ImageEditor {
             }
             Msg::Theme(choice) => self.apply_theme(ui, choice),
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Image Editor\nA small bitmap and icon editor.\n\nAll artwork is drawn from primitives.",
                     "About Image Editor",
@@ -1401,14 +1401,14 @@ impl ImageEditor {
         let spin_width = form.add(
             SpinEdit::new()
                 .range(1, 512)
-                .value(width)
+                .with_value(width)
                 .bounds(96, 18, 70, 21),
         );
         form.add(Label::new("&Height:").bounds(22, 50, 60, 14));
         let spin_height = form.add(
             SpinEdit::new()
                 .range(1, 512)
-                .value(height)
+                .with_value(height)
                 .bounds(96, 48, 70, 21),
         );
         let mut depth = Vec::new();
@@ -1455,8 +1455,8 @@ impl ImageEditor {
         let Some(size) = self.size_form.take() else {
             return;
         };
-        let width = ui[size.width].get_value();
-        let height = ui[size.height].get_value();
+        let width = ui[size.width].value();
+        let height = ui[size.height].value();
         for (index, radio) in size.depth.iter().enumerate() {
             if ui[*radio].is_checked() {
                 self.depth = [1, 4, 8, 24][index];
@@ -1496,7 +1496,7 @@ impl ImageEditor {
             return;
         }
         let options = FileDialogOptions::new()
-            .title(if save { "Save As" } else { "Open" })
+            .caption(if save { "Save As" } else { "Open" })
             .initial_dir("/Documents")
             .initial_name(&self.file_name)
             .view(FileView::List)
@@ -1533,6 +1533,7 @@ impl ImageEditor {
                 let decoded = self
                     .files
                     .read(&path)
+                    .map_err(|error| error.to_string())
                     .and_then(|text| bmp::decode(&bmp::from_text(&text)));
                 match decoded {
                     Ok(bitmap) => {
@@ -1562,8 +1563,9 @@ impl ImageEditor {
                     Err(error) => self.message = format!("Cannot save {path}: {error}"),
                 }
             }
-            FileDialogResult::Cancelled => self.message = "File dialog canceled".to_owned(),
+            FileDialogResult::Canceled => self.message = "File dialog canceled".to_owned(),
             FileDialogResult::Failed { message } => self.message = message,
+            _ => {}
         }
     }
 

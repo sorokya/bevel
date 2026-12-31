@@ -35,10 +35,10 @@ impl Application for App {
         let mut form = ui.form().caption("Memo").position(4, 4).size(320, 260);
         let memo = form.add(
             Memo::new("one\r\ntwo\r\nthree")
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .bounds(8, 8, 280, 200)
                 .on_change(Msg::Changed)
-                .on_scroll(|| Msg::Scrolled),
+                .on_scroll(Msg::Scrolled),
         );
         let button = form.add(
             Button::new("OK")
@@ -610,7 +610,7 @@ impl Application for Sheet {
                  A second line shows the caret and selection.\r\n\r\n\
                  More lines make the vertical bar scrollable.",
             )
-            .scroll_bars(ScrollBars::Vertical)
+            .with_scroll_bars(ScrollBars::Vertical)
             .bounds(8, 8, 164, 100),
         );
         form.add(
@@ -619,19 +619,19 @@ impl Application for Sheet {
                  \tsecond line after a tab\r\nthird line\r\nfourth line\r\nfifth line",
             )
             .word_wrap(false)
-            .scroll_bars(ScrollBars::Both)
+            .with_scroll_bars(ScrollBars::Both)
             .bounds(180, 8, 172, 100),
         );
         form.add(
             Memo::new("Read only\r\nSelectable and copyable, but not editable.")
                 .read_only(true)
-                .scroll_bars(ScrollBars::Vertical)
+                .with_scroll_bars(ScrollBars::Vertical)
                 .bounds(8, 116, 164, 100),
         );
         form.add(
             Memo::new("Disabled memo\r\nThe face color, not the window color.")
                 .enabled(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .bounds(180, 116, 172, 100),
         );
         Sheet { wrapped }
@@ -641,9 +641,9 @@ impl Application for Sheet {
 }
 
 fn sheet(scale: u32) -> Harness<Sheet> {
-    let mut h = Harness::<Sheet>::with_scale(380, 280, scale).expect("a GPU adapter");
+    let mut h = Harness::<Sheet>::scaled(380, 280, scale).expect("a GPU adapter");
     let wrapped = h.app().wrapped;
-    h.ui()[wrapped].select(0, 24);
+    h.ui()[wrapped].set_selection(0, 24);
     h.focus_widget(wrapped);
     h
 }
@@ -666,7 +666,7 @@ mod xp {
         include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
 
     fn themed(scale: u32) -> Harness<Sheet> {
-        let mut h = Harness::<Sheet>::with_scale(380, 280, scale).expect("a GPU adapter");
+        let mut h = Harness::<Sheet>::scaled(380, 280, scale).expect("a GPU adapter");
         h.ui().set_theme_font(
             "bevel XP Sans",
             Font::from_bytes(XP_FONT).expect("the XP UI strike is valid"),
@@ -676,10 +676,10 @@ mod xp {
             Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),
         );
         h.ui()
-            .set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            .set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
         h.ui().set_keyboard_cues(KeyboardCues::Always);
         let wrapped = h.app().wrapped;
-        h.ui()[wrapped].select(0, 24);
+        h.ui()[wrapped].set_selection(0, 24);
         h.focus_widget(wrapped);
         h
     }
@@ -707,7 +707,7 @@ mod vista {
         include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
 
     fn themed(scale: u32) -> Harness<Sheet> {
-        let mut h = Harness::<Sheet>::with_scale(380, 280, scale).expect("a GPU adapter");
+        let mut h = Harness::<Sheet>::scaled(380, 280, scale).expect("a GPU adapter");
         h.ui().set_theme_font(
             "bevel UI Sans",
             Font::from_bytes(VISTA_FONT).expect("the Vista strike is valid"),
@@ -717,10 +717,10 @@ mod vista {
             Font::from_bytes(VISTA_UI_FONT).expect("the Vista control strike is valid"),
         );
         h.ui()
-            .set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            .set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
         h.ui().set_keyboard_cues(KeyboardCues::Always);
         let wrapped = h.app().wrapped;
-        h.ui()[wrapped].select(0, 24);
+        h.ui()[wrapped].set_selection(0, 24);
         h.focus_widget(wrapped);
         h
     }
@@ -804,7 +804,7 @@ impl Application for GripApp {
         let memo = form.add(
             Memo::new(grip_text())
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .align(bevel::Align::Client),
         );
         GripApp {
@@ -835,7 +835,7 @@ impl Application for GripDialog {
         let memo = form.add(
             Memo::new(grip_text())
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .align(bevel::Align::Client),
         );
         GripDialog { memo }

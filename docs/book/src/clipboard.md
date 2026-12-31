@@ -183,7 +183,7 @@ same-control move can adjust the insertion index. `Edit::drag_and_drop(false)` a
 ## Testing drops
 
 The harness can drive all three paths: `drag(from, to)` starts an in-app drag,
-`drag_active()` and `drag_effect()` report its state, `files_hover(point, hovered)` reports a
+`is_dragging()` and `drag_effect()` report its state, `files_hover(point, hovered)` reports a
 file drag over or leaving a point (so drop-target highlights can be checked), and
 `file_dropped(point, path)` or `files_dropped(point, files)` deliver OS drops to the widget
 under the point. The Explorer tests use these to assert the list-to-tree message.
