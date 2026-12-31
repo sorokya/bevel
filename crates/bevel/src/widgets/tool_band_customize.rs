@@ -225,20 +225,20 @@ impl<M: 'static> ToolBandCustomize<M> {
     }
 
     /// Selects the band at `index`.
-    pub fn select_band(&mut self, index: usize) {
+    pub fn set_selected_band(&mut self, index: usize) {
         if index < self.model.bands.len() {
             self.selected_band = Some(index);
         }
     }
 
     /// Selects the command category at `index`.
-    pub fn select_category(&mut self, index: usize) {
+    pub fn set_selected_category(&mut self, index: usize) {
         self.selected_category = index;
         self.selected_command = None;
     }
 
     /// Selects the command at `index` in the category.
-    pub fn select_command(&mut self, index: usize) {
+    pub fn set_selected_command(&mut self, index: usize) {
         if self.commands().get(index).is_some() {
             self.selected_command = Some(index);
         }
@@ -375,7 +375,7 @@ impl<M: 'static> ToolBandCustomize<M> {
                 self.selected_band = Some(index);
                 self.toggle_band(index);
             }
-            Hit::Category(index) => self.select_category(index),
+            Hit::Category(index) => self.set_selected_category(index),
             Hit::Command(index) => {
                 self.selected_command = Some(index);
             }

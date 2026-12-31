@@ -1557,12 +1557,13 @@ fn hovering_a_stopped_local_shows_a_data_tip() {
     set_caret_line(&mut h, 28);
     h.press_key(Key::F(9), Modifiers::NONE);
     h.press_key(Key::F(5), Modifiers::NONE);
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        reshow: Duration::ZERO,
-        autopop: Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(Duration::ZERO)
+            .reshow(Duration::ZERO)
+            .autopop(Duration::ZERO)
+            .max_width(0),
+    );
     let code = h.app().code;
     h.render();
     let text = h.ui()[code].text().to_owned();
@@ -2349,12 +2350,13 @@ fn hovering_a_build_squiggle_shows_the_compiler_message() {
     h.send(Msg::IntroduceErrors);
     h.send(Msg::BuildSolution);
     finish_build(&mut h);
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        reshow: Duration::ZERO,
-        autopop: Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(Duration::ZERO)
+            .reshow(Duration::ZERO)
+            .autopop(Duration::ZERO)
+            .max_width(0),
+    );
     let code = h.app().code;
     let diagnostic = h.app().build_diagnostics[0].clone();
     h.send(Msg::NextBuildError);

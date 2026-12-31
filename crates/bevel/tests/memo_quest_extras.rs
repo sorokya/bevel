@@ -123,12 +123,13 @@ fn chip_clicks_hover_arrow_and_tooltip() {
     let arrow = Point::new(end.x - 3, start.y);
 
     // Hover shows the record card, not the widget hint, and the arrow area has a hand cursor.
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: std::time::Duration::ZERO,
-        reshow: std::time::Duration::ZERO,
-        autopop: std::time::Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(std::time::Duration::ZERO)
+            .reshow(std::time::Duration::ZERO)
+            .autopop(std::time::Duration::ZERO)
+            .max_width(0),
+    );
     h.pointer_move(center);
     h.run_due_timers();
     let tooltip = h.ui().tooltip_text().unwrap_or("").to_owned();
@@ -316,12 +317,13 @@ fn chip_visual_width_refits_text_and_surroundings() {
         Decoration::new((0, 6, 8), DecorationStyle::Squiggle(Color::rgb(0xc0_00_00)))
             .hint("suffix mark"),
     ]);
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: std::time::Duration::ZERO,
-        reshow: std::time::Duration::ZERO,
-        autopop: std::time::Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(std::time::Duration::ZERO)
+            .reshow(std::time::Duration::ZERO)
+            .autopop(std::time::Duration::ZERO)
+            .max_width(0),
+    );
     let _ = h.render();
     let suffix = Point::new(widget.x + x[6] + 3, widget.y + after.y + after.height / 2);
     h.pointer_move(suffix);

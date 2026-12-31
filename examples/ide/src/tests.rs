@@ -1619,12 +1619,13 @@ fn hovering_a_stopped_local_shows_a_data_tip() {
     h.press_key(Key::F(5), Modifiers::NONE);
     h.press_key(Key::F(9), Modifiers::NONE);
     assert_eq!(h.app().debugger.current_line(), Some(16));
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        reshow: Duration::ZERO,
-        autopop: Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(Duration::ZERO)
+            .reshow(Duration::ZERO)
+            .autopop(Duration::ZERO)
+            .max_width(0),
+    );
     let memo = h.app().code_cpp;
     h.render();
     let text = h.ui()[memo].text().to_owned();
@@ -2943,11 +2944,11 @@ fn the_palette_picks_places_and_resets_to_the_pointer() {
 fn a_palette_hint_reaches_the_tooltip() {
     use std::time::Duration;
     let mut h = harness();
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        reshow: Duration::ZERO,
-        ..TooltipOptions::default()
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(Duration::ZERO)
+            .reshow(Duration::ZERO),
+    );
     let point = palette_point(&mut h, 1);
     h.pointer_move(point);
     h.run_timers_after(Duration::from_millis(1));

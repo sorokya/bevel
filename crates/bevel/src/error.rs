@@ -30,6 +30,7 @@ pub enum ErrorKind {
 
 /// An error from running a bevel app.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct Error {
     kind: ErrorKind,
     message: String,

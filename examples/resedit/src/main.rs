@@ -1132,6 +1132,7 @@ impl ResourceEditor {
             // off.
             DesignEvent::TabOrder(_) | DesignEvent::TabOrderDone => {}
             DesignEvent::Zoom(_) | DesignEvent::ContextMenu(..) => {}
+            _ => {}
         }
     }
 
@@ -1671,6 +1672,7 @@ impl ResourceEditor {
             }
             FileDialogResult::Cancelled => self.message = "File dialog cancelled".to_owned(),
             FileDialogResult::Failed { message } => self.message = message,
+            _ => {}
         }
         self.sync(ui);
     }
@@ -2377,6 +2379,7 @@ fn apply_menu_event(tree: &mut MenuTree, event: MenuPreviewEvent) {
             }
         }
         MenuPreviewEvent::Select(_) | MenuPreviewEvent::Activate(_) => {}
+        _ => {}
     }
     let mut next = 40_100;
     assign_menu_ids(&mut tree.nodes, &mut next);

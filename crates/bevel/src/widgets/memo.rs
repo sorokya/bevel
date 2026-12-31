@@ -304,7 +304,7 @@ impl From<u32> for MarkId {
 /// the pointer rests over the character at that index (or `None`). Shared by
 /// [`Memo::hover_hint`](crate::Memo::hover_hint) and
 /// [`Memo::set_hover_hint`](crate::Memo::set_hover_hint).
-pub type HoverHint = Box<dyn Fn(&str, usize) -> Option<String> + Send + Sync>;
+pub(crate) type HoverHint = Box<dyn Fn(&str, usize) -> Option<String> + Send + Sync>;
 
 /// How a [`Decoration`] marks its text: the 2002 IDEs' red compiler squiggle, a straight
 /// underline, or a one-pixel box.
@@ -396,6 +396,7 @@ pub struct Chip {
 /// coordinates as [`Chip`]. `arrow` is true when the pointer was over the drop-down arrow
 /// area at the chip's right edge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ChipEvent {
     /// The chip's index in [`Memo::chips`].
     pub index: usize,
@@ -2348,7 +2349,7 @@ impl<M: 'static> Memo<M> {
 
     /// Sends `message(caret)` after a user action moves the caret: typing, an arrow or
     /// navigation key, Backspace/Delete, paste, undo or a click. Programmatic
-    /// [`set_caret`](Self::set_caret), [`select`](Self::select) and [`set_text`](Self::set_text)
+    /// [`set_caret`](Self::set_caret), [`set_selection`](Self::set_selection) and [`set_text`](Self::set_text)
     /// send nothing.
     pub fn on_caret(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
         self.on_caret = Some(Box::new(message));

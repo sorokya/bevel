@@ -465,7 +465,7 @@ impl DockPanel {
     /// label and floating window title follow on the next UI sync; [`Ui::set_panel_caption`]
     /// updates them immediately.
     ///
-    /// [`Ui::set_panel_caption`]: crate::Ui::set_panel_title
+    /// [`Ui::set_panel_caption`]: crate::Ui::set_panel_caption
     pub fn set_caption(&mut self, title: impl Into<String>) {
         let title = title.into();
         if self.title != title {

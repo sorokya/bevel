@@ -443,9 +443,8 @@ impl FileSystem for StdFileSystem {
     }
 
     fn list(&self, dir: &str) -> Result<Vec<FileEntry>, Error> {
-        let read = std::fs::read_dir(dir).map_err(|error| {
-            Error::with_source(ErrorKind::Io, "couldn't read the folder", error)
-        })?;
+        let read =
+            std::fs::read_dir(dir).map_err(|error| Error::new(ErrorKind::Io, error.to_string()))?;
         let mut entries = Vec::new();
         for entry in read.flatten() {
             let metadata = entry.metadata().ok();
@@ -481,20 +480,16 @@ impl FileSystem for StdFileSystem {
 
     fn create_dir(&mut self, parent: &str, name: &str) -> Result<String, Error> {
         let path = std::path::Path::new(parent).join(name);
-        std::fs::create_dir(&path).map_err(|error| {
-            Error::with_source(ErrorKind::Io, "couldn't create the folder", error)
-        })?;
+        std::fs::create_dir(&path).map_err(|error| Error::new(ErrorKind::Io, error.to_string()))?;
         Ok(path.to_string_lossy().into_owned())
     }
 
     fn read(&self, path: &str) -> Result<String, Error> {
-        std::fs::read_to_string(path)
-            .map_err(|error| Error::with_source(ErrorKind::Io, "couldn't read the file", error))
+        std::fs::read_to_string(path).map_err(|error| Error::new(ErrorKind::Io, error.to_string()))
     }
 
     fn write(&mut self, path: &str, contents: &str) -> Result<(), Error> {
-        std::fs::write(path, contents)
-            .map_err(|error| Error::with_source(ErrorKind::Io, "couldn't write the file", error))
+        std::fs::write(path, contents).map_err(|error| Error::new(ErrorKind::Io, error.to_string()))
     }
 
     fn join(&self, dir: &str, name: &str) -> String {

@@ -3816,6 +3816,7 @@ impl Ide {
                 ui[self.status].set_text(3, "Menu item placeholder: type its Caption");
             }
             MenuPreviewEvent::Activate(_) => {}
+            _ => {}
         }
         if let Some(preview) = self.menu_preview {
             ui[preview].set_state(self.menu_open.clone(), self.menu_selection.clone());
@@ -4386,6 +4387,7 @@ impl Ide {
             FileDialogResult::Failed { message } => {
                 ui[self.status].set_text(3, &message);
             }
+            _ => {}
         }
     }
 
@@ -6684,6 +6686,7 @@ impl Application for Ide {
                 // The C++Builder-style studio has no Tab Order view.
                 DesignEvent::TabOrder(_) | DesignEvent::TabOrderDone => {}
                 DesignEvent::Zoom(_) | DesignEvent::ContextMenu(..) => {}
+                _ => {}
             },
             Msg::EditComponent(id) => self.edit_component(id, ui),
             Msg::DataNav(command) => self.data_navigate(command, ui),
@@ -6928,6 +6931,7 @@ impl Application for Ide {
                         }
                         ui[self.status].set_text(3, "Palette properties cancelled");
                     }
+                    _ => {}
                 }
                 if matches!(event, PalettePropertiesEvent::Applied(_)) {
                     self.palette_before = None;

@@ -300,12 +300,13 @@ fn f5_and_a_gutter_click_toggle_a_mark_and_its_line_colour() {
 #[test]
 fn a_hover_hint_shows_the_word_under_the_pointer() {
     let mut h = harness();
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        reshow: Duration::ZERO,
-        autopop: Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(Duration::ZERO)
+            .reshow(Duration::ZERO)
+            .autopop(Duration::ZERO)
+            .max_width(0),
+    );
     h.render();
     let point = line_point(&mut h, 3, 30);
     h.pointer_move(point);

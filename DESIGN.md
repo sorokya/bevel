@@ -134,13 +134,15 @@ Why this model:
 
 ### 3.5 API conventions
 
-These rules are normative for new and changed public APIs. The survey and the batched
-rename plan are in [docs/api-review.md](docs/api-review.md); renames are **hard renames**,
-not deprecated aliases, because the API is pre-1.0 and may change (see the crate docs).
+These rules are normative for new and changed public APIs. The full conventions, with
+examples and the few documented exceptions, are in
+[docs/api-conventions.md](docs/api-conventions.md); renames are **hard renames**, not
+deprecated aliases, because the API is pre-1.0 and may change (see the crate docs). The
+[changelog](CHANGELOG.md) lists the pre-0.1.0 renames.
 
 - **Constructors**: `new(args)` is normal; `from_*` converts/parses and returns `Result` when
   fallible; named constructors exist only for real variants (`horizontal`/`vertical`,
-  `classic`/`xp`/`vista`). `with_*` is not an alternate constructor.
+  `classic`/`try_xp`/`try_vista`). `with_*` is not an alternate constructor.
 - **Builders**: consume `self` and use the bare noun/adjective: `caption(...)`,
   `enabled(true)`, `bounds(x, y, w, h)`, `with_selected(row)` (getter `selected()` owns the bare noun), `items(...)`, `font(...)`; never
   `set_*`.
@@ -176,11 +178,12 @@ not deprecated aliases, because the API is pre-1.0 and may change (see the crate
 - **Dialogs**: `Ui::<name>_dialog` entry points with typed `...DialogOptions` and typed result
   callbacks; a modal dialog returns `FormId`, a modeless controller is returned by value and
   exposes `.form()`.
-- **Geometry**: widget/form rectangles use `bounds(x, y, width, height)`/`set_bounds`; scalar
-  range controls use `position(i32)`/`set_position`, `ScrollBox` uses `scroll_position`.
+- **Geometry**: widget/form rectangles use `bounds(x, y, width, height)`/`set_bounds` (forms
+  use `FormBuilder::bounds` / `Ui::set_form_bounds`); scalar range controls use
+  `position(i32)`/`set_position`, `ScrollBox` uses `scroll_position`/`set_scroll_position`.
 - **Generics**: `M` appears only on widgets that actually emit messages (stored callbacks or
-  message-carrying menus). Widgets without events stay non-generic, and a preview that only
-  renders a menu does not carry the menu's message type.
+  message-carrying menus). Widgets without events stay non-generic, and `MenuBarPreview` is
+  non-generic because it only renders a message-free menu preview.
 
 ## 4. Layout
 

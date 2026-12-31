@@ -290,7 +290,7 @@
 //!   [`FontDialog`], [`Tooltip`], [`TooltipOptions`], [`TooltipImagePosition`],
 //!   [`CommandBarStyle`].
 //! - Images and text: [`Image`], [`ImageList`], [`Font`], [`TextStyle`], [`TextRole`],
-//!   [`StrikeInfo`], [`TextRotation`].
+//!   [`StrikeInfo`].
 //! - Strings and locale: [`Strings`], [`Locale`], [`DateOrder`].
 //!
 //! ## Features
@@ -378,7 +378,7 @@ pub use strings::{
     MenuDesignerStrings, PaletteStrings, PropertyGridStrings, Strings, SystemMenuStrings,
 };
 pub use task::{MaybeSend, Task};
-pub use text::{Font, StrikeInfo, TextRole, TextRotation, TextStyle};
+pub use text::{Font, StrikeInfo, TextRole, TextStyle};
 pub use theme::classic::{Metrics, Scheme};
 pub use theme::{
     BuiltinTheme, FontRole, FontRoles, PartMargins, PartState, Theme, ThemeMetrics, ThemePart,
@@ -399,20 +399,19 @@ pub use widgets::{
     DesignItem, DesignKeyboard, DesignSurface, DirtyMarker, DockBadge, DockGroupLayout, DockHost,
     DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockRect, DockSide, DockSizes, Drawing,
     DropDownPanel, DropPosition, DtpStyle, EdgeStyle, Edit, Grid, GridColumn, GridEdit,
-    GridRowDetail, GroupBox, HandleStyle, Header, Highlighter, HoverHint, ImageView, Label,
-    LinkLabel, ListBox, ListGroup, ListItem, ListView, ListViewStyle, MarkId, MdiChild, MdiHost,
-    MdiWindowId, MdiWindowInfo, MdiWindowState, Memo, MemoMenuInfo, MenuBarPreview,
-    MenuPreviewEvent, MenuPreviewStyle, MonthCalendar, NodeId, OutlineStyle, PageControl,
-    PaletteItem, PaletteLayout, PalettePage, PaletteProperties, PalettePropertiesEvent, Panel,
-    PanelBevel, PanelWidth, PickList, PickRow, PointerStyle, ProgressBar, ProgressStyle,
-    PropertyGrid, PropertyId, PropertyKind, PropertyRow, PropertySort, RadioButton, ScrollBar,
-    ScrollBars, ScrollBox, Signature, SignatureContext, Span, SpinEdit, Splitter, StatusBar,
-    StatusPanel, TabControl, TabSheet, TickMarks, ToolBand, ToolBandCommand, ToolBandCustomize,
-    ToolBandCustomizeModel, ToolBandCustomizeResult, ToolBandEntry, ToolBandLayout, ToolBar,
-    ToolButton, ToolButtonStyle, TrackBar, TreeNode, TreeNodeDrag, TreeView, Value, Viewport,
-    ViewportCx, ViewportRenderer, align_bottom, align_center, align_items, align_left,
-    align_middle, align_right, align_top, area_downscale, same_height, same_size, same_width,
-    space_horizontally, space_vertically,
+    GridRowDetail, GroupBox, HandleStyle, Header, Highlighter, ImageView, Label, LinkLabel,
+    ListBox, ListGroup, ListItem, ListView, ListViewStyle, MarkId, MdiChild, MdiHost, MdiWindowId,
+    MdiWindowInfo, MdiWindowState, Memo, MemoMenuInfo, MenuBarPreview, MenuPreviewEvent,
+    MenuPreviewStyle, MonthCalendar, NodeId, OutlineStyle, PageControl, PaletteItem, PaletteLayout,
+    PalettePage, PaletteProperties, PalettePropertiesEvent, Panel, PanelBevel, PanelWidth,
+    PickList, PickRow, PointerStyle, ProgressBar, ProgressStyle, PropertyGrid, PropertyId,
+    PropertyKind, PropertyRow, PropertySort, RadioButton, ScrollBar, ScrollBars, ScrollBox,
+    Signature, SignatureContext, Span, SpinEdit, Splitter, StatusBar, StatusPanel, TabControl,
+    TabSheet, TickMarks, ToolBand, ToolBandCommand, ToolBandCustomize, ToolBandCustomizeModel,
+    ToolBandCustomizeResult, ToolBandEntry, ToolBandLayout, ToolBar, ToolButton, TrackBar,
+    TreeNode, TreeNodeDrag, TreeView, Value, Viewport, ViewportCx, ViewportRenderer, align_bottom,
+    align_center, align_items, align_left, align_middle, align_right, align_top, area_downscale,
+    same_height, same_size, same_width, space_horizontally, space_vertically,
 };
 
 /// Testing apps without a display: simulated input and snapshot tests.

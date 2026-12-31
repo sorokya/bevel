@@ -82,6 +82,7 @@ impl FileFilter {
 
 /// What an Open or Save As dialog opens with.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct FileDialogOptions {
     /// The dialog's caption.
     pub caption: String,
@@ -189,6 +190,7 @@ impl FileDialogOptions {
 
 /// What the file dialog asks its app to do after a user action.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FileDialogAction {
     /// The selected row changed (or was cleared): show its name in File name.
     Select(Option<usize>),
@@ -220,6 +222,7 @@ pub enum FileDialogAction {
 
 /// How the dialog ended; the typed result message the app receives.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FileDialogResult {
     /// The user chose a file to open.
     Open {

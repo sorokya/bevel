@@ -646,6 +646,7 @@ impl Gallery {
             FileDialogResult::Failed { message } => {
                 ui[self.status].set_caption(message);
             }
+            _ => {}
         }
     }
 }

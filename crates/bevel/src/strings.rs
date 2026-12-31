@@ -88,6 +88,7 @@ fn cows<const N: usize>(texts: [&'static str; N]) -> [Cow<'static, str>; N] {
 /// assert_eq!(strings.system_menu.close, "&Fermer");
 /// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Strings {
     /// Message box button captions.
     pub buttons: ButtonStrings,
@@ -121,6 +122,7 @@ pub struct Strings {
 
 /// Message box button captions (Win32's `MessageBox`).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ButtonStrings {
     /// The OK button.
     pub ok: Cow<'static, str>,
@@ -154,6 +156,7 @@ impl Default for ButtonStrings {
 
 /// The window system menu's items.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SystemMenuStrings {
     /// Restore.
     pub restore: Cow<'static, str>,
@@ -184,6 +187,7 @@ impl Default for SystemMenuStrings {
 
 /// The Edit and Memo built-in context menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct EditMenuStrings {
     /// Undo.
     pub undo: Cow<'static, str>,
@@ -214,6 +218,7 @@ impl Default for EditMenuStrings {
 
 /// The Open and Save As common dialogs.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FileDialogStrings {
     /// The default Open dialog caption.
     pub open: Cow<'static, str>,
@@ -368,6 +373,7 @@ impl Default for FileDialogStrings {
 
 /// The Find and Replace common dialogs.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FindDialogStrings {
     /// The Find dialog caption.
     pub find: Cow<'static, str>,
@@ -419,6 +425,7 @@ impl Default for FindDialogStrings {
 
 /// The ChooseFont dialog.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FontDialogStrings {
     /// The dialog caption.
     pub caption: Cow<'static, str>,
@@ -482,6 +489,7 @@ impl Default for FontDialogStrings {
 
 /// The ChooseColor dialog.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ColorDialogStrings {
     /// The dialog caption.
     pub caption: Cow<'static, str>,
@@ -542,6 +550,7 @@ impl Default for ColorDialogStrings {
 
 /// The sixteen VGA colour names.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ColorStrings {
     /// The colour names, in the order of the standard VGA palette (Black through White).
     pub names: [Cow<'static, str>; 16],
@@ -557,6 +566,7 @@ impl Default for ColorStrings {
 
 /// The MDI child system menu and Window menu helper.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MdiStrings {
     /// The More Windows item.
     pub more_windows: Cow<'static, str>,
@@ -575,6 +585,7 @@ impl Default for MdiStrings {
 
 /// The toolbar Customize dialog and toolbar overflow menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct CustomizeStrings {
     /// The dialog caption.
     pub caption: Cow<'static, str>,
@@ -629,6 +640,7 @@ impl Default for CustomizeStrings {
 
 /// The Palette Properties dialog and component palette menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct PaletteStrings {
     /// The dialog caption.
     pub caption: Cow<'static, str>,
@@ -692,6 +704,7 @@ impl Default for PaletteStrings {
 
 /// The MonthCalendar and DateTimePicker month and day names.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct CalendarStrings {
     /// The twelve month names, January through December.
     pub months: [Cow<'static, str>; 12],
@@ -745,6 +758,7 @@ impl CalendarStrings {
 
 /// The PropertyGrid's boolean and category text.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct PropertyGridStrings {
     /// The true value's display text.
     pub true_text: Cow<'static, str>,
@@ -775,6 +789,7 @@ impl Default for PropertyGridStrings {
 
 /// The menu designer's empty-slot text.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MenuDesignerStrings {
     /// The Windows-style empty slot's text.
     pub type_here: Cow<'static, str>,
@@ -828,6 +843,7 @@ impl DateOrder {
 /// assert_eq!(locale.date_order, DateOrder::Dmy);
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Locale {
     /// The weekday the month calendar's grid starts on (Sunday by default, like
     /// `LOCALE_IFIRSTDAYOFWEEK` 0).

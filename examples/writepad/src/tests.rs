@@ -275,12 +275,13 @@ fn an_xp_toolbar_tooltip_is_drawn() {
 
     let mut h = harness();
     h.send(Msg::Theme(ThemeChoice::Xp));
-    h.ui().set_tooltip_options(bevel::TooltipOptions {
-        initial: Duration::ZERO,
-        reshow: Duration::ZERO,
-        autopop: Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        bevel::TooltipOptions::default()
+            .initial(Duration::ZERO)
+            .reshow(Duration::ZERO)
+            .autopop(Duration::ZERO)
+            .max_width(0),
+    );
     let standard = h.app().standard;
     let rects = h
         .toolbar_button_rects(standard)

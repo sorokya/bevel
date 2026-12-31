@@ -21,6 +21,7 @@ use super::search::{FindDirection, FindRequest};
 
 /// What a button or field in a Find or Replace dialog asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum FindAction {
     /// The text changed: update the enabled buttons.
     Changed,
@@ -36,6 +37,7 @@ pub enum FindAction {
 
 /// The options a Find or Replace dialog opens with.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct FindDialogOptions {
     /// The text in the Find what field.
     pub find_what: String,

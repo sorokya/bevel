@@ -71,8 +71,8 @@ pub use list::ListBox;
 pub use list_view::{ListGroup, ListItem, ListView, ListViewStyle};
 pub use mdi::{MdiChild, MdiHost, MdiWindowId, MdiWindowInfo, MdiWindowState};
 pub use memo::{
-    Chip, ChipEvent, Decoration, DecorationStyle, Highlighter, HoverHint, MarkId, Memo,
-    MemoMenuInfo, ScrollBars, Span,
+    Chip, ChipEvent, Decoration, DecorationStyle, Highlighter, MarkId, Memo, MemoMenuInfo,
+    ScrollBars, Span,
 };
 pub use menu_preview::{MenuBarPreview, MenuPreviewEvent, MenuPreviewStyle};
 pub use palette_properties::{PaletteProperties, PalettePropertiesEvent};
@@ -87,11 +87,11 @@ pub(crate) use statusbar::grip_area;
 pub use statusbar::{PanelBevel, PanelWidth, StatusBar, StatusPanel};
 pub use tabs::{PageControl, TabControl, TabSheet};
 pub use tool_band::{
-    BandDragPhase, BandEvent, ToolBand, ToolBandCommand, ToolBandCustomizeModel,
-    ToolBandCustomizeResult, ToolBandEntry, ToolBandLayout,
+    ToolBand, ToolBandCommand, ToolBandCustomizeModel, ToolBandCustomizeResult, ToolBandEntry,
+    ToolBandLayout,
 };
 pub use tool_band_customize::ToolBandCustomize;
-pub use toolbar::{ToolBar, ToolButton, ToolButtonStyle};
+pub use toolbar::{ToolBar, ToolButton};
 pub use trackbar::{TickMarks, TrackBar};
 pub use tree_view::{DropPosition, NodeId, TreeNode, TreeNodeDrag, TreeView};
 pub(crate) use viewport::ViewportSlot;

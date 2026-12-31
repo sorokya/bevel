@@ -16,6 +16,8 @@ classic 2002-era Win32 applications, the kind built with:
 - The crate guide: `cargo doc --open -p bevel` covers the message model, layout, themes and
   the module map.
 - [DESIGN.md](DESIGN.md) — the architecture and the design rules.
+- [docs/api-conventions.md](docs/api-conventions.md) and [CHANGELOG.md](CHANGELOG.md) — the
+  public API conventions and the pre-0.1.0 rename table.
 - [docs/milestones/](docs/milestones/) — what each milestone built, its decisions and its
   measurements.
 - [docs/testing.md](docs/testing.md) — the test matrix and how to run it.

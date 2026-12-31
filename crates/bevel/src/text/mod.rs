@@ -34,8 +34,9 @@ use crate::{
 /// Only whole quarter turns are supported: the glyph bitmaps are transposed at whole-pixel
 /// positions, exactly as GDI draws a font with a 900 or 2700 escapement. There is no
 /// filtering; 1-bit and 8-bit coverage both stay crisp at every `ui_scale`.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub enum TextRotation {
+pub(crate) enum TextRotation {
     /// Normal, left-to-right text.
     #[default]
     None,

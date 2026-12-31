@@ -537,8 +537,8 @@ macro_rules! common_widget_methods {
         }
 
         /// A rich tooltip with text lines and an optional picture, shown after the pointer
-        /// rests on the widget. It overrides [`hint`](Self::hint).
-        pub fn tooltip(mut self, tooltip: $crate::Tooltip) -> Self {
+        /// rests on the widget. It overrides [`with_hint`](Self::with_hint).
+        pub fn with_tooltip(mut self, tooltip: $crate::Tooltip) -> Self {
             self.base.tooltip = Some(tooltip);
             self
         }
@@ -550,7 +550,7 @@ macro_rules! common_widget_methods {
         }
 
         /// The widget's rich tooltip, if one is set.
-        pub fn tooltip_content(&self) -> Option<&$crate::Tooltip> {
+        pub fn tooltip(&self) -> Option<&$crate::Tooltip> {
             self.base.tooltip.as_ref()
         }
 

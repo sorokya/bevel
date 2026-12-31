@@ -178,6 +178,7 @@ pub struct ToolBandCustomizeModel {
 /// What the Customize dialog returns. The app applies it with
 /// [`Ui::apply_tool_band_customization`](crate::Ui::apply_tool_band_customization).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ToolBandCustomizeResult {
     /// The bands with their edited titles and visibility.
     pub bands: Vec<ToolBandEntry>,

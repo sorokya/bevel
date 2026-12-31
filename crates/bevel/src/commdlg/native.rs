@@ -85,6 +85,7 @@ impl winit::raw_window_handle::HasDisplayHandle for PickerParent {
 
 /// What a picker was asked to choose. The app's options are carried through unchanged.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum PickerRequest {
     /// Choose a file to open.
     Open(FileDialogOptions),
@@ -114,6 +115,7 @@ impl PickerRequest {
 
 /// What a picker returned.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PickerOutcome {
     /// The user chose a path.
     Picked(PathBuf),

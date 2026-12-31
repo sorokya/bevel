@@ -110,12 +110,13 @@ impl Application for Widgets {
 
 fn harness() -> Harness<Widgets> {
     let mut h = Harness::<Widgets>::new(900, 720).expect("a GPU adapter");
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        reshow: Duration::ZERO,
-        autopop: Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(Duration::ZERO)
+            .reshow(Duration::ZERO)
+            .autopop(Duration::ZERO)
+            .max_width(0),
+    );
     h
 }
 
@@ -341,12 +342,13 @@ fn a_plain_button_still_places_its_tooltip_below_it_as_before() {
         fn update(&mut self, _: (), _: &mut Ui<()>) {}
     }
     let mut h = Harness::<Plain>::new(400, 300).expect("a GPU adapter");
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        reshow: Duration::ZERO,
-        autopop: Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(Duration::ZERO)
+            .reshow(Duration::ZERO)
+            .autopop(Duration::ZERO)
+            .max_width(0),
+    );
     let rect = h.widget_rect(h.app().button).expect("button");
     let at = Point::new(rect.x + 20, rect.y + 12);
     h.pointer_move(at);

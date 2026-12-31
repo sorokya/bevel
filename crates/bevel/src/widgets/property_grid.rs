@@ -421,7 +421,7 @@ impl PropertyRow {
     }
 
     /// Sets the text the grid's description pane shows while this row is selected.
-    pub fn description(mut self, text: impl Into<String>) -> Self {
+    pub fn with_description(mut self, text: impl Into<String>) -> Self {
         self.description = Some(text.into());
         self
     }
@@ -542,7 +542,7 @@ impl PropertyRow {
     }
 
     /// The description the grid's description pane shows for this row, if any.
-    pub fn description_text(&self) -> Option<&str> {
+    pub fn description(&self) -> Option<&str> {
         self.description.as_deref()
     }
 
@@ -629,7 +629,7 @@ struct DropList {
 ///
 /// Rows are set with [`row`](Self::row) or [`set_rows`](Self::set_rows); only user actions
 /// send messages, so [`set_value`](Self::set_value), [`set_rows`](Self::set_rows) and
-/// [`select`](Self::select) never do.
+/// [`set_selected`](Self::set_selected) never do.
 pub struct PropertyGrid<M> {
     base: Base,
     rows: Vec<PropertyRow>,
@@ -989,7 +989,7 @@ impl<M: 'static> PropertyGrid<M> {
     }
 
     /// Whether the description pane is shown.
-    pub fn description_visible(&self) -> bool {
+    pub fn is_description_visible(&self) -> bool {
         self.description_pane
     }
 
@@ -997,7 +997,7 @@ impl<M: 'static> PropertyGrid<M> {
     pub fn selected_description(&self) -> Option<&str> {
         self.selected
             .and_then(|index| self.visible_row(index))
-            .and_then(PropertyRow::description_text)
+            .and_then(PropertyRow::description)
     }
 
     /// Sends `message(id, value)` when the user commits a change.
@@ -2233,7 +2233,7 @@ impl<M: 'static> PropertyGrid<M> {
             bold,
             None,
         );
-        let Some(text) = row.description_text() else {
+        let Some(text) = row.description() else {
             cx.list().pop_clip();
             return;
         };

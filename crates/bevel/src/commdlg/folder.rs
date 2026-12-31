@@ -32,6 +32,7 @@ use super::{
 
 /// What a Browse for Folder dialog opens with.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct FolderDialogOptions {
     /// The dialog's caption.
     pub caption: String,
@@ -87,6 +88,7 @@ impl FolderDialogOptions {
 
 /// What a folder dialog asks its app to do after a user action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum FolderDialogAction {
     /// The selected folder row changed (or was cleared).
     Select(Option<usize>),
@@ -112,6 +114,7 @@ pub enum FolderDialogAction {
 
 /// How a folder dialog ended; the typed result message the app receives.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FolderDialogResult {
     /// The user chose a folder.
     Folder {

@@ -625,10 +625,10 @@ fn category_rows() -> Vec<PropertyRow> {
             vec![
                 PropertyRow::color("BackColor", Color::rgb(0xf0f0f0))
                     .id(CAT_BACK_COLOR)
-                    .description("The background colour of the control."),
+                    .with_description("The background colour of the control."),
                 PropertyRow::text("Text", "Form1")
                     .id(CAT_TEXT)
-                    .description("The text associated with the control."),
+                    .with_description("The text associated with the control."),
             ],
         )
         .id(CAT_APPEARANCE),
@@ -637,11 +637,11 @@ fn category_rows() -> Vec<PropertyRow> {
             vec![
                 PropertyRow::ellipsis("Location", "0, 0")
                     .id(CAT_LOCATION)
-                    .description("The upper-left corner of the control, in pixels.")
+                    .with_description("The upper-left corner of the control, in pixels.")
                     .child(
                         PropertyRow::integer("X", 0, 0, 4000)
                             .id(CAT_LOCATION_X)
-                            .description("The horizontal position."),
+                            .with_description("The horizontal position."),
                     ),
             ],
         )
@@ -651,7 +651,7 @@ fn category_rows() -> Vec<PropertyRow> {
             vec![
                 PropertyRow::bool("Enabled", true)
                     .id(CAT_ENABLED)
-                    .description("Determines whether the control responds to input."),
+                    .with_description("Determines whether the control responds to input."),
             ],
         )
         .id(CAT_BEHAVIOR),
@@ -772,11 +772,11 @@ fn category_rows_span_the_grid_and_expand() {
 fn the_description_pane_can_be_hidden() {
     let mut h = category_harness();
     let grid = h.app().grid;
-    assert!(h.ui()[grid].description_visible());
+    assert!(h.ui()[grid].is_description_visible());
     h.ui()[grid].set_description_visible(false);
-    assert!(!h.ui()[grid].description_visible());
+    assert!(!h.ui()[grid].is_description_visible());
     h.ui()[grid].set_description_visible(true);
-    assert!(h.ui()[grid].description_visible());
+    assert!(h.ui()[grid].is_description_visible());
 }
 
 // ---------------------------------------------------------------------------

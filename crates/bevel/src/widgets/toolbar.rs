@@ -59,7 +59,7 @@ pub(crate) struct BandSpec {
 
 /// What a toolbar button is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ToolButtonStyle {
+pub(crate) enum ToolButtonStyle {
     /// Clicks send its message (`tbsButton`).
     Button,
     /// Stays down when clicked, until clicked again (`tbsCheck`); with `grouped`, like a

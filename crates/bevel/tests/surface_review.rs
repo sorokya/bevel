@@ -173,7 +173,7 @@ impl Application for ReviewApp {
                 .bounds(10, 10, 470, 340)
                 .bare(true)
                 .form_bounds(100, 75)
-                .background(picture_background())
+                .with_background(picture_background())
                 .with_zoom(4)
                 .on_event(|_| ()),
         );

@@ -81,7 +81,7 @@ ui[item_label].set_tooltip(Some(
 // Or as a builder on any widget:
 let label = form.add(
     Label::new("Picture")
-        .tooltip(Tooltip::new("Preview").with_image(picture.clone()))
+        .with_tooltip(Tooltip::new("Preview").with_image(picture.clone()))
         .bounds(10, 10, 100, 14),
 );
 ```
@@ -234,21 +234,21 @@ classic multiple-document windows. See [docking and MDI](docking.md).
 
 ## Conventions
 
-New and changed public APIs follow the conventions in
-[DESIGN.md §3.5](../../../DESIGN.md#35-api-conventions); the survey and the proposed rename
-batches are in [docs/api-review.md](../../../docs/api-review.md). In brief:
+New and changed public APIs follow [docs/api-conventions.md](../../../docs/api-conventions.md)
+and [DESIGN.md §3.5](../../../DESIGN.md#35-api-conventions). In brief:
 
 - **Constructors.** `new(args)` is the normal constructor. `from_*` converts or parses and
   returns a `Result` when it can fail (`Image::from_rgba`, `Scheme::from_ron`). Named
   constructors exist only for real variants: `ProgressBar::horizontal`/`vertical`,
-  `Theme::classic`/`xp`/`vista`.
+  `Theme::classic`/`try_xp`/`try_vista`.
 - **Builders.** Builders consume `self` and use the bare noun or adjective: `caption(...)`,
   `enabled(true)`, `bounds(x, y, w, h)`, `items(...)`, `font(...)`. They are never called
-  `set_*`.
+  `set_*`; when a getter owns the bare noun, the builder is `with_<noun>` (for example
+  `with_selected`, `with_hint`).
 - **Runtime setters and getters.** A silent setter is `set_<noun>(value)` on a handle (or a
   `Ui` method that takes the target); a getter is `<noun>()` or `is_<noun>()`, with
-  `has_<noun>()` for content or children. `get_*`, `_on` and `_value` spellings are being
-  retired. A setter never sends a message.
+  `has_<noun>()` for content or children. `get_*`, `_on` and `_value` spellings are gone. A
+  setter never sends a message.
 - **Events.** A zero-argument event takes the message directly (`on_click(Msg::Save)`, where
   the message is `Clone`); an event with a value takes a function
   (`on_change(|text| Msg::TextChanged(text))`). A computed zero-argument message uses
@@ -274,10 +274,8 @@ batches are in [docs/api-review.md](../../../docs/api-review.md). In brief:
   callbacks; a modal dialog returns `FormId`, a modeless controller is returned by value
   with `.form()`.
 - **Generics.** A widget carries the message type `M` only when it stores callbacks or a
-  message-carrying menu. Widgets without events stay non-generic.
-
-Use the conventions when adding a widget or an app-facing helper, even where an older part
-of the API still uses a different spelling.
+  message-carrying menu. Widgets without events stay non-generic; `MenuBarPreview` is
+  non-generic too.
 
 ## Finding widgets in tests
 

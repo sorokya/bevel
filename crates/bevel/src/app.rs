@@ -653,11 +653,13 @@ impl<M: Send + 'static> Ui<M> {
     /// Moves and resizes a form's outer rectangle and lays it out again, as a window
     /// move/resize does.
     pub fn set_form_bounds(&mut self, form: FormId, x: i32, y: i32, width: i32, height: i32) {
-        let bounds =
-            Rect::from_origin_size(Point::new(x, y), Size::new(width.max(80), height.max(60)));
+        let origin = Point::new(x, y);
+        let bounds = Rect::from_origin_size(origin, Size::new(width.max(80), height.max(60)));
         if let Some(f) = self.forms.get_mut(form) {
+            if f.bounds.origin() != origin {
+                f.positioned = true;
+            }
             f.bounds = bounds;
-            f.positioned = true;
             self.invalidate(form);
             self.dirty = true;
         }
@@ -1817,7 +1819,7 @@ impl<M: Send + 'static> Ui<M> {
     /// tool caption, bottom/auto-hide tabs, document tab (with any dirty marker) and the
     /// floating tool window's caption. Silent, like every programmatic setter.
     ///
-    /// [`DockPanel::set_title`](crate::DockPanel::set_title) also updates the host on the
+    /// [`DockPanel::set_caption`](crate::DockPanel::set_caption) also updates the host on the
     /// next sync; this method does it immediately.
     pub fn set_panel_caption(&mut self, panel: Handle<crate::DockPanel>, title: impl Into<String>) {
         let title = title.into();

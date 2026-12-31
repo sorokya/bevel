@@ -500,6 +500,7 @@ pub struct DesignCreate {
 /// A user action on a [`DesignSurface`]. The surface sends these; programmatic setters
 /// (`set_items`, `set_selection`, …) never do.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DesignEvent {
     /// The selection changed. The ids are in selection order; the last is the primary item.
     /// An empty list means the form itself is selected.
@@ -898,7 +899,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// A picture painted behind the items at the current zoom with hard (nearest) pixels.
-    pub fn background(mut self, image: Image) -> Self {
+    pub fn with_background(mut self, image: Image) -> Self {
         self.background = Some(image);
         self.scaled_background.replace(None);
         self
@@ -911,7 +912,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// The background picture, if one was set.
-    pub fn background_image(&self) -> Option<&Image> {
+    pub fn background(&self) -> Option<&Image> {
         self.background.as_ref()
     }
 

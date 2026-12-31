@@ -189,12 +189,13 @@ fn decorations_shift_through_typing_and_dropping_the_marked_text() {
 #[test]
 fn hovering_a_decorated_range_shows_its_hint() {
     let mut h = harness();
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        reshow: Duration::ZERO,
-        autopop: Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(Duration::ZERO)
+            .reshow(Duration::ZERO)
+            .autopop(Duration::ZERO)
+            .max_width(0),
+    );
     let memo = h.app().memo;
     h.ui()[memo].set_decorations(sample_decorations());
     h.render();

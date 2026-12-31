@@ -26,6 +26,7 @@ const MARGIN: i32 = 10;
 
 /// What the dialog tells its app.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PalettePropertiesEvent {
     /// The user changed the arrangement; apply it live.
     Changed(PaletteLayout),

@@ -38,6 +38,7 @@ pub enum MenuPreviewStyle {
 /// A user edit in a [`MenuBarPreview`]. The app changes its own model and calls
 /// [`MenuBarPreview::set_menu`] and [`MenuBarPreview::set_state`] with the result.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MenuPreviewEvent {
     /// The selected item changed. A path is a list of item indices from the root menu.
     Select(Option<Vec<usize>>),

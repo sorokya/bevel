@@ -2730,19 +2730,19 @@ impl Workbench {
             PropertyRow::text("Text", item.text.clone())
                 .id(prop::MENU_TEXT)
                 .category_of("Design")
-                .description("The caption shown on the menu item."),
+                .with_description("The caption shown on the menu item."),
             PropertyRow::text("(Name)", item.name.clone())
                 .id(prop::MENU_NAME)
                 .category_of("Design")
-                .description("The name used in code to refer to the menu item."),
+                .with_description("The name used in code to refer to the menu item."),
             PropertyRow::bool("Checked", item.checked)
                 .id(prop::MENU_CHECKED)
                 .category_of("Appearance")
-                .description("Determines whether a check mark appears beside the item."),
+                .with_description("Determines whether a check mark appears beside the item."),
             PropertyRow::bool("Enabled", item.enabled)
                 .id(prop::MENU_ENABLED)
                 .category_of("Behavior")
-                .description("Determines whether the item can be chosen."),
+                .with_description("Determines whether the item can be chosen."),
             PropertyRow::choice(
                 "Shortcut",
                 SHORTCUTS,
@@ -2760,11 +2760,11 @@ impl Workbench {
             )
             .id(prop::MENU_SHORTCUT)
             .category_of("Misc")
-            .description("The key combination that chooses the item."),
+            .with_description("The key combination that chooses the item."),
             PropertyRow::bool("Visible", item.visible)
                 .id(prop::MENU_VISIBLE)
                 .category_of("Behavior")
-                .description("Determines whether the item is shown."),
+                .with_description("Determines whether the item is shown."),
         ]
     }
 
@@ -2777,19 +2777,19 @@ impl Workbench {
                 PropertyRow::read_only("Build Action", action)
                     .id(prop::FILE_ACTION)
                     .category_of("Misc")
-                    .description("How the file is used by the build."),
+                    .with_description("How the file is used by the build."),
                 PropertyRow::read_only("Custom Tool", tool)
                     .id(prop::FILE_TOOL)
                     .category_of("Misc")
-                    .description("The tool that runs on the file before it is compiled."),
+                    .with_description("The tool that runs on the file before it is compiled."),
                 PropertyRow::read_only("File Name", name)
                     .id(prop::FILE_NAME)
                     .category_of("Misc")
-                    .description("The file's name in the project."),
+                    .with_description("The file's name in the project."),
                 PropertyRow::read_only("Full Path", path)
                     .id(prop::FILE_PATH)
                     .category_of("Misc")
-                    .description("The file's full path."),
+                    .with_description("The file's full path."),
             ];
         }
         if let Some(selection) = &self.class_selection {
@@ -2797,19 +2797,19 @@ impl Workbench {
                 PropertyRow::read_only("Name", selection.name.clone())
                     .id(prop::CLASS_NAME)
                     .category_of("Class View")
-                    .description(format!("The {} name in Form1.cs.", selection.kind.name())),
+                    .with_description(format!("The {} name in Form1.cs.", selection.kind.name())),
                 PropertyRow::read_only("Access", selection.access.name())
                     .id(prop::CLASS_ACCESS)
                     .category_of("Class View")
-                    .description("The declared access."),
+                    .with_description("The declared access."),
                 PropertyRow::read_only("Type", selection.type_name.clone())
                     .id(prop::CLASS_TYPE)
                     .category_of("Class View")
-                    .description("The declared type or return type."),
+                    .with_description("The declared type or return type."),
                 PropertyRow::read_only("Line", selection.line.to_string())
                     .id(prop::CLASS_LINE)
                     .category_of("Class View")
-                    .description("The one-based line in Form1.cs."),
+                    .with_description("The one-based line in Form1.cs."),
             ];
         }
         if self.menu_selection.is_some() {
@@ -2822,128 +2822,130 @@ impl Workbench {
                 .id(prop::NAME)
                 .category_of("Design")
                 .default_value(Value::Text(d.name.clone()))
-                .description("The name used in code to refer to the object."),
+                .with_description("The name used in code to refer to the object."),
             PropertyRow::bool("Locked", c.locked)
                 .id(prop::LOCKED)
                 .category_of("Design")
                 .default_value(Value::Bool(d.locked))
-                .description(
+                .with_description(
                     "Determines whether the object can be moved or resized in the designer.",
                 ),
             PropertyRow::read_only("GenerateMember", "True")
                 .id(prop::GENERATE_MEMBER)
                 .category_of("Design")
-                .description("Determines whether a member variable is generated for this object."),
+                .with_description(
+                    "Determines whether a member variable is generated for this object.",
+                ),
             PropertyRow::ellipsis("Location", format!("{}, {}", c.left, c.top))
                 .id(prop::LOCATION)
                 .category_of("Layout")
                 .default_value(Value::Text(format!("{}, {}", d.left, d.top)))
-                .description(
+                .with_description(
                     "The upper-left corner of the object, in pixels, relative to its container.",
                 )
                 .child(
                     PropertyRow::integer("X", c.left, 0, 4000)
                         .id(prop::X)
                         .default_value(Value::Integer(d.left))
-                        .description("The horizontal position of the object's left edge."),
+                        .with_description("The horizontal position of the object's left edge."),
                 )
                 .child(
                     PropertyRow::integer("Y", c.top, 0, 4000)
                         .id(prop::Y)
                         .default_value(Value::Integer(d.top))
-                        .description("The vertical position of the object's top edge."),
+                        .with_description("The vertical position of the object's top edge."),
                 ),
             PropertyRow::ellipsis("Size", format!("{}, {}", c.width, c.height))
                 .id(prop::SIZE)
                 .category_of("Layout")
                 .default_value(Value::Text(format!("{}, {}", d.width, d.height)))
-                .description("The width and height of the object, in pixels.")
+                .with_description("The width and height of the object, in pixels.")
                 .child(
                     PropertyRow::integer("Width", c.width, 8, 4000)
                         .id(prop::WIDTH)
                         .default_value(Value::Integer(d.width))
-                        .description("The width of the object, in pixels."),
+                        .with_description("The width of the object, in pixels."),
                 )
                 .child(
                     PropertyRow::integer("Height", c.height, 8, 4000)
                         .id(prop::HEIGHT)
                         .default_value(Value::Integer(d.height))
-                        .description("The height of the object, in pixels."),
+                        .with_description("The height of the object, in pixels."),
                 ),
             PropertyRow::choice("Dock", DOCKS, c.dock)
                 .id(prop::DOCK)
                 .category_of("Layout")
                 .default_value(Value::Enum(d.dock))
-                .description("The edges of the container the object is docked to."),
+                .with_description("The edges of the container the object is docked to."),
             PropertyRow::integer("TabIndex", c.tab_index, 0, 999)
                 .id(prop::TAB_INDEX)
                 .category_of("Layout")
                 .default_value(Value::Integer(d.tab_index))
-                .description("The position of the object in the container's tab order."),
+                .with_description("The position of the object in the container's tab order."),
             PropertyRow::color("BackColor", c.back_color)
                 .id(prop::BACK_COLOR)
                 .category_of("Appearance")
                 .dialog()
                 .default_value(Value::Color(d.back_color))
-                .description("The background colour of the object."),
+                .with_description("The background colour of the object."),
             PropertyRow::choice("BorderStyle", BORDERS, c.border)
                 .id(prop::BORDER)
                 .category_of("Appearance")
                 .default_value(Value::Enum(d.border))
-                .description("The border style of the object."),
+                .with_description("The border style of the object."),
             PropertyRow::ellipsis("Font", format!("{}, {}pt", c.font_name, c.font_size))
                 .id(prop::FONT)
                 .category_of("Appearance")
                 .default_value(Value::Text(format!("{}, {}pt", d.font_name, d.font_size)))
-                .description("The font used to display text in the object.")
+                .with_description("The font used to display text in the object.")
                 .child(
                     PropertyRow::text("Name", c.font_name.clone())
                         .id(prop::FONT_NAME)
                         .default_value(Value::Text(d.font_name.clone()))
-                        .description("The typeface name."),
+                        .with_description("The typeface name."),
                 )
                 .child(
                     PropertyRow::integer("Size", c.font_size, 1, 1638)
                         .id(prop::FONT_SIZE)
                         .default_value(Value::Integer(d.font_size))
-                        .description("The size of the face, in points."),
+                        .with_description("The size of the face, in points."),
                 )
                 .child(
                     PropertyRow::set("Style", c.font_style.clone())
                         .id(prop::FONT_STYLE)
                         .default_value(Value::Set(d.font_style.clone()))
-                        .description("The style of the face, such as Bold or Italic."),
+                        .with_description("The style of the face, such as Bold or Italic."),
                 ),
             PropertyRow::color("ForeColor", c.fore_color)
                 .id(prop::FORE_COLOR)
                 .category_of("Appearance")
                 .dialog()
                 .default_value(Value::Color(d.fore_color))
-                .description("The foreground colour of the object's text."),
+                .with_description("The foreground colour of the object's text."),
             PropertyRow::text("Text", c.text.clone())
                 .id(prop::TEXT)
                 .category_of("Appearance")
                 .default_value(Value::Text(d.text.clone()))
-                .description("The text associated with the object."),
+                .with_description("The text associated with the object."),
             PropertyRow::bool("Enabled", c.enabled)
                 .id(prop::ENABLED)
                 .category_of("Behavior")
                 .default_value(Value::Bool(d.enabled))
-                .description("Determines whether the object can respond to user input."),
+                .with_description("Determines whether the object can respond to user input."),
             PropertyRow::bool("Visible", c.visible)
                 .id(prop::VISIBLE)
                 .category_of("Behavior")
                 .default_value(Value::Bool(d.visible))
-                .description("Determines whether the object is displayed."),
+                .with_description("Determines whether the object is displayed."),
             PropertyRow::read_only("(DataBindings)", "(none)")
                 .id(prop::DATA_BINDINGS)
                 .category_of("Misc")
-                .description("The data bindings for the object."),
+                .with_description("The data bindings for the object."),
             PropertyRow::text("Tag", c.tag.clone())
                 .id(prop::TAG)
                 .category_of("Misc")
                 .default_value(Value::Text(d.tag.clone()))
-                .description("A user-defined value associated with the object."),
+                .with_description("A user-defined value associated with the object."),
         ];
         // The grid owns the order: category metadata groups and sorts these rows.
         rows.shrink_to_fit();
@@ -3558,6 +3560,7 @@ impl Workbench {
             }
             MenuPreviewEvent::SelectEmpty { .. } => {}
             MenuPreviewEvent::Activate(_) => {}
+            _ => {}
         }
         // The preview's own state may have opened a new panel; keep it after the model
         // refresh.
@@ -5467,6 +5470,7 @@ impl Workbench {
             FileDialogResult::Failed { message } => {
                 ui[self.status].set_text(2, &message);
             }
+            _ => {}
         }
     }
 }
@@ -7488,6 +7492,7 @@ impl Workbench {
                 DesignEvent::TabOrder(id) => self.assign_tab_order(ui, id),
                 DesignEvent::TabOrderDone => self.toggle_tab_order(ui, false),
                 DesignEvent::Zoom(_) | DesignEvent::ContextMenu(..) => {}
+                _ => {}
             },
             Msg::Menu(event) => self.apply_menu_event(ui, event),
             Msg::ToolboxPick(node) => {
