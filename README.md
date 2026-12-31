@@ -2,7 +2,7 @@
 
 bevel is a cross-platform Rust GUI library for building desktop and browser apps that look and feel like classic 2002-era Win32 programs.
 
-![The reading list app: a form with title and author fields, Add and Mark read buttons, a table of four books, and a status bar.](docs/book/src/images/reading-list.png)
+<img src="docs/book/src/images/reading-list.png" width="528" alt="The reading list app: title and author fields with Add and Read buttons, a table of four books, a Remove button and a status bar.">
 
 ## Hello
 
@@ -54,7 +54,7 @@ fn main() -> Result<(), bevel::Error> {
 }
 ```
 
-![The hello window showing the count 2, an Increment button, and the Classic window frame.](docs/book/src/images/hello.png)
+<img src="docs/book/src/images/hello.png" width="300" alt="The hello window showing the count 2, an Increment button, and the Classic window frame.">
 
 ```sh
 cargo add bevel
@@ -84,14 +84,10 @@ cargo run
 
 ## Platforms and testing
 
-bevel builds on Windows, macOS, Linux (X11 and Wayland) and the browser (`wasm32-unknown-unknown`). It needs Rust 1.88 or newer.
-
-- **CI** runs the test suite, clippy and rustdoc on Ubuntu, Windows and macOS, plus wasm32 clippy and release-warning builds. Windows and macOS are covered by CI.
-- **Linux desktops** are exercised on real X11 and Wayland windows with OS-level input in Docker (`cargo xtask linux-ui all`).
-- **Browsers** are tested in Chromium with WebGL2 and WebGPU (Playwright). Firefox works but is checked by hand, not automated.
-- **Performance and size** were measured on a MacBook (Metal) and a Windows laptop (DX12), as recorded in [docs/performance.md](docs/performance.md).
-- **Real Windows and macOS desktops** can also be driven through `cargo xtask remote ... -- cargo xtask desktop-test` ([docs/testing.md](docs/testing.md) §4); the repository records no recent run of that suite.
-- **The XP and Vista themes** were measured against local Windows XP and Vista reference captures; those captures are not part of the repository ([docs/testing.md](docs/testing.md) §5).
+- **Runs on**: Windows, macOS, Linux (X11 and Wayland) and the browser (`wasm32-unknown-unknown`), with Rust 1.88 or newer.
+- **CI**: tests, clippy and rustdoc on Linux, Windows and macOS; wasm32 checks; Linux X11/Wayland desktop smoke tests in Docker; Chromium (WebGL2 and WebGPU) browser tests.
+- **By hand when needed**: Firefox browser builds and real Windows/macOS desktops (`cargo xtask remote ... -- cargo xtask desktop-test`).
+- **Full matrix**: [docs/testing.md](docs/testing.md).
 
 ## Documentation
 
