@@ -855,9 +855,11 @@ only to describe what a face stands in for, never as branding.
   outlines with a fitted grayscale curve (`--hint none --gamma 0.783 --darken 0.86`).
 - **The free Classic face (2026-12-31):** `bevel-classic-sans.bvf` is Liberation Sans 2.1.5
   rasterized at 8 pt, 1-bit, 1×/2× (WGL4, regular and bold, 13 px cell, 10 px ascent, cap 8,
-  x-height 6), with its 1× regular and bold glyphs hand-patched from
+  x-height 6), with its 1× regular glyphs hand-patched from
   `crates/bevel-fonts/fonts/bevel-classic-sans.patch` (printable ASCII, Latin-1 and Polish
-  letters; see `assets/fonts/README.md`). Candidates from Droid Sans, Liberation Sans and Selawik were rendered in a
+  letters; fixed 1/0 bearings; see `assets/fonts/README.md`). Its 1× bold glyphs are derived
+  by `fontgen` from the finished regular strike (OR with one-column-right shift, advance + 1),
+  with only M, W, @ and # widened to keep holes open; ½ ¼ ¾ © ® keep their rasterized forms. Candidates from Droid Sans, Liberation Sans and Selawik were rendered in a
   Classic dialog beside the Wine face; Liberation matched the compact MS Sans Serif dialog
   texture, has all 650 WGL4 glyphs and avoids the reserved name "Liberation". The Wine
   `wine-ms-sans-serif.bvf` remains in `assets/fonts/` for existing examples, EO Studio and
