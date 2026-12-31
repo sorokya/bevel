@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Examples - bevel</title>
+<meta name="description" content="Every bevel example, with its window, source and a WebAssembly build that runs in the browser.">
+<link rel="icon" type="image/svg+xml" href="../img/favicon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<div class="desk">
+<div class="sheet">
+<header class="site-header">
+  <div class="brand-row">
+    <a class="brand" href="../">bevel</a>
+    <span class="brand-note">Examples</span>
+    <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch between light and dark">Dark</button>
+  </div>
+  <nav class="site-nav" aria-label="Site">
+    <a href="../guide/">Guide</a>
+    <a href="https://docs.rs/bevel/">API on docs.rs</a>
+    <a href="https://github.com/sorokya/bevel">Source</a>
+    <a href="./">Examples</a>
+  </nav>
+</header>
+<main class="examples-page" id="top">
+  <h1>Examples</h1>
+  <p class="lead">Each example is a complete program: the picture is the top-left cut-out of its window, the example page runs the same source in the browser, and the source link opens the file that made it. Sizes are the compressed wasm and JS download.</p>
+  <div class="example-list">
+      <article class="example">
+        <a class="example-picture" href="hello/" aria-label="Hello: open the example"><img src="../media/index/hello.png" srcset="../media/index/hello.png 1x, ../media/index/hello@2x.png 2x" width="280" height="180" alt="Hello screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="hello/">Hello</a></h2>
+          <p>The smallest app: one form, a label, a button and one message. Click Increment and the counter goes up.</p>
+          <p class="links"><a href="hello/">Open</a> <span class="size">(1.1 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/hello/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="gallery/" aria-label="Gallery: open the example"><img src="../media/index/gallery.png" srcset="../media/index/gallery.png 1x, ../media/index/gallery@2x.png 2x" width="280" height="180" alt="Gallery screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="gallery/">Gallery</a></h2>
+          <p>Every core widget on one form, with a color-scheme and theme switcher. Classic, XP and Vista, each light and dark.</p>
+          <p class="links"><a href="gallery/">Open</a> <span class="size">(2.0 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/gallery/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="explorer/" aria-label="Explorer: open the example"><img src="../media/index/explorer.png" srcset="../media/index/explorer.png 1x, ../media/index/explorer@2x.png 2x" width="280" height="180" alt="Explorer screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="explorer/">Explorer</a></h2>
+          <p>A file browser with menus, toolbar, tree, report list and status bar. The Logs folder lists 100,000 generated files as virtual rows.</p>
+          <p class="links"><a href="explorer/">Open</a> <span class="size">(1.9 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/explorer/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="mapper/" aria-label="Mapper: open the example"><img src="../media/index/mapper.png" srcset="../media/index/mapper.png 1x, ../media/index/mapper@2x.png 2x" width="280" height="180" alt="Mapper screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="mapper/">Mapper</a></h2>
+          <p>Canvas and Viewport custom rendering: a tile map, palette, overview, zoom and background generation. The water animates only when asked.</p>
+          <p class="links"><a href="mapper/">Open</a> <span class="size">(1.7 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/mapper/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="appearance/" aria-label="Appearance: open the example"><img src="../media/index/appearance.png" srcset="../media/index/appearance.png 1x, ../media/index/appearance@2x.png 2x" width="280" height="180" alt="Appearance screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="appearance/">Appearance</a></h2>
+          <p>The Win32 Display Properties appearance editor on top of bevel's theme data. Pick a theme and element, edit colors and metrics, save the scheme as RON.</p>
+          <p class="links"><a href="appearance/">Open</a> <span class="size">(1.9 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/appearance/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="ide/" aria-label="Bevel Studio: open the example"><img src="../media/index/ide.png" srcset="../media/index/ide.png 1x, ../media/index/ide@2x.png 2x" width="280" height="180" alt="Bevel Studio screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="ide/">Bevel Studio</a></h2>
+          <p>A 2002-era C++ IDE shell with docking, a component palette, form designer, code editor, Object Inspector and Messages.</p>
+          <p class="links"><a href="ide/">Open</a> <span class="size">(2.2 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/ide/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="workbench/" aria-label="Bevel Workbench: open the example"><img src="../media/index/workbench.png" srcset="../media/index/workbench.png 1x, ../media/index/workbench@2x.png 2x" width="280" height="180" alt="Bevel Workbench screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="workbench/">Bevel Workbench</a></h2>
+          <p>A .NET-2002-style IDE shell: flat command bars, auto-hidden panes, designer, code editor, Solution Explorer and task list.</p>
+          <p class="links"><a href="workbench/">Open</a> <span class="size">(2.3 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/workbench/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="datadesk/" aria-label="Data Desk: open the example"><img src="../media/index/datadesk.png" srcset="../media/index/datadesk.png 1x, ../media/index/datadesk@2x.png 2x" width="280" height="180" alt="Data Desk screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="datadesk/">Data Desk</a></h2>
+          <p>A data-grid table browser with indicator column, navigator, field inspector and SQL filter page.</p>
+          <p class="links"><a href="datadesk/">Open</a> <span class="size">(1.9 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/datadesk/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="imagedit/" aria-label="Image Editor: open the example"><img src="../media/index/imagedit.png" srcset="../media/index/imagedit.png 1x, ../media/index/imagedit@2x.png 2x" width="280" height="180" alt="Image Editor screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="imagedit/">Image Editor</a></h2>
+          <p>A 2002-era bitmap and icon editor with tools, palette, zoomed canvas, actual-size preview and undo. Opens and saves BMP files.</p>
+          <p class="links"><a href="imagedit/">Open</a> <span class="size">(1.9 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/imagedit/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="helpview/" aria-label="Help Viewer: open the example"><img src="../media/index/helpview.png" srcset="../media/index/helpview.png 1x, ../media/index/helpview@2x.png 2x" width="280" height="180" alt="Help Viewer screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="helpview/">Help Viewer</a></h2>
+          <p>A compiled-help viewer with Contents, Index, Search and Favorites plus a rich topic pane with 37 sample topics.</p>
+          <p class="links"><a href="helpview/">Open</a> <span class="size">(1.9 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/helpview/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="writepad/" aria-label="Bevel Write: open the example"><img src="../media/index/writepad.png" srcset="../media/index/writepad.png 1x, ../media/index/writepad@2x.png 2x" width="280" height="180" alt="Bevel Write screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="writepad/">Bevel Write</a></h2>
+          <p>A rich-text word processor with a format bar, ruler, styled page, find, undo and dialog forms.</p>
+          <p class="links"><a href="writepad/">Open</a> <span class="size">(1.9 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/writepad/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="resedit/" aria-label="Resource Editor: open the example"><img src="../media/index/resedit.png" srcset="../media/index/resedit.png 1x, ../media/index/resedit@2x.png 2x" width="280" height="180" alt="Resource Editor screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="resedit/">Resource Editor</a></h2>
+          <p>A resource editor: Resource View, dialog designer, property grid, string and accelerator editors and a .rc dump.</p>
+          <p class="links"><a href="resedit/">Open</a> <span class="size">(2.0 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/resedit/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="spy/" aria-label="Bevel Spy: open the example"><img src="../media/index/spy.png" srcset="../media/index/spy.png 1x, ../media/index/spy@2x.png 2x" width="280" height="180" alt="Bevel Spy screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="spy/">Bevel Spy</a></h2>
+          <p>A window and message inspector with MDI-style trees, a finder with live preview and a timer-driven log over a sample desktop.</p>
+          <p class="links"><a href="spy/">Open</a> <span class="size">(1.9 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/spy/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="notebook/" aria-label="Bevel Notebook: open the example"><img src="../media/index/notebook.png" srcset="../media/index/notebook.png 1x, ../media/index/notebook@2x.png 2x" width="280" height="180" alt="Bevel Notebook screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="notebook/">Bevel Notebook</a></h2>
+          <p>A SysEdit-style MDI text editor with cascaded, tiled and maximized children. Ctrl+F6, Ctrl+F4 and the Window list work as on Windows.</p>
+          <p class="links"><a href="notebook/">Open</a> <span class="size">(1.7 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/notebook/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="setup/" aria-label="Bevel Setup: open the example"><img src="../media/index/setup.png" srcset="../media/index/setup.png 1x, ../media/index/setup@2x.png 2x" width="280" height="180" alt="Bevel Setup screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="setup/">Bevel Setup</a></h2>
+          <p>A 2002-era installer wizard with Welcome, License, Customer, Setup Type, Custom Setup and Installing pages, feature menus, disk-space checks and progress.</p>
+          <p class="links"><a href="setup/">Open</a> <span class="size">(1.9 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/setup/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="mail/" aria-label="Bevel Mail: open the example"><img src="../media/index/mail.png" srcset="../media/index/mail.png 1x, ../media/index/mail@2x.png 2x" width="280" height="180" alt="Bevel Mail screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="mail/">Bevel Mail</a></h2>
+          <p>A three-pane mail and news client with folder tree, message list, preview, compose window, Send and Receive, Find, Address Book and Options.</p>
+          <p class="links"><a href="mail/">Open</a> <span class="size">(1.9 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/mail/src/main.rs">Source</a></p>
+        </div>
+      </article>
+      <article class="example">
+        <a class="example-picture" href="reports/" aria-label="Bevel Reports: open the example"><img src="../media/index/reports.png" srcset="../media/index/reports.png 1x, ../media/index/reports@2x.png 2x" width="280" height="180" alt="Bevel Reports screenshot" loading="lazy" decoding="async"></a>
+        <div class="example-text">
+          <h2><a href="reports/">Bevel Reports</a></h2>
+          <p>A banded report designer and print preview with rulers, seven bands, components and an Orders dataset. Components drag, snap, bind and paginate.</p>
+          <p class="links"><a href="reports/">Open</a> <span class="size">(1.9 MB)</span> <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel/blob/master/examples/reports/src/main.rs">Source</a></p>
+        </div>
+      </article>
+
+  </div>
+</main>
+<footer class="site-footer">
+  <p>bevel 0.1.0 <span class="dot">&middot;</span> MIT license <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel">github.com/sorokya/bevel</a></p>
+  <p><a href="../">Home</a> <span class="dot">&middot;</span> <a href="../guide/">Guide</a> <span class="dot">&middot;</span> <a href="https://docs.rs/bevel/">API on docs.rs</a></p>
+</footer>
+</div>
+</div>
+</body>
+</html>

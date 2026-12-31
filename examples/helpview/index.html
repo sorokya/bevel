@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help Viewer - bevel examples</title>
+<meta name="description" content="Help Viewer: a bevel example that runs in the browser.">
+<link rel="icon" type="image/svg+xml" href="../../img/favicon.svg">
+<link rel="stylesheet" href="../../style.css">
+<script src="../../site.js"></script>
+</head>
+<body>
+<div class="desk">
+<div class="sheet">
+<header class="site-header slim">
+  <div class="brand-row">
+    <a class="brand" href="../../">bevel</a>
+    <span class="brand-note">Examples / Help Viewer</span>
+    <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch between light and dark">Dark</button>
+  </div>
+  <nav class="site-nav" aria-label="Site">
+    <a href="../">&larr; All examples</a>
+    <a href="https://github.com/sorokya/bevel/blob/master/examples/helpview/src/main.rs">Source</a>
+    <a href="../../guide/">Guide</a>
+    <a href="../../">Home</a>
+  </nav>
+</header>
+<main class="example-page" id="top">
+  <div class="example-head">
+    <h1>Help Viewer</h1>
+    <p class="lead">A compiled-help viewer with Contents, Index, Search and Favorites plus a rich topic pane with 37 sample topics.</p>
+  </div>
+  <div class="stage-wrap">
+    <div class="pixel-scroll stage-scroll">
+      <figure class="stage" data-live data-autostart data-js-url="../../program/helpview/helpview.js" data-wasm-url="../../program/helpview/helpview_bg.wasm" data-wasm-bytes="5079026" data-js-bytes="166150" data-wasm-gz="1989905" data-js-gz="24756" data-width="756" data-height="526" data-title="Help Viewer" style="--stage-w:740px;--stage-h:510px">
+        <img src="../../media/examples/helpview.png" srcset="../../media/examples/helpview.png 1x, ../../media/examples/helpview@2x.png 2x" width="740" height="510" alt="Help Viewer screenshot">
+        <div class="live-slot" hidden></div>
+        <div class="load-state" hidden aria-live="polite"><span class="load-label">Loading&hellip;</span><span class="load-bar"><span></span></span></div>
+      </figure>
+    </div>
+    <p class="stage-status" data-status role="status" aria-live="polite" hidden></p>
+    <p class="phone-note" data-phone hidden>This is a desktop program: it needs a mouse and a desktop-sized window. Here is the picture; <a href="https://github.com/sorokya/bevel/blob/master/examples/helpview/src/main.rs">the source is on GitHub</a>.</p>
+    <noscript><p class="stage-note">JavaScript is off: here is the picture instead of the program.</p></noscript>
+    <p class="program-keys" data-keys tabindex="-1">Click inside the picture to give the program the keyboard; Tab and other keys then go to the program. Click outside or press Ctrl+M to return to the page.</p>
+    <p class="stage-links"><a href="https://github.com/sorokya/bevel/blob/master/examples/helpview/src/main.rs">Source on GitHub</a> <span class="dot">&middot;</span> <a href="../">All examples</a> <span class="dot">&middot;</span> <a href="../../guide/">Guide</a></p>
+    <p class="stage-note">The picture is the window at 1:1. The program is the same example compiled to WebAssembly, 1.9 MB compressed including its JS glue.</p>
+  </div>
+</main>
+<footer class="site-footer">
+  <p>bevel 0.1.0 <span class="dot">&middot;</span> MIT license <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel">github.com/sorokya/bevel</a></p>
+  <p><a href="../../">Home</a> <span class="dot">&middot;</span> <a href="../">Examples</a> <span class="dot">&middot;</span> <a href="../../guide/">Guide</a></p>
+</footer>
+</div>
+</div>
+</body>
+</html>

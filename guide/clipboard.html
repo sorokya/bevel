@@ -1,0 +1,543 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Clipboard, drag and drop - The bevel book</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="Building classic 2002-era desktop apps in Rust with bevel">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-e96d0476.css">
+        <link rel="stylesheet" href="css/chrome-d279d366.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "searchindex-a1e43b35.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-1962755f.js"></script>
+            <link rel="icon" type="image/svg+xml" href="../img/favicon.svg">
+        <link rel="stylesheet" href="css/site-guide.css">
+        <script src="site-guide.js"></script>
+</head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons"><a class="site-guide-back" href="../" title="bevel home">bevel</a>
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">The bevel book</h1>
+
+                    <div class="right-buttons"><button id="site-guide-theme" class="site-guide-theme" type="button" aria-label="Switch between light and dark">Dark</button>
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="clipboard-drag-and-drop"><a class="header" href="#clipboard-drag-and-drop">Clipboard, drag and drop</a></h1>
+<p>bevel keeps the system clipboard and OS file drops behind the same message model as the rest
+of the UI. Dragging between two widgets uses bevel’s own pointer loop, so it works in a
+native window, the browser and the headless test harness.</p>
+<h2 id="the-clipboard"><a class="header" href="#the-clipboard">The clipboard</a></h2>
+<p>A focused <code>Edit</code> or <code>Memo</code> handles Ctrl+C, Ctrl+X, Ctrl+V and its built-in context menu. An
+app-level Edit menu uses the <code>Ui</code> clipboard methods:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>    fn copy_memo(ui: &amp;mut Ui&lt;Msg&gt;, memo: Handle&lt;Memo&lt;Msg&gt;&gt;) {
+        let text = ui[memo].selected_text();
+        if !text.is_empty() {
+            ui.set_clipboard_text(text);
+        }
+        ui.paste_into(memo);
+    }
+<span class="boring">}</span></code></pre>
+<p><code>set_clipboard_text</code> queues the text and the platform writes it after <code>update</code> returns.
+<code>paste_into(handle)</code> asks the platform for text and delivers it through the widget’s own
+paste path; on the web this is asynchronous. <code>clipboard_text()</code> and <code>clipboard_has_text()</code>
+read the last copied or written text. For the standard commands over the focused control,
+<code>Ui::perform_edit_action(EditAction::Cut | Copy | Paste | Delete | SelectAll)</code> and
+<code>Ui::edit_action_enabled(action)</code> route to <code>Edit</code>, <code>Memo</code>, <code>ComboBox</code> (<code>DropDown</code>),
+<code>SpinEdit</code> and an open <code>Grid</code> cell editor.</p>
+<h3 id="pictures"><a class="header" href="#pictures">Pictures</a></h3>
+<p>The same clipboard carries one RGBA <code>Image</code>:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>    fn copy_picture(ui: &amp;mut Ui&lt;Msg&gt;, picture: Image) {
+        ui.set_clipboard_image(picture);
+        if let Some(pasted) = ui.clipboard_image() {
+            let _ = pasted;
+        }
+    }
+<span class="boring">}</span></code></pre>
+<p><code>set_clipboard_image</code> queues a write; the platform writes it after <code>update</code>. On Linux it is
+PNG on the clipboard (X11 and Wayland), on macOS <code>NSImage</code>, and on Windows <code>CF_DIB</code>/<code>CF_BITMAP</code>.
+<code>clipboard_image()</code> reads it back on desktop; on the web it returns the last picture copied
+through the UI because the browser clipboard is asynchronous. <code>clipboard_has_image()</code> reports
+whether a picture was seen. The harness has <code>clipboard_image</code>/<code>set_clipboard_image</code> and
+never touches the desktop clipboard.</p>
+<h2 id="files-dropped-from-the-os"><a class="header" href="#files-dropped-from-the-os">Files dropped from the OS</a></h2>
+<p>A <code>DroppedFile</code> is either a path on the desktop or a name and bytes in the browser:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>    fn drop_targets(ui: &amp;mut Ui&lt;Msg&gt;) -&gt; Handle&lt;Canvas&lt;Msg&gt;&gt; {
+        let mut form = ui.form().caption("Drop").size(400, 300);
+        form.add(Memo::new("").on_files_dropped(|files| Some(Msg::FilesDropped(files.to_vec()))));
+        let canvas = form.add(Canvas::new().on_files_dropped(|files| {
+            files
+                .first()
+                .and_then(|file| file.text())
+                .map(|_| Msg::FilesDropped(files.to_vec()))
+        }));
+        form.add(
+            ListView::new()
+                .on_files_dropped(|_item, files| Some(Msg::FilesDropped(files.to_vec()))),
+        );
+        canvas
+    }
+<span class="boring">}</span></code></pre>
+<p><code>DroppedFile</code> has public <code>name</code>, <code>path: Option&lt;PathBuf&gt;</code> and <code>bytes: Option&lt;Vec&lt;u8&gt;&gt;</code>.
+<code>DroppedFile::text()</code> decodes <code>bytes</code> as UTF-8; it returns <code>None</code> for a desktop drop because
+the desktop gives a path, not bytes. A desktop app reads the file at <code>path</code> itself.</p>
+<p>Drop targets:</p>
+<ul>
+<li><code>Memo::on_files_dropped(Fn(&amp;[DroppedFile]) -&gt; Option&lt;M&gt;)</code></li>
+<li><code>Canvas::on_files_dropped(...)</code> and <code>Canvas::on_files_dropped_at(Fn(Point, &amp;[DroppedFile]) -&gt; Option&lt;M&gt;)</code>, which also passes the canvas-local drop point</li>
+<li><code>ListView::on_files_dropped(Fn(Option&lt;usize&gt;, &amp;[DroppedFile]) -&gt; Option&lt;M&gt;)</code>, which passes
+the item under the pointer (<code>None</code> for empty space, the header, a scroll bar or a group
+heading) and highlights the item while a file drag is over it</li>
+<li><code>TreeView::on_drop</code> also accepts files: they arrive as a <code>DragData</code> with the file names
+joined by newlines, and the node under the pointer gives the drop position</li>
+</ul>
+<p>Returning <code>None</code> ignores the drop. Only the copy operation is offered for OS drops because
+the library has no cross-program move story. The handler returns a message; read the file or
+update the model in <code>update</code>.</p>
+<h2 id="dragging-between-widgets"><a class="header" href="#dragging-between-widgets">Dragging between widgets</a></h2>
+<img src="images/drag-drop.png" width="608" alt="The Drag and drop app: a tree with Shelves and two folders beside a report list of three books and a status line." height="347">
+<pre class="playground"><code class="language-rust">//! Drag rows from a ListView onto a TreeView folder.
+
+use bevel::{
+    Align, Application, Bevel, Column, DropPosition, Handle, Image, ImageList, Label, ListItem,
+    ListView, ListViewDrag, ListViewStyle, NodeId, Panel, Splitter, TreeNode, TreeView, Ui,
+};
+
+const WIDTH: i32 = 600;
+const HEIGHT: i32 = 320;
+const MARGIN: i32 = 11;
+
+#[derive(Clone)]
+pub enum Msg {
+    Dropped(NodeId, Vec&lt;usize&gt;, DropPosition),
+}
+
+pub struct App {
+    status: Handle&lt;Label&gt;,
+    tree: Handle&lt;TreeView&lt;Msg&gt;&gt;,
+}
+
+fn put(pixels: &amp;mut [u8], x: i32, y: i32, color: [u8; 4]) {
+    if (0..16).contains(&amp;x) &amp;&amp; (0..16).contains(&amp;y) {
+        let at = ((y * 16 + x) * 4) as usize;
+        pixels[at..at + 4].copy_from_slice(&amp;color);
+    }
+}
+
+fn icon(kind: &amp;str) -&gt; Image {
+    let mut pixels = vec![0u8; 16 * 16 * 4];
+    match kind {
+        "folder" =&gt; {
+            for x in 2..8 {
+                put(&amp;mut pixels, x, 4, [0xb8, 0x90, 0x30, 0xff]);
+            }
+            for y in 5..13 {
+                for x in 1..14 {
+                    put(&amp;mut pixels, x, y, [0xf0, 0xd0, 0x60, 0xff]);
+                }
+                put(&amp;mut pixels, 1, y, [0x80, 0x60, 0x20, 0xff]);
+                put(&amp;mut pixels, 13, y, [0x80, 0x60, 0x20, 0xff]);
+            }
+            for x in 1..14 {
+                put(&amp;mut pixels, x, 13, [0x80, 0x60, 0x20, 0xff]);
+            }
+        }
+        _ =&gt; {
+            for y in 2..14 {
+                for x in 4..12 {
+                    put(&amp;mut pixels, x, y, [0xe8, 0xf0, 0xff, 0xff]);
+                }
+            }
+            for y in 2..14 {
+                put(&amp;mut pixels, 4, y, [0x28, 0x48, 0x88, 0xff]);
+                put(&amp;mut pixels, 5, y, [0x28, 0x48, 0x88, 0xff]);
+                put(&amp;mut pixels, 12, y, [0x40, 0x40, 0x40, 0xff]);
+            }
+            for x in 4..12 {
+                put(&amp;mut pixels, x, 2, [0x40, 0x40, 0x40, 0xff]);
+                put(&amp;mut pixels, x, 13, [0x40, 0x40, 0x40, 0xff]);
+            }
+            for y in [5, 8, 11] {
+                for x in 7..10 {
+                    put(&amp;mut pixels, x, y, [0x90, 0x90, 0x90, 0xff]);
+                }
+            }
+        }
+    }
+    Image::from_rgba(16, 16, pixels).expect("a 16×16 icon")
+}
+
+impl Application for App {
+    type Message = Msg;
+
+    fn init(ui: &amp;mut Ui&lt;Msg&gt;) -&gt; Self {
+        let mut form = ui
+            .form()
+            .caption("Drag and drop")
+            .client_size(WIDTH, HEIGHT);
+        let mut images = ImageList::new(16, 16);
+        let folder = images.push(icon("folder"));
+        let _book = images.push(icon("book"));
+
+        let footer = form.add(
+            Panel::new()
+                .align(Align::Bottom)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, 0, 27),
+        );
+        let status = form.add_to(
+            footer,
+            Label::new("Drag a row onto a shelf.").bounds(MARGIN, 0, WIDTH - 2 * MARGIN, 16),
+        );
+
+        let body = form.add(Panel::new().align(Align::Client).bevel_outer(Bevel::None));
+        for spacer in [
+            Panel::new()
+                .align(Align::Top)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, 0, MARGIN),
+            Panel::new()
+                .align(Align::Bottom)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, 0, MARGIN),
+            Panel::new()
+                .align(Align::Left)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, MARGIN, 0),
+            Panel::new()
+                .align(Align::Right)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, MARGIN, 0),
+        ] {
+            form.add_to(body, spacer);
+        }
+        let tree = form.add_to(
+            body,
+            TreeView::new()
+                .with_images(images.clone())
+                .align(Align::Left)
+                .bounds(0, 0, 180, 0)
+                .on_drop(|data, node, position| {
+                    let drag = data.downcast_ref::&lt;ListViewDrag&gt;()?;
+                    Some(Msg::Dropped(node, drag.rows.clone(), position))
+                }),
+        );
+        let root = form.ui()[tree].add_root(TreeNode::new("Shelves").key("root").image(folder));
+        for name in ["To read", "Favorites"] {
+            form.ui()[tree].add_child(root, TreeNode::new(name).key(name).image(folder));
+        }
+        form.ui()[tree].expand(root);
+        form.add_to(body, Splitter::new());
+        let right = form.add_to(
+            body,
+            Panel::new().align(Align::Client).bevel_outer(Bevel::None),
+        );
+        form.add_to(
+            right,
+            Panel::new()
+                .align(Align::Left)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, 8, 0),
+        );
+        form.add_to(
+            right,
+            ListView::new()
+                .with_style(ListViewStyle::Report)
+                .small_images(images)
+                .row_select(true)
+                .multi_select(true)
+                .draggable(true)
+                .column(Column::new("Title").with_width(200))
+                .column(Column::new("Author").with_width(130))
+                .items([
+                    ListItem::new("The Quiet Garden")
+                        .image(1)
+                        .subitem("M. Hale"),
+                    ListItem::new("Rivers of the North")
+                        .image(1)
+                        .subitem("A. J. Penn"),
+                    ListItem::new("A Field Guide to Birds")
+                        .image(1)
+                        .subitem("L. Morris"),
+                ])
+                .align(Align::Client),
+        );
+
+        App { status, tree }
+    }
+
+    fn update(&amp;mut self, message: Msg, ui: &amp;mut Ui&lt;Msg&gt;) {
+        match message {
+            Msg::Dropped(node, rows, position) =&gt; {
+                let shelf = ui[self.tree].caption(node).unwrap_or("a folder").to_owned();
+                ui[self.status].set_caption(format!(
+                    "Dropped {} row(s) {position:?} {shelf}.",
+                    rows.len()
+                ));
+            }
+        }
+    }
+}
+
+fn main() -&gt; Result&lt;(), bevel::Error&gt; {
+    bevel::run::&lt;App&gt;()
+}</code></pre>
+<p>An in-app drag starts at a widget’s drag source when the pointer moves more than
+<code>DRAG_THRESHOLD</code> (Win32’s 4 px <code>SM_CXDRAG</code>/<code>SM_CYDRAG</code>), so a click never turns into a drag.
+The payload is <code>DragData</code> with <code>text: Option&lt;String&gt;</code> and <code>custom: Box&lt;dyn Any&gt;</code>, read back
+with <code>downcast_ref::&lt;T&gt;()</code>. Holding Ctrl copies instead of moving; a target that refuses the
+payload shows the no-drop cursor; Esc cancels the drag.</p>
+<ul>
+<li>A draggable <code>ListView</code> reports <code>ListViewDrag { rows, text }</code>.</li>
+<li>A draggable <code>TreeView</code> reports <code>TreeNodeDrag { node }</code>.</li>
+<li><code>TreeView::on_drop(Fn(&amp;DragData, NodeId, DropPosition) -&gt; Option&lt;M&gt;)</code> receives the node and
+<code>DropPosition::Before</code>, <code>On</code> or <code>After</code>. The target node is highlighted while the payload
+is over it.</li>
+<li><code>ListView::draggable(true)</code> and <code>TreeView::draggable(true)</code> are off by default; both have
+<code>set_draggable(bool)</code>. The app owns the model: in <code>update</code>, downcast its row/node ids, move
+them, and refresh both views.</li>
+<li>An app-defined payload uses <code>DragData::text(...).custom(value)</code>. <code>DragData::new().custom</code>
+works without text.</li>
+</ul>
+<h3 id="dragging-text"><a class="header" href="#dragging-text">Dragging text</a></h3>
+<p><code>Memo</code> has text drag and drop on by default, standing in for Win32 RichEdit; a plain <code>Edit</code>
+opts in because a plain EDIT control had none. <code>Memo::drag_and_drop(false)</code> or
+<code>Edit::drag_and_drop(true)</code> change it. Dragging a selection shows an insertion caret at the
+drop point; dropping inside the same control moves the text, while dropping into another
+text control copies it. <code>TextDrag { text, range }</code> records the source range so a same-control
+move adjusts the insertion index.</p>
+<h3 id="testing-drops"><a class="header" href="#testing-drops">Testing drops</a></h3>
+<p><code>Harness::drag(from, to)</code> starts an in-app drag; <code>is_dragging()</code> and <code>drag_effect()</code> report
+its state. <code>files_hover(point, hovered)</code> reports a file drag over or leaving a point so
+drop-target highlights can be checked. <code>file_dropped(point, path)</code> and
+<code>files_dropped(point, files)</code> deliver OS drops to the widget under the point.</p>
+<h2 id="traps"><a class="header" href="#traps">Traps</a></h2>
+<ul>
+<li>A drop handler gets <code>&amp;DragData</code>; use <code>downcast_ref</code>, not <code>downcast</code>, and return a message
+instead of doing the model change inside the widget callback.</li>
+<li><code>ListView</code> rows are indices. After sorting or filtering, map an index back through the
+app’s displayed-row list before moving data.</li>
+<li><code>ListView::on_files_dropped</code> and <code>Canvas::on_files_dropped_at</code> return <code>Option&lt;M&gt;</code>; <code>None</code>
+refuses the drop.</li>
+<li>Desktop drops have <code>path</code>, browser drops have <code>bytes</code>; handle both when the app runs in
+both places.</li>
+<li><code>set_clipboard_text</code> and <code>paste_into</code> are asynchronous on the web; read the result through
+the widget’s callback, not immediately in <code>update</code>.</li>
+</ul>
+<p>Next: <a href="themes.html">themes, colors, fonts and HiDPI</a>.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="keyboard.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="themes.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="keyboard.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="themes.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-09f2665d.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

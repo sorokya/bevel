@@ -1,0 +1,584 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Keyboard and focus - The bevel book</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="Building classic 2002-era desktop apps in Rust with bevel">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-e96d0476.css">
+        <link rel="stylesheet" href="css/chrome-d279d366.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "searchindex-a1e43b35.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-1962755f.js"></script>
+            <link rel="icon" type="image/svg+xml" href="../img/favicon.svg">
+        <link rel="stylesheet" href="css/site-guide.css">
+        <script src="site-guide.js"></script>
+</head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons"><a class="site-guide-back" href="../" title="bevel home">bevel</a>
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">The bevel book</h1>
+
+                    <div class="right-buttons"><button id="site-guide-theme" class="site-guide-theme" type="button" aria-label="Switch between light and dark">Dark</button>
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="keyboard-and-focus"><a class="header" href="#keyboard-and-focus">Keyboard and focus</a></h1>
+<p>bevel follows the Win32 dialog manager and common-control rules for keyboard navigation: Tab
+and Shift+Tab walk the tab order, arrows move inside groups, Alt letters are mnemonics, Enter
+and Esc press default and cancel buttons, and text controls use the standard editing keys.
+The exact rule catalog with Win32/VCL sources is <a href="https://github.com/sorokya/bevel/blob/master/docs/behavior.md">docs/behavior.md</a>.</p>
+<img src="images/keyboard.png" width="448" alt="The Keyboard sample: a filter edit with an Esc hint, Name and Comment fields, two radio groups, a focus help label and OK and Cancel buttons." height="246">
+<pre class="playground"><code class="language-rust">//! Focus help, radio groups, Esc on an edit box and Enter/Esc buttons.
+
+use bevel::{Application, Button, Edit, Handle, Label, RadioButton, Ui, WidgetId};
+
+const WIDTH: i32 = 440;
+const HEIGHT: i32 = 219;
+const MARGIN: i32 = 11;
+const BUTTON_WIDTH: i32 = 75;
+const BUTTON_HEIGHT: i32 = 23;
+
+#[derive(Clone)]
+pub enum Msg {
+    Focus(Option&lt;WidgetId&gt;, Option&lt;WidgetId&gt;),
+    Clear,
+    Escape,
+    Accept,
+}
+
+pub struct App {
+    help: Handle&lt;Label&gt;,
+    filter: Handle&lt;Edit&lt;Msg&gt;&gt;,
+    name: Handle&lt;Edit&lt;Msg&gt;&gt;,
+    comment: Handle&lt;Edit&lt;Msg&gt;&gt;,
+}
+
+impl Application for App {
+    type Message = Msg;
+
+    fn init(ui: &amp;mut Ui&lt;Msg&gt;) -&gt; Self {
+        let mut form = ui
+            .form()
+            .caption("Keyboard")
+            .client_size(WIDTH, HEIGHT)
+            .on_focus_change(Msg::Focus)
+            .on_key(|event| match event.key {
+                bevel::Key::Escape =&gt; Some(Msg::Escape),
+                _ =&gt; None,
+            });
+
+        let filter = form.add(
+            Edit::new("")
+                .with_placeholder("Type to filter (Esc clears)")
+                .bounds(MARGIN, MARGIN, WIDTH - 2 * MARGIN, 21)
+                .on_escape(Msg::Clear),
+        );
+        let edit_x = 100;
+        let edit_width = WIDTH - MARGIN - edit_x;
+        let name = form.add(Edit::new("Reader").bounds(edit_x, 44, edit_width, 21));
+        let comment = form.add(
+            Edit::new("")
+                .with_placeholder("Comment")
+                .bounds(edit_x, 72, edit_width, 21),
+        );
+        form.add(Label::new("Name:").bounds(MARGIN, 48, 80, 14));
+        form.add(Label::new("Comment:").bounds(MARGIN, 76, 80, 14));
+
+        form.add(
+            RadioButton::new("&amp;Small")
+                .checked(true)
+                .bounds(MARGIN, 106, 90, 19),
+        );
+        form.add(RadioButton::new("&amp;Medium").bounds(116, 106, 90, 19));
+        form.add(
+            RadioButton::new("&amp;Large")
+                .start_group(true)
+                .bounds(221, 106, 90, 19),
+        );
+        form.add(RadioButton::new("&amp;Huge").bounds(326, 106, 90, 19));
+
+        let help = form.add(
+            Label::new("Focus help appears here.")
+                .word_wrap(true)
+                .bounds(MARGIN, 136, WIDTH - 2 * MARGIN, 36),
+        );
+        let cancel_x = WIDTH - MARGIN - BUTTON_WIDTH;
+        let ok_x = cancel_x - 8 - BUTTON_WIDTH;
+        form.add(
+            Button::new("&amp;OK")
+                .default(true)
+                .bounds(ok_x, 185, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .on_click(Msg::Accept),
+        );
+        form.add(
+            Button::new("Cancel")
+                .cancel(true)
+                .bounds(cancel_x, 185, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .on_click(Msg::Escape),
+        );
+
+        App {
+            help,
+            filter,
+            name,
+            comment,
+        }
+    }
+
+    fn update(&amp;mut self, message: Msg, ui: &amp;mut Ui&lt;Msg&gt;) {
+        match message {
+            Msg::Focus(old, new) =&gt; {
+                let text = match new {
+                    Some(id) if id == self.filter.id() =&gt; "Filter: type text, Esc clears the box.",
+                    Some(id) if id == self.name.id() =&gt; "Name: shown on your reading list.",
+                    Some(id) if id == self.comment.id() =&gt; "Comment: private notes.",
+                    Some(_) =&gt; "A control has focus.",
+                    None =&gt; match old {
+                        Some(_) =&gt; "Nothing has focus.",
+                        None =&gt; "Focus help appears here.",
+                    },
+                };
+                ui[self.help].set_caption(text);
+            }
+            Msg::Clear =&gt; {
+                ui[self.filter].set_text("");
+            }
+            Msg::Escape =&gt; {
+                ui[self.help].set_caption("Esc reached the form's on_key handler.");
+            }
+            Msg::Accept =&gt; {
+                ui[self.help].set_caption("OK accepted the form.");
+            }
+        }
+    }
+}
+
+fn main() -&gt; Result&lt;(), bevel::Error&gt; {
+    bevel::run::&lt;App&gt;()
+}</code></pre>
+<h2 id="tab-order-and-groups"><a class="header" href="#tab-order-and-groups">Tab order and groups</a></h2>
+<p>Every widget has a <code>tab_order(i32)</code> (lower comes first; unset keeps creation order) and a
+<code>tab_stop(bool)</code> override. Tab moves to the next stop and wraps at the end; disabled and
+hidden controls are skipped. Focusable widgets are stops by default; <code>tab_stop(false)</code>
+removes a stop without disabling the control.</p>
+<p>Radio buttons group themselves with other radio buttons in the same parent. Tab enters a
+group at its checked button (or the first one), and plain arrows move and check inside the
+group. <code>start_group(true)</code> marks the first control of a new arrow-key group, like Win32’s
+<code>WS_GROUP</code>; Tab still crosses groups. The first control of a form or container starts a
+group implicitly.</p>
+<p>A widget can be a focus scope (<code>focus_scope(true)</code>): Tab and Shift+Tab cycle only inside its
+subtree, like an active pane in a classic MDI application. Dock panels are scopes
+automatically. <code>visual_tab_order(true)</code> orders descendants by their laid-out position
+(top-to-bottom, then left-to-right) instead of <code>tab_order</code> or creation order.
+<code>Ui::focus_first_in(container)</code> moves focus to the first stop inside a container.
+<code>Ui::focus_next()</code> advances focus, and <code>Ui::focus_widget_id(WidgetId)</code> restores focus by a
+stable id (for example after closing a picker). F6 and Shift+F6 cycle the dock host’s panes;
+Ctrl+Tab and Ctrl+Shift+Tab cycle documents.</p>
+<p><code>PageControl::ctrl_tab_pages(false)</code> leaves Ctrl+Tab and Ctrl+Shift+Tab to the app’s
+document switching in a docked editor.</p>
+<p>Grids and property grids do not trap Tab by default: arrow keys move between cells, Enter or
+F2 edits, and Tab leaves the grid. A grid with <code>.entry_mode(true)</code> behaves like a
+spreadsheet: Tab and Shift+Tab move between editable cells (skipping read-only columns),
+Enter commits and moves down, Tab past the last cell or Down on the last row calls
+<code>on_append_row</code>, and Shift+Tab on the first editable cell leaves backwards. Esc closes the
+cell editor and then calls <code>on_escape</code>; without <code>on_escape</code>, a modal grid lets the dialog’s
+Cancel button handle Esc.</p>
+<h2 id="mnemonics-and-focus-cues"><a class="header" href="#mnemonics-and-focus-cues">Mnemonics and focus cues</a></h2>
+<p>An <code>&amp;</code> in a caption marks its accelerator letter. Alt plus that letter activates the control
+(a button clicks, a check toggles, a radio checks); a plain letter does too when the focused
+control does not take characters, so a text box types instead. A label’s mnemonic moves focus
+to the next control rather than clicking the label. When two controls share a letter, the
+accelerator cycles focus without activating; two menu-bar items sharing a letter cycle the
+bar highlight without opening a menu.</p>
+<p><code>KeyboardCues::WhenUsed</code> (the default) hides underlines and focus rectangles after mouse
+use and shows them again after Alt or Tab/arrows, as Windows 2000 and later do.
+<code>KeyboardCues::Always</code> draws them always, like Windows 98. <code>ui.set_keyboard_cues(cues)</code>
+switches styles. <code>Button::default(true)</code> and <code>.cancel(true)</code> make the Enter and Esc buttons.
+A focusable Canvas or Viewport draws a dotted focus rectangle over its content while focused.</p>
+<p>Every widget can override its caption-derived accessible name with
+<code>.accessible_name("...")</code> or <code>set_accessible_name(...)</code>; accessibility and the test harness
+report it. Use <code>.with_accessible_description(text)</code> when a screen reader needs a longer
+description than the tooltip.</p>
+<h2 id="focus-help-and-hover-state"><a class="header" href="#focus-help-and-hover-state">Focus help and hover state</a></h2>
+<p><code>Ui::focused() -&gt; Option&lt;WidgetId&gt;</code> and <code>Ui::hovered() -&gt; Option&lt;WidgetId&gt;</code> let an app show
+help for the control under keyboard focus or the pointer without polling. Compare a handle’s
+<code>id()</code>:</p>
+<p>The <code>on_focus_change</code> callback on the form receives <code>(old, new)</code> for user focus moves: Tab,
+Shift+Tab, clicking, arrows and accelerators. Programmatic <code>Ui::focus</code> and the form’s
+initial focus stay silent like every setter; call <code>notify_programmatic_focus(true)</code> on the
+form if the app also wants messages for programmatic focus changes. Read <code>ui.focused()</code>
+after startup to show help for the initial field.</p>
+<h2 id="esc-widget-form-then-cancel-button"><a class="header" href="#esc-widget-form-then-cancel-button">Esc: widget, form, then cancel button</a></h2>
+<p>Plain Esc is offered to the focused widget first, then the form’s <code>on_key</code> handler, and
+only when neither handles it does it press the form’s cancel button (or close the open
+popup). Open menus, combo drop-downs, pickers and dock flyouts still take Esc first, and a
+widget that opts into every key (a drop-down or inline grid editor) keeps Esc for itself.</p>
+<p>An <code>Edit</code> can take Esc directly with <code>on_escape(message)</code>; its handler runs before the form
+<code>on_key</code> and cancel button, so a filter field can clear itself:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>    fn filter(form: &amp;mut bevel::FormBuilder&lt;'_, Msg&gt;) -&gt; Handle&lt;Edit&lt;Msg&gt;&gt; {
+        form.add(
+            Edit::new("")
+                .with_placeholder("Filter")
+                .on_escape(Msg::ClearFilter)
+                .bounds(8, 8, 180, 21),
+        )
+    }
+<span class="boring">}</span></code></pre>
+<p><code>Memo</code> has <code>on_key</code>, which sees Esc the same way; the form’s <code>on_key</code> sees Esc whenever the
+focused widget declines it. <code>FormBuilder::on_key</code> returns <code>Option&lt;Msg&gt;</code>:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>    fn on_key(event: &amp;KeyEvent) -&gt; Option&lt;Msg&gt; {
+        if event.key == Key::Escape &amp;&amp; event.modifiers == Modifiers::NONE {
+            Some(Msg::ClearFilter)
+        } else {
+            None
+        }
+    }
+<span class="boring">}</span></code></pre>
+<h2 id="accelerators-and-document-undo"><a class="header" href="#accelerators-and-document-undo">Accelerators and document undo</a></h2>
+<p>By default a focused text control keeps its editing keys first (Undo, clipboard, arrows) and
+menu shortcuts and form <code>on_key</code> see a key after the control declines it. That matches a
+plain Win32 <code>EDIT</code> control with its own single-level undo.</p>
+<p>An app with a document-level undo stack opts into Win32’s <code>TranslateAccelerator</code> order with
+<code>.accelerators_first(true)</code> on the form (or <code>Ui::set_accelerators_first(form, true)</code>). Menu
+shortcuts and the form <code>on_key</code> handler are offered before a focused text control, so
+<code>Edit &gt; Undo</code> with <code>Shortcut::command('z')</code> reaches the document while an <code>Edit</code>, <code>Memo</code>,
+<code>SpinEdit</code>, editable <code>ComboBox</code> or grid editor has focus, and <code>Ctrl+Y</code> reaches Redo.</p>
+<p>The local text rules remain: plain typing always goes to the text control; clipboard and
+select-all shortcuts (<code>Ctrl/Cmd+A</code>, C, X, V, Shift+Delete, Ctrl+Insert, Shift+Insert) stay
+local even when a menu lists them; Esc still goes to the focused widget first.</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>    fn editor(ui: &amp;mut Ui&lt;Msg&gt;) -&gt; FormId {
+        let edit_menu = Menu::new().item(
+            MenuItem::new("&amp;Undo")
+                .with_shortcut(Shortcut::command('z'))
+                .on_click(Msg::Undo),
+        );
+        let mut form = ui
+            .form()
+            .caption("Editor")
+            .size(720, 480)
+            .menu(Menu::new().submenu("&amp;Edit", edit_menu))
+            .accelerators_first(true);
+        form.add(Edit::new("").bounds(8, 8, 300, 21));
+        form.id()
+    }
+<span class="boring">}</span></code></pre>
+<h2 id="text-editing-and-the-context-menu"><a class="header" href="#text-editing-and-the-context-menu">Text editing and the context menu</a></h2>
+<p><code>Edit</code> and <code>Memo</code> implement the Win32 editing keys: Home/End to line ends, Ctrl+arrows by
+word, Shift to extend, double-click a word, triple-click a line (the whole text in a
+single-line edit), and Undo/Redo. Ctrl+A follows the active theme’s generation in a
+single-line <code>Edit</code>: Classic and XP ignore it, as their EDIT control did, while Vista selects
+all text. A multiline <code>Memo</code> always selects all on Ctrl+A, and macOS uses Command+A in every
+text control.</p>
+<p>Right-clicking an <code>Edit</code> or <code>Memo</code>, or pressing the Apps key or Shift+F10, opens the system
+EDIT menu at the pointer or caret: Undo, Cut, Copy, Paste, Delete, Select All. The items
+enable by state and act on the control without sending a message. <code>Ui::perform_edit_action</code>
+and <code>Ui::edit_action_enabled</code> expose <code>EditAction::{Cut, Copy, Paste, Delete, SelectAll}</code> for
+app menus over the focused text control.</p>
+<p>To replace the built-in context menu, give the widget its own <code>Menu</code>:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>    fn set_edit_menu(ui: &amp;mut Ui&lt;Msg&gt;, edit: Handle&lt;Edit&lt;Msg&gt;&gt;) {
+        ui.set_widget_context_menu(
+            edit,
+            Some(
+                Menu::new()
+                    .item(MenuItem::new("&amp;Open File...").on_click(Msg::OpenFile))
+                    .item(MenuItem::new("&amp;Properties").on_click(Msg::Properties)),
+            ),
+        );
+        // None restores the built-in Undo/Cut/Copy/Paste/Delete/Select All menu.
+        ui.set_widget_context_menu(edit, None);
+    }
+<span class="boring">}</span></code></pre>
+<p>A form-level <code>on_context_menu</code> handler still takes precedence over both.</p>
+<h2 id="ime-and-dead-keys"><a class="header" href="#ime-and-dead-keys">IME and dead keys</a></h2>
+<p>A dead key (for example <code>´</code> then <code>e</code>) arrives on X11, Wayland and Windows already composed
+by winit: the composed character is in <code>KeyEvent.text</code> and the text control inserts it
+once. macOS and Linux XIM route composition through the IME instead. During composition an
+<code>Edit</code> or <code>Memo</code> shows the preedit inline with an underline; <code>preedit_text()</code> returns it.
+Commit inserts the composed text once; an empty preedit cancels it.</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>    fn composing(ui: &amp;Ui&lt;Msg&gt;, edit: Handle&lt;Edit&lt;Msg&gt;&gt;) -&gt; bool {
+        !ui[edit].preedit_text().is_empty()
+    }
+<span class="boring">}</span></code></pre>
+<p>bevel enables the platform IME only while a text widget with a caret has focus and moves the
+candidate window with the caret. On the web, bevel creates a transparent textarea at the
+caret and forwards its key and composition events to the canvas.</p>
+<p>For deterministic screenshots, <code>Ui::set_caret_blink(false)</code> keeps the caret visible instead
+of blinking.</p>
+<h2 id="mouse-wheel"><a class="header" href="#mouse-wheel">Mouse wheel</a></h2>
+<p><code>Ui::wheel_lines()</code> is the app-wide lines-per-notch setting (3 by default, or Windows’
+<code>SPI_GETWHEELSCROLLLINES</code>). <code>Ui::set_wheel_lines(n)</code> changes it silently. Smooth
+high-resolution and touchpad deltas accumulate into whole lines for scrolling widgets;
+Canvas and Viewport receive them directly as <code>WheelPixels</code> and <code>Zoom</code> (see
+<a href="custom-drawing.html#mouse-keys-and-pointer-input">own drawing</a>).</p>
+<h2 id="keys-on-a-focused-canvas-or-viewport"><a class="header" href="#keys-on-a-focused-canvas-or-viewport">Keys on a focused Canvas or Viewport</a></h2>
+<p>A <code>Canvas</code> or <code>Viewport</code> with an <code>on_key</code> handler receives keys before matching menu
+shortcuts, like a text control. Tool keys, clipboard shortcuts and Esc reach the focused
+view even inside a <code>DockHost</code> or under a menu bar; a declined key still falls through to the
+menu shortcuts, the form’s <code>on_key</code> and default/cancel buttons. Arrows go to the view (it
+handles arrow navigation itself); Tab still moves focus.</p>
+<h2 id="lock-keys"><a class="header" href="#lock-keys">Lock keys</a></h2>
+<p><code>Ui::lock_keys()</code> reports Caps Lock, Num Lock and Scroll Lock as a <code>LockKeys</code> value with a
+<code>LockKeyState</code> per key:</p>
+<ul>
+<li><code>LockKeyState::Known</code>: the platform reported it directly (the browser’s
+<code>KeyboardEvent.getModifierState</code>).</li>
+<li><code>LockKeyState::Inferred</code>: bevel started tracking from startup and toggles on lock-key
+presses. Windows and macOS do not expose lock state to winit, so the value before the
+first press starts false and follows each toggle.</li>
+<li><code>LockKeyState::Unknown</code>: the platform has no such key.</li>
+</ul>
+<p><code>FormBuilder::on_lock_keys</code> sends a message whenever a lock changes from user input:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>    fn form(ui: &amp;mut Ui&lt;Msg&gt;) -&gt; FormId {
+        let mut form = ui
+            .form()
+            .caption("Editor")
+            .size(640, 420)
+            .on_lock_keys(Msg::LockKeys);
+        let id = form.id();
+        form.add(bevel::StatusBar::new().align(bevel::Align::Bottom));
+        id
+    }
+
+    fn show(ui: &amp;mut Ui&lt;Msg&gt;, status: Handle&lt;bevel::StatusBar&lt;Msg&gt;&gt;, locks: LockKeys) {
+        ui[status].set_text(1, if locks.num { "NUM" } else { "" });
+        ui[status].set_text(2, if locks.caps { "CAPS" } else { "" });
+        ui[status].set_text(3, if locks.scroll { "SCRL" } else { "" });
+    }
+<span class="boring">}</span></code></pre>
+<h2 id="traps"><a class="header" href="#traps">Traps</a></h2>
+<ul>
+<li><code>on_focus_change</code> only reports user focus changes unless <code>notify_programmatic_focus(true)</code>
+is set; an initial <code>Ui::focus</code> does not send a message.</li>
+<li>Calling <code>Ui::focus</code> inside <code>update</code> does not run the focus callback, so update the help
+pane directly when focusing programmatically.</li>
+<li>A focus scope with only one focusable control wraps Tab on that control; add a second stop
+or a focusable control inside the pane when Tab must leave it.</li>
+<li><code>on_key</code> returns <code>Option&lt;Msg&gt;</code>; returning <code>None</code> declines the key. <code>on_key_first</code> runs
+before focused controls, for focus-dependent app shortcuts.</li>
+<li>The form’s <code>on_key</code> handler is not a place for long work; send a message and handle it in
+the same <code>update</code>.</li>
+</ul>
+<p>Next: <a href="clipboard.html">clipboard, drag and drop</a>.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="custom-drawing.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="clipboard.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="custom-drawing.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="clipboard.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-09f2665d.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

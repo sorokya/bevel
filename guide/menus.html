@@ -1,0 +1,663 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Menus and toolbars - The bevel book</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="Building classic 2002-era desktop apps in Rust with bevel">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-e96d0476.css">
+        <link rel="stylesheet" href="css/chrome-d279d366.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "searchindex-a1e43b35.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-1962755f.js"></script>
+            <link rel="icon" type="image/svg+xml" href="../img/favicon.svg">
+        <link rel="stylesheet" href="css/site-guide.css">
+        <script src="site-guide.js"></script>
+</head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons"><a class="site-guide-back" href="../" title="bevel home">bevel</a>
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">The bevel book</h1>
+
+                    <div class="right-buttons"><button id="site-guide-theme" class="site-guide-theme" type="button" aria-label="Switch between light and dark">Dark</button>
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="menus-and-toolbars"><a class="header" href="#menus-and-toolbars">Menus and toolbars</a></h1>
+<p>Menus are plain data. The app builds a <code>Menu</code> of <code>MenuItem</code>s and gives it to a form with
+<code>FormBuilder::menu</code>, <code>Ui::set_menu</code> or <code>Ui::popup_menu</code>. Choosing an item sends the message
+it carries. While a menu is open, bevel runs the Win32 menu loop and keeps the keyboard away
+from the form.</p>
+<img src="images/menus-toolbar.png" width="568" alt="A Notes window with a File/View/Help menu bar, a toolbar with New, Open, Bold and Insert buttons, a memo and a status bar." height="357">
+<img src="images/menus-context.png" width="568" alt="The same window with a context menu open over the memo: Insert note and About." height="357">
+<pre class="playground"><code class="language-rust">//! Menus, a toolbar with images, a status bar and a context menu.
+
+use bevel::{
+    Align, Application, Bevel, FormId, Handle, Image, ImageList, Memo, Menu, MenuItem, Panel,
+    Point, ScrollBars, Shortcut, StatusBar, StatusPanel, ToolBar, ToolButton, Ui,
+};
+
+const WIDTH: i32 = 560;
+const HEIGHT: i32 = 330;
+const MARGIN: i32 = 11;
+
+#[derive(Clone)]
+pub enum Msg {
+    New,
+    Open,
+    Save,
+    Bold(bool),
+    ToggleStatus,
+    ToggleToolbar,
+    About,
+    ContextMenu(Point),
+    InsertNote,
+}
+
+fn put(pixels: &amp;mut [u8], x: i32, y: i32, color: [u8; 4]) {
+    if (0..16).contains(&amp;x) &amp;&amp; (0..16).contains(&amp;y) {
+        let at = ((y * 16 + x) * 4) as usize;
+        pixels[at..at + 4].copy_from_slice(&amp;color);
+    }
+}
+
+fn icon(kind: &amp;str) -&gt; Image {
+    let mut pixels = vec![0u8; 16 * 16 * 4];
+    let outline = [0x40, 0x40, 0x40, 0xff];
+    match kind {
+        "new" =&gt; {
+            for y in 2..14 {
+                for x in 3..12 {
+                    put(&amp;mut pixels, x, y, [0xf8, 0xf8, 0xf8, 0xff]);
+                }
+            }
+            for y in 2..14 {
+                put(&amp;mut pixels, 3, y, outline);
+                put(&amp;mut pixels, 11, y, outline);
+            }
+            for x in 3..12 {
+                put(&amp;mut pixels, x, 2, outline);
+                put(&amp;mut pixels, x, 13, outline);
+            }
+            for i in 0..4 {
+                put(&amp;mut pixels, 7 + i, 4 + i, [0x30, 0x60, 0xb0, 0xff]);
+                put(&amp;mut pixels, 8 + i, 4 + i, [0x30, 0x60, 0xb0, 0xff]);
+            }
+            for y in 9..12 {
+                put(&amp;mut pixels, 7, y, [0x20, 0x80, 0x30, 0xff]);
+            }
+            for x in 6..10 {
+                put(&amp;mut pixels, x, 10, [0x20, 0x80, 0x30, 0xff]);
+            }
+        }
+        "open" =&gt; {
+            for x in 2..8 {
+                put(&amp;mut pixels, x, 4, outline);
+                put(&amp;mut pixels, x, 5, [0xe8, 0xc0, 0x50, 0xff]);
+            }
+            for y in 5..13 {
+                for x in 1..14 {
+                    put(&amp;mut pixels, x, y, [0xf0, 0xd0, 0x60, 0xff]);
+                }
+                put(&amp;mut pixels, 1, y, outline);
+                put(&amp;mut pixels, 13, y, outline);
+            }
+            for x in 1..14 {
+                put(&amp;mut pixels, x, 13, outline);
+            }
+            for y in 7..12 {
+                for x in 3..12 {
+                    put(&amp;mut pixels, x, y, [0xff, 0xf0, 0xa0, 0xff]);
+                }
+            }
+        }
+        "save" =&gt; {
+            for y in 2..14 {
+                for x in 2..14 {
+                    put(&amp;mut pixels, x, y, [0x28, 0x50, 0x98, 0xff]);
+                }
+            }
+            for y in 5..12 {
+                for x in 4..12 {
+                    put(&amp;mut pixels, x, y, [0xe8, 0xf0, 0xff, 0xff]);
+                }
+            }
+            for x in 4..12 {
+                put(&amp;mut pixels, x, 5, [0x20, 0x20, 0x20, 0xff]);
+                put(&amp;mut pixels, x, 11, [0x20, 0x20, 0x20, 0xff]);
+            }
+            for y in 7..10 {
+                put(&amp;mut pixels, 7, y, [0x20, 0x80, 0x30, 0xff]);
+                put(&amp;mut pixels, 8, y, [0x20, 0x80, 0x30, 0xff]);
+            }
+        }
+        _ =&gt; {
+            let blue = [0x18, 0x40, 0x90, 0xff];
+            for y in 3..13 {
+                put(&amp;mut pixels, 4, y, blue);
+                put(&amp;mut pixels, 5, y, blue);
+            }
+            for x in 4..9 {
+                put(&amp;mut pixels, x, 3, blue);
+                put(&amp;mut pixels, x, 7, blue);
+                put(&amp;mut pixels, x, 12, blue);
+            }
+            for y in 4..6 {
+                put(&amp;mut pixels, 9, y, blue);
+                put(&amp;mut pixels, 10, y, blue);
+            }
+            for y in 8..12 {
+                put(&amp;mut pixels, 9, y, blue);
+                put(&amp;mut pixels, 10, y, blue);
+            }
+        }
+    }
+    Image::from_rgba(16, 16, pixels).expect("a 16×16 icon")
+}
+
+fn icons() -&gt; ImageList {
+    let mut list = ImageList::new(16, 16);
+    list.push(icon("new"));
+    list.push(icon("open"));
+    list.push(icon("save"));
+    list.push(icon("bold"));
+    list
+}
+
+fn menu_bar() -&gt; Menu&lt;Msg&gt; {
+    Menu::new()
+        .submenu(
+            "&amp;File",
+            Menu::new()
+                .item(
+                    MenuItem::new("&amp;New")
+                        .with_shortcut(Shortcut::ctrl('n'))
+                        .image(0)
+                        .on_click(Msg::New),
+                )
+                .item(
+                    MenuItem::new("&amp;Open...")
+                        .with_shortcut(Shortcut::ctrl('o'))
+                        .image(1)
+                        .on_click(Msg::Open),
+                )
+                .item(
+                    MenuItem::new("&amp;Save")
+                        .with_shortcut(Shortcut::ctrl('s'))
+                        .image(2)
+                        .on_click(Msg::Save),
+                )
+                .separator()
+                .item(MenuItem::new("E&amp;xit").on_click(Msg::New)),
+        )
+        .submenu(
+            "&amp;View",
+            Menu::new()
+                .item(
+                    MenuItem::new("&amp;Toolbar")
+                        .checked(true)
+                        .on_click(Msg::ToggleToolbar),
+                )
+                .item(
+                    MenuItem::new("&amp;Status bar")
+                        .checked(true)
+                        .on_click(Msg::ToggleStatus),
+                ),
+        )
+        .submenu(
+            "&amp;Help",
+            Menu::new().item(MenuItem::new("&amp;About").on_click(Msg::About)),
+        )
+}
+
+pub struct App {
+    form: FormId,
+    toolbar: Handle&lt;ToolBar&lt;Msg&gt;&gt;,
+    status: Handle&lt;StatusBar&lt;Msg&gt;&gt;,
+    memo: Handle&lt;Memo&lt;Msg&gt;&gt;,
+    show_status: bool,
+    show_toolbar: bool,
+}
+
+impl Application for App {
+    type Message = Msg;
+
+    fn init(ui: &amp;mut Ui&lt;Msg&gt;) -&gt; Self {
+        let mut form = ui
+            .form()
+            .caption("Notes - menus and toolbars")
+            .client_size(WIDTH, HEIGHT)
+            .menu(menu_bar())
+            .on_context_menu(Msg::ContextMenu);
+        let form_id = form.id();
+        let list = icons();
+        form.ui().set_menu_images(list.clone());
+
+        let toolbar = form.add(
+            ToolBar::new()
+                .align(Align::Top)
+                .with_images(list)
+                .show_captions(true)
+                .button(
+                    ToolButton::new("New")
+                        .image(0)
+                        .hint("New note")
+                        .on_click(Msg::New),
+                )
+                .button(
+                    ToolButton::new("Open")
+                        .image(1)
+                        .hint("Open")
+                        .on_click(Msg::Open),
+                )
+                .button(
+                    ToolButton::check("Bold")
+                        .image(3)
+                        .hint("Bold")
+                        .on_click(Msg::Bold(true)),
+                )
+                .button(ToolButton::separator())
+                .button(ToolButton::drop_down(
+                    "Insert",
+                    Menu::new().item(MenuItem::new("Note").on_click(Msg::InsertNote)),
+                )),
+        );
+        let body = form.add(Panel::new().align(Align::Client).bevel_outer(Bevel::None));
+        for spacer in [
+            Panel::new()
+                .align(Align::Top)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, 0, MARGIN),
+            Panel::new()
+                .align(Align::Bottom)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, 0, MARGIN),
+            Panel::new()
+                .align(Align::Left)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, MARGIN, 0),
+            Panel::new()
+                .align(Align::Right)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, MARGIN, 0),
+        ] {
+            form.add_to(body, spacer);
+        }
+        let memo = form.add_to(
+            body,
+            Memo::new("A short note about the release.\n")
+                .align(Align::Client)
+                .with_scroll_bars(ScrollBars::Both)
+                .on_change(|_| Msg::Save),
+        );
+        let status = form.add(
+            StatusBar::new()
+                .align(Align::Bottom)
+                .panel(StatusPanel::new("Ready").spring())
+                .panel(StatusPanel::new("Ln 1, Col 1").width(110)),
+        );
+
+        App {
+            form: form_id,
+            toolbar,
+            status,
+            memo,
+            show_status: true,
+            show_toolbar: true,
+        }
+    }
+
+    fn update(&amp;mut self, message: Msg, ui: &amp;mut Ui&lt;Msg&gt;) {
+        match message {
+            Msg::New =&gt; ui[self.memo].set_text(""),
+            Msg::Open | Msg::Save =&gt; {}
+            Msg::Bold(on) =&gt; ui[self.toolbar].set_down(2, on),
+            Msg::ToggleStatus =&gt; {
+                self.show_status = !self.show_status;
+                let show = self.show_status;
+                ui[self.status].set_visible(show);
+                if let Some(file) = ui
+                    .menu_mut(self.form)
+                    .and_then(|menu| menu.items_mut().get_mut(1))
+                    &amp;&amp; let Some(items) = file.submenu_mut()
+                {
+                    items.items_mut()[1].set_checked(show);
+                }
+            }
+            Msg::ToggleToolbar =&gt; {
+                self.show_toolbar = !self.show_toolbar;
+                let show = self.show_toolbar;
+                ui[self.toolbar].set_visible(show);
+                if let Some(file) = ui
+                    .menu_mut(self.form)
+                    .and_then(|menu| menu.items_mut().get_mut(1))
+                    &amp;&amp; let Some(items) = file.submenu_mut()
+                {
+                    items.items_mut()[0].set_checked(show);
+                }
+            }
+            Msg::About =&gt; {
+                let form = self.form;
+                ui.message_dialog(
+                    form,
+                    "Notes 1.0\nA small bevel example.",
+                    "About Notes",
+                    bevel::MessageIcon::Information,
+                    bevel::MessageButtons::Ok,
+                    |_| Msg::Save,
+                );
+            }
+            Msg::ContextMenu(point) =&gt; {
+                let menu = Menu::new()
+                    .item(MenuItem::new("&amp;Insert note").on_click(Msg::InsertNote))
+                    .separator()
+                    .item(MenuItem::new("&amp;About").on_click(Msg::About));
+                ui.popup_menu(self.form, menu, point);
+            }
+            Msg::InsertNote =&gt; {}
+        }
+    }
+}
+
+fn main() -&gt; Result&lt;(), bevel::Error&gt; {
+    bevel::run::&lt;App&gt;()
+}</code></pre>
+<h2 id="menu-bars"><a class="header" href="#menu-bars">Menu bars</a></h2>
+<p><code>Menu::new()</code> holds <code>.item(MenuItem)</code>, <code>.separator()</code> and <code>.submenu(caption, menu)</code>.
+<code>MenuItem::new(caption)</code> accepts <code>.with_shortcut(Shortcut)</code>, <code>.checked(bool)</code>,
+<code>.radio(bool)</code>, <code>.enabled(bool)</code>, <code>.image(index)</code> (with <code>Ui::set_menu_images</code>),
+<code>.default(bool)</code> and <code>.on_click(message)</code> or <code>.on_click_with(closure)</code>.</p>
+<p><code>Shortcut::ctrl('s')</code> shows Ctrl+S; <code>Shortcut::command('s')</code> shows Cmd on macOS and Ctrl
+elsewhere and uses the platform command modifier. <code>Shortcut::key(Key::F5)</code> has no modifiers;
+<code>Shortcut::new(key, modifiers)</code> takes any key and modifier set. <code>Shortcut::ctrl(',')</code> works
+for Ctrl+,.</p>
+<p>The <code>&amp;</code> in a menu caption marks its accelerator letter. A check mark is <code>.checked(true)</code>; use
+<code>.radio(true)</code> with it for a bullet. A disabled item is skipped by keyboard navigation and a
+shortcut never fires from a disabled item or a disabled submenu.</p>
+<h3 id="updating-a-menu"><a class="header" href="#updating-a-menu">Updating a menu</a></h3>
+<p>Programmatic menu edits are silent like every other setter. <code>Ui::menu_mut(form)</code> returns
+<code>Option&lt;&amp;mut Menu&lt;M&gt;&gt;</code> and <code>Ui::set_menu(form, Some(menu))</code> replaces the whole bar. The
+<code>menus_toolbar</code> sample toggles a check mark and toolbar button state together:</p>
+<ul>
+<li>Keep the view state (<code>show_toolbar</code>, <code>show_status</code>) in the app struct.</li>
+<li>In <code>update</code>, set the widget visible and call <code>menu_mut</code> to update the check mark.</li>
+<li>Do not hold a <code>menu_mut</code> borrow across another <code>ui[...]</code> call.</li>
+</ul>
+<h3 id="context-menus"><a class="header" href="#context-menus">Context menus</a></h3>
+<p><code>FormBuilder::on_context_menu(closure)</code> sends a message with a <code>Point</code> in form-client
+coordinates when the user right-clicks the form or presses the menu key. Call
+<code>ui.popup_menu(form, menu, point)</code> in <code>update</code>. By contrast, a per-widget context event
+(<code>ListView::on_context_menu</code>, <code>TreeView::on_context_menu</code>, <code>Grid::on_context_menu</code>) gives a
+point relative to that widget; convert it to form-client coordinates first. The
+<code>client_point</code> helper in the <a href="https://github.com/sorokya/bevel/blob/master/docs/book/samples/src/bin/list_tree.rs">lists sample</a> shows the
+formula: add the widget’s <code>Ui::widget_rect</code> origin and subtract the frame/menu offset
+(<code>Ui::form_client_origin(form) - Ui::form_rect(form).origin()</code>). <code>Ui::set_form_context_menu</code> sets the handler
+on an existing form, such as a floating tool window.</p>
+<p><code>Ui::set_widget_context_menu(widget, Some(menu))</code> replaces a widget’s own context menu;
+<code>None</code> restores the built-in text editing menu. A form-level context handler still runs
+first. Menus opened from a widget or a <code>Canvas</code> should check the widget’s hit test before
+choosing items, because the form handler only knows the point.</p>
+<h2 id="toolbars"><a class="header" href="#toolbars">Toolbars</a></h2>
+<p><code>ToolBar</code> holds <code>ToolButton</code>s. <code>ToolBar::new()</code> is aligned to the top and auto-sized to its
+buttons. Builders: <code>.with_images(ImageList)</code>, <code>.button(ToolButton)</code>, <code>.flat(bool)</code>,
+<code>.button_faces(bool)</code>, <code>.show_captions(bool)</code>, <code>.list(bool)</code>, <code>.button_size(w, h)</code> and
+<code>.transparent(bool)</code>.</p>
+<p>For multi-row 2002 tool bands, <code>ToolBand</code> hosts several banded <code>ToolBar</code>s with labels,
+customization and layout persistence; the single <code>ToolBar</code> covers the common case.
+<code>ToolButton::new(caption)</code> is a push button; <code>ToolButton::check(caption)</code> is a toggle;
+<code>ToolButton::drop_down(caption, menu)</code> opens a menu; <code>ToolButton::separator()</code> and
+<code>ToolButton::divider()</code> space groups. Each takes <code>.image(index)</code>, <code>.enabled(bool)</code>,
+<code>.down(bool)</code>, <code>.grouped(bool)</code>, <code>.allow_all_up(bool)</code>, <code>.visible(bool)</code>, <code>.hint(text)</code> and
+<code>.on_click(message)</code> or <code>.on_click_with(closure)</code>.</p>
+<p>At run time, <code>ui[toolbar].set_down(index, bool)</code>, <code>set_button_enabled(index, bool)</code>,
+<code>set_button_visible(index, bool)</code>, <code>is_down(index)</code> and <code>is_button_enabled(index)</code> are
+silent. <code>set_images(ImageList)</code> swaps the toolbar’s pictures in place and keeps button state.</p>
+<h3 id="toolbar-traps"><a class="header" href="#toolbar-traps">Toolbar traps</a></h3>
+<ul>
+<li>A tool button with no image and <code>show_captions(false)</code> draws blank. Add images or turn
+captions on.</li>
+<li>Toolbar captions are plain text. An <code>&amp;</code> in a <code>ToolButton</code> caption is drawn as a literal
+<code>&amp;</code>; mnemonics belong to menu items and <code>Button</code>s.</li>
+<li><code>ToolBar</code> width fills an <code>Align::Top</code> position; its height comes from the buttons. If you
+place it with <code>Align::None</code>, give it explicit bounds.</li>
+<li>Tool buttons are indexed by creation order, including separators.</li>
+</ul>
+<h2 id="status-bars"><a class="header" href="#status-bars">Status bars</a></h2>
+<p><code>StatusBar&lt;M&gt;</code> is generic when it has panel click callbacks. <code>StatusPanel::new(text)</code> takes
+<code>.spring()</code>, <code>.width(n)</code>, <code>.auto_width()</code>, <code>.alignment(...)</code>, <code>.bevel(...)</code>, <code>.link(bool)</code> and
+<code>.visible(bool)</code>; <code>StatusBar::on_panel_click</code> receives a clicked panel’s index. Panel indices
+are 0-based in creation order. <code>ui[status].set_text(index, text)</code>, <code>text(index)</code>, <code>set_panel_width</code>,
+<code>set_panel_visible</code> and <code>set_panel_link</code> are the runtime methods.</p>
+<p>A status bar is a <code>Bottom</code> widget by default; give it <code>.align(Align::Bottom)</code> when mixing it
+with other aligned children. Link panels use the scheme’s link color, underline, a hand
+cursor and send their index through <code>StatusBar::on_panel_click</code>.</p>
+<h2 id="command-bars"><a class="header" href="#command-bars">Command bars</a></h2>
+<p>The default command bar style (<code>CommandBarStyle::Native</code>) draws the active theme’s own menu
+bar and toolbar. <code>ui.set_command_bar_style(CommandBarStyle::Flat)</code> opts into flat 2001–2002
+command bars: a flat menu bar, near-white popup with icon gutter, flat toolbar buttons and a
+dotted gripper. <code>MenuItem::image(index)</code> takes an index into the list given to
+<code>Ui::set_menu_images</code>.</p>
+<h2 id="traps"><a class="header" href="#traps">Traps</a></h2>
+<ul>
+<li><code>MenuItem::on_click</code> takes a <code>Clone</code> message for a zero-argument item; use
+<code>on_click_with</code> to compute one.</li>
+<li>A keyboard shortcut only matches an enabled menu item in the form’s menu bar (not a
+context menu), and only an <code>on_click</code> message action. Put an accelerator on the menu item
+the user can see.</li>
+<li>A focused text control keeps its editing keys before menu shortcuts by default. For a
+document with its own Undo stack, call <code>.accelerators_first(true)</code> on the form; see
+<a href="keyboard.html#accelerators-and-document-undo">keyboard and focus</a>.</li>
+<li><code>ui.menu_mut(form)</code> borrows the <code>Ui</code> mutably; finish it in a small block before changing
+other widgets.</li>
+</ul>
+<p>Next: <a href="dialogs.html">dialogs</a>.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="widgets.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="dialogs.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="widgets.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="dialogs.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-09f2665d.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

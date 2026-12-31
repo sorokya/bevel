@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bevel Studio - bevel examples</title>
+<meta name="description" content="Bevel Studio: a bevel example that runs in the browser.">
+<link rel="icon" type="image/svg+xml" href="../../img/favicon.svg">
+<link rel="stylesheet" href="../../style.css">
+<script src="../../site.js"></script>
+</head>
+<body>
+<div class="desk">
+<div class="sheet">
+<header class="site-header slim">
+  <div class="brand-row">
+    <a class="brand" href="../../">bevel</a>
+    <span class="brand-note">Examples / Bevel Studio</span>
+    <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch between light and dark">Dark</button>
+  </div>
+  <nav class="site-nav" aria-label="Site">
+    <a href="../">&larr; All examples</a>
+    <a href="https://github.com/sorokya/bevel/blob/master/examples/ide/src/main.rs">Source</a>
+    <a href="../../guide/">Guide</a>
+    <a href="../../">Home</a>
+  </nav>
+</header>
+<main class="example-page" id="top">
+  <div class="example-head">
+    <h1>Bevel Studio</h1>
+    <p class="lead">A 2002-era C++ IDE shell with docking, a component palette, form designer, code editor, Object Inspector and Messages.</p>
+  </div>
+  <div class="stage-wrap">
+    <div class="pixel-scroll stage-scroll">
+      <figure class="stage" data-live data-autostart data-js-url="../../program/ide/ide.js" data-wasm-url="../../program/ide/ide_bg.wasm" data-wasm-bytes="5806145" data-js-bytes="167317" data-wasm-gz="2305328" data-js-gz="24916" data-width="1056" data-height="776" data-title="Bevel Studio" style="--stage-w:1040px;--stage-h:760px">
+        <img src="../../media/examples/ide.png" srcset="../../media/examples/ide.png 1x, ../../media/examples/ide@2x.png 2x" width="1040" height="760" alt="Bevel Studio screenshot">
+        <div class="live-slot" hidden></div>
+        <div class="load-state" hidden aria-live="polite"><span class="load-label">Loading&hellip;</span><span class="load-bar"><span></span></span></div>
+      </figure>
+    </div>
+    <p class="stage-status" data-status role="status" aria-live="polite" hidden></p>
+    <p class="phone-note" data-phone hidden>This is a desktop program: it needs a mouse and a desktop-sized window. Here is the picture; <a href="https://github.com/sorokya/bevel/blob/master/examples/ide/src/main.rs">the source is on GitHub</a>.</p>
+    <noscript><p class="stage-note">JavaScript is off: here is the picture instead of the program.</p></noscript>
+    <p class="program-keys" data-keys tabindex="-1">Click inside the picture to give the program the keyboard; Tab and other keys then go to the program. Click outside or press Ctrl+M to return to the page.</p>
+    <p class="stage-links"><a href="https://github.com/sorokya/bevel/blob/master/examples/ide/src/main.rs">Source on GitHub</a> <span class="dot">&middot;</span> <a href="../">All examples</a> <span class="dot">&middot;</span> <a href="../../guide/">Guide</a></p>
+    <p class="stage-note">The picture is the window at 1:1. The program is the same example compiled to WebAssembly, 2.2 MB compressed including its JS glue.</p>
+  </div>
+</main>
+<footer class="site-footer">
+  <p>bevel 0.1.0 <span class="dot">&middot;</span> MIT license <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel">github.com/sorokya/bevel</a></p>
+  <p><a href="../../">Home</a> <span class="dot">&middot;</span> <a href="../">Examples</a> <span class="dot">&middot;</span> <a href="../../guide/">Guide</a></p>
+</footer>
+</div>
+</div>
+</body>
+</html>

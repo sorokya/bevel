@@ -1,0 +1,959 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Widgets - The bevel book</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="Building classic 2002-era desktop apps in Rust with bevel">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-e96d0476.css">
+        <link rel="stylesheet" href="css/chrome-d279d366.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "searchindex-a1e43b35.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-1962755f.js"></script>
+            <link rel="icon" type="image/svg+xml" href="../img/favicon.svg">
+        <link rel="stylesheet" href="css/site-guide.css">
+        <script src="site-guide.js"></script>
+</head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons"><a class="site-guide-back" href="../" title="bevel home">bevel</a>
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">The bevel book</h1>
+
+                    <div class="right-buttons"><button id="site-guide-theme" class="site-guide-theme" type="button" aria-label="Switch between light and dark">Dark</button>
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="widgets"><a class="header" href="#widgets">Widgets</a></h1>
+<p>Widgets share one construction style. <code>Widget::new(...)</code> is the constructor; builders consume
+the value and use bare nouns (<code>caption</code>, <code>enabled</code>, <code>bounds</code>, <code>with_placeholder</code>); runtime
+setters are <code>set_&lt;noun&gt;</code> and are silent; getters are bare nouns, with <code>is_</code>/<code>has_</code> for
+booleans. Events are wired with <code>on_click(message)</code> for a zero-argument action and
+<code>on_change(closure)</code> for an event that carries a value; computed zero-argument messages use
+<code>on_click_with(closure)</code>.</p>
+<p>Every widget has the shared builders: <code>.bounds(x, y, w, h)</code>, <code>.anchors(...)</code>,
+<code>.align(...)</code>, <code>.auto_size(bool)</code>, <code>.constraints(...)</code>, <code>.enabled(bool)</code>, <code>.visible(bool)</code>,
+<code>.tab_order(i32)</code>, <code>.tab_stop(bool)</code>, <code>.start_group(bool)</code>, <code>.font(Font)</code>,
+<code>.font_size(u16)</code>, <code>.cursor_shape(Cursor)</code>, <code>.with_hint(text)</code>, <code>.with_tooltip(Tooltip)</code>,
+<code>.with_accessible_name(name)</code> and <code>.with_accessible_description(text)</code>.</p>
+<img src="images/widgets-text.png" width="488" alt="Text widgets: plain, bold, error-colored, gray and image labels, a link label, an edit field with a placeholder, read-only and password fields, and a memo inside a group box." height="357">
+<pre class="playground"><code class="language-rust">//! Labels, link labels, edit fields and the multiline memo.
+
+use bevel::{Anchors, Application, ColorRole, Edit, GroupBox, Image, Label, LinkLabel, Memo, Ui};
+
+const WIDTH: i32 = 480;
+const HEIGHT: i32 = 330;
+const MARGIN: i32 = 11;
+
+#[derive(Clone)]
+pub enum Msg {
+    Docs,
+    NameChanged(String),
+}
+
+pub struct App {
+    name: bevel::Handle&lt;Edit&lt;Msg&gt;&gt;,
+}
+
+fn book(link: bool) -&gt; Image {
+    let mut pixels = Vec::with_capacity(16 * 16 * 4);
+    for y in 0..16 {
+        for x in 0..16 {
+            let page = (4..12).contains(&amp;x) &amp;&amp; (2..14).contains(&amp;y);
+            let spine = (4..6).contains(&amp;x) &amp;&amp; (2..14).contains(&amp;y);
+            let edge = ((x == 4 || x == 11) &amp;&amp; (2..14).contains(&amp;y))
+                || ((y == 2 || y == 13) &amp;&amp; (4..12).contains(&amp;x));
+            let line = page &amp;&amp; !spine &amp;&amp; (y == 5 || y == 8 || y == 11) &amp;&amp; (7..10).contains(&amp;x);
+            let color = if spine {
+                if link {
+                    [0x20, 0x50, 0x90, 0xff]
+                } else {
+                    [0x20, 0x70, 0x30, 0xff]
+                }
+            } else if edge {
+                [0x20, 0x20, 0x20, 0xff]
+            } else if line {
+                [0x90, 0x90, 0x90, 0xff]
+            } else if page {
+                [0xd8, 0xe8, 0xff, 0xff]
+            } else {
+                [0, 0, 0, 0]
+            };
+            pixels.extend_from_slice(&amp;color);
+        }
+    }
+    Image::from_rgba(16, 16, pixels).expect("a 16×16 book icon")
+}
+
+impl Application for App {
+    type Message = Msg;
+
+    fn init(ui: &amp;mut Ui&lt;Msg&gt;) -&gt; Self {
+        let mut form = ui.form().caption("Text").client_size(WIDTH, HEIGHT);
+
+        form.add(Label::new("A plain label").bounds(MARGIN, 15, 150, 14));
+        form.add(
+            Label::new("A bold label")
+                .bold(true)
+                .bounds(MARGIN, 43, 150, 14),
+        );
+        form.add(
+            Label::new("Missing: key")
+                .text_color(ColorRole::ErrorText)
+                .bounds(MARGIN, 71, 150, 14),
+        );
+        form.add(
+            Label::new("Secondary text")
+                .text_color(ColorRole::GrayText)
+                .bounds(MARGIN, 99, 150, 14),
+        );
+        form.add(
+            Label::new("Ready")
+                .image(book(false))
+                .bounds(MARGIN, 123, 150, 16),
+        );
+        form.add(
+            LinkLabel::new("Documentation")
+                .image(book(true))
+                .always_underline(true)
+                .bounds(MARGIN, 147, 150, 16)
+                .on_click(Msg::Docs),
+        );
+
+        let edit_x = 166;
+        let edit_width = WIDTH - MARGIN - edit_x;
+        let name = form.add(
+            Edit::new("")
+                .with_placeholder("Search books")
+                .bounds(edit_x, 11, edit_width, 21)
+                .on_change(Msg::NameChanged),
+        );
+        form.add(
+            Edit::new("Read only")
+                .read_only(true)
+                .bounds(edit_x, 39, edit_width, 21),
+        );
+        form.add(
+            Edit::new("secret")
+                .password('*')
+                .bounds(edit_x, 67, edit_width, 21),
+        );
+
+        let group = form.add(GroupBox::new("Notes").bounds(MARGIN, 169, WIDTH - 2 * MARGIN, 150));
+        form.add_to(
+            group,
+            Memo::new("First line\nSecond line\n\nWord wrap is on by default.")
+                .word_wrap(true)
+                .with_scroll_bars(bevel::ScrollBars::Both)
+                .anchors(Anchors::ALL)
+                .bounds(MARGIN, 22, WIDTH - 2 * MARGIN - 2 * MARGIN, 117),
+        );
+
+        App { name }
+    }
+
+    fn update(&amp;mut self, message: Msg, ui: &amp;mut Ui&lt;Msg&gt;) {
+        match message {
+            Msg::Docs =&gt; {
+                let label = format!("Help for {}", ui[self.name].text());
+                let _ = label;
+            }
+            Msg::NameChanged(_) =&gt; {}
+        }
+    }
+}
+
+fn main() -&gt; Result&lt;(), bevel::Error&gt; {
+    bevel::run::&lt;App&gt;()
+}</code></pre>
+<p><strong><code>Label</code></strong> draws static text. <code>alignment</code>, <code>word_wrap</code>, <code>bold(bool)</code>, <code>text_color(...)</code> and
+<code>image(Image)</code> are builders. A <code>TextColor</code> is a scheme role such as <code>ColorRole::ErrorText</code> or
+<code>ColorRole::GrayText</code>, so a validation message follows a scheme switch, or an explicit
+<code>Color</code>. A label has no click event; use <code>LinkLabel</code> when the text is a link.</p>
+<p><strong><code>LinkLabel</code></strong> draws link-colored text, underlined on hover or always with
+<code>always_underline(true)</code>, with a hand cursor and <code>on_click(msg)</code> for a click, Enter or Space.
+It can also show an image. A <code>LinkLabel</code> without <code>on_click</code> looks like a link but does
+nothing.</p>
+<p><strong><code>Edit</code></strong> is the single-line text field with selection, undo, clipboard and IME support.
+<code>with_placeholder(text)</code> paints a cue inside an empty box; it is not part of <code>text()</code>.
+<code>read_only(true)</code>, <code>password(char)</code>, <code>max_length(n)</code>, <code>drag_and_drop(true)</code>,
+<code>on_change(Fn(String) -&gt; M)</code> and <code>on_escape(message)</code> are the usual builders. Runtime methods
+include <code>text()</code>, <code>set_text(...)</code>, <code>selected_text()</code>, <code>set_selection(start, end)</code>,
+<code>select_all()</code>, <code>is_read_only()</code> and <code>set_read_only(...)</code>.</p>
+<p><strong><code>Memo</code></strong> is the multiline editor. Word wrap is on by default; turn it off with
+<code>word_wrap(false)</code> when editing code. <code>with_scroll_bars(ScrollBars::Vertical | Horizontal | Both)</code>, <code>line_numbers(true)</code>, <code>read_only(true)</code>, <code>tab_stops(n)</code>, <code>want_tab(bool)</code>,
+<code>want_return(bool)</code>, <code>on_change</code>, <code>on_scroll</code>, <code>on_caret</code>, <code>on_key</code> and <code>on_files_dropped</code> are
+available. A memo uses the UI font by default, like a VCL <code>TMemo</code> on a form; <code>.monospace(true)</code>
+(<code>is_monospace()</code> / <code>set_monospace()</code>) chooses the bundled fixed-width face at 10 pt for code,
+logs or disassembly, and an explicit widget font (<code>.font(font)</code> / <code>.font_size(10)</code>) still wins.</p>
+<p>For code editors, <code>Memo</code> also has optional syntax highlighting and code insight:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>    fn highlight(line: &amp;str, spans: &amp;mut Vec&lt;Span&gt;) {
+        if let Some(index) = line.find("//") {
+            spans.push(Span::new(index, line.chars().count(), Color::rgb(0x008000)));
+        }
+    }
+
+    fn editor() -&gt; Memo&lt;()&gt; {
+        Memo::new("// Script\nmove_to(target)\n")
+            .monospace(true)
+            .line_numbers(true)
+            .highlighter(highlight)
+            .completion_style(CompletionStyle::CodeInsight)
+            .completion_source(|ctx: &amp;CompletionContext&lt;'_&gt;| {
+                vec![
+                    CompletionItem::new("InputNpc", CompletionKind::Method)
+                        .detail("npc_behavior")
+                        .match_text(ctx.prefix),
+                ]
+            })
+            .signature_source(|ctx| {
+                vec![Signature::new(ctx.name).parameter("npc_behavior behavior")]
+            })
+            .with_decorations(vec![
+                Decoration::new((0, 0, 2), DecorationStyle::Squiggle(Color::rgb(0xcc0000)))
+                    .hint("Unknown command"),
+            ])
+    }
+<span class="boring">}</span></code></pre>
+<ul>
+<li><code>highlighter(|line, spans| ...)</code> runs once per logical line and fills <code>Span</code>s with a color
+and optional bold. It has no cross-line state.</li>
+<li><code>completion_source(|ctx| ...)</code> returns <code>CompletionItem</code>s (<code>CompletionKind</code> values such as
+<code>Method</code>, <code>Type</code>, <code>Keyword</code>); completion opens on Ctrl+Space, Ctrl+J, <code>.</code> or <code>-&gt;</code>, and with
+<code>auto_completion(true)</code> while typing. <code>on_completion(String)</code> receives accepted text.</li>
+<li><code>signature_source(|ctx| ...)</code> returns <code>Signature</code> overloads shown while typing arguments
+of a call.</li>
+<li><code>with_decorations(vec![Decoration::new((line, start, end), DecorationStyle::Squiggle(color))])</code>
+draws compiler-style marks with an optional <code>.hint(text)</code>. <code>with_chips(...)</code> draws icon
+and label pills over reference ranges (<code>Chip::new(range, background).label(text, color)</code>,
+<code>.image(icon)</code>, <code>.tooltip(Tooltip)</code>, <code>.arrow(bool)</code>); <code>on_chip_click</code> receives a
+<code>ChipEvent</code>, and <code>chip_at_point</code> queries the chip under a point.</li>
+<li><code>link_at(|byte_offset| Some((start, end)))</code> marks ranges as Ctrl+click links with a hand
+cursor and link color; <code>on_link_click(Fn(usize) -&gt; M)</code> gets the byte offset.</li>
+<li><code>auto_indent(true)</code>, <code>auto_close_braces(true)</code>, <code>indent_unit(text)</code> and
+<code>line_comment(prefix)</code> add editor typing helpers (<code>Tab</code>/<code>Shift+Tab</code> indent, Ctrl+/ toggles
+the comment). <code>context_menu_items(|info, point| items)</code> prepends app commands to the
+built-in Edit menu; <code>context_menu_edit_commands(false)</code> lets the app supply the whole
+menu.</li>
+</ul>
+<h3 id="text-traps"><a class="header" href="#text-traps">Text traps</a></h3>
+<ul>
+<li><code>Label</code> and <code>Button</code> parse <code>&amp;</code> as an accelerator; use <code>&amp;&amp;</code> for a literal ampersand in a
+caption.</li>
+<li><code>Edit::set_text</code>, <code>set_selection</code> and <code>select_all</code> are silent. Changing text in <code>update</code>
+does not fire <code>on_change</code>; only typing does.</li>
+<li>A <code>Memo</code> is a document editor, not a read-only field; <code>.read_only(true)</code> stops editing but
+still allows selection and copying.</li>
+<li><code>Span</code> and <code>Decoration</code> ranges use character columns on one logical line, not bytes.
+<code>Memo</code> has byte-offset helpers (<code>caret_byte</code>, <code>byte_at_char</code>, …) when the app works in
+byte offsets.</li>
+<li>Word-wrapped long lines are still one logical line for the highlighter.</li>
+</ul>
+<h2 id="buttons-check-boxes-and-radio-buttons"><a class="header" href="#buttons-check-boxes-and-radio-buttons">Buttons, check boxes and radio buttons</a></h2>
+<img src="images/widgets-buttons.png" width="271" alt="Buttons: OK, a Save button with an icon, a disabled Cancel button, checked and unchecked toggle buttons, checked, unchecked, grayed and disabled check boxes, and a radio group with a disabled option." height="210">
+<pre class="playground"><code class="language-rust">//! Push buttons, toggle buttons, check boxes and radio buttons.
+
+use bevel::{Application, Button, CheckBox, CheckState, Image, RadioButton, Ui};
+
+const WIDTH: i32 = 263;
+const HEIGHT: i32 = 183;
+const MARGIN: i32 = 11;
+const BUTTON_WIDTH: i32 = 75;
+const BUTTON_HEIGHT: i32 = 23;
+
+#[derive(Clone)]
+pub enum Msg {
+    Ok,
+    Save,
+    Bold(bool),
+    Italic(bool),
+    Small,
+    Large,
+}
+
+fn save_icon() -&gt; Image {
+    let mut pixels = vec![0u8; 16 * 16 * 4];
+    let mut put = |x: i32, y: i32, color: [u8; 4]| {
+        if (0..16).contains(&amp;x) &amp;&amp; (0..16).contains(&amp;y) {
+            let at = ((y * 16 + x) * 4) as usize;
+            pixels[at..at + 4].copy_from_slice(&amp;color);
+        }
+    };
+    for y in 2..14 {
+        for x in 2..14 {
+            put(x, y, [0x28, 0x50, 0x98, 0xff]);
+        }
+    }
+    for y in 5..12 {
+        for x in 4..12 {
+            put(x, y, [0xe8, 0xf0, 0xff, 0xff]);
+        }
+    }
+    for x in 4..12 {
+        put(x, 5, [0x20, 0x20, 0x20, 0xff]);
+        put(x, 11, [0x20, 0x20, 0x20, 0xff]);
+    }
+    for y in 7..10 {
+        put(7, y, [0x20, 0x80, 0x30, 0xff]);
+        put(8, y, [0x20, 0x80, 0x30, 0xff]);
+    }
+    Image::from_rgba(16, 16, pixels).expect("a 16×16 save icon")
+}
+
+pub struct App;
+
+impl Application for App {
+    type Message = Msg;
+
+    fn init(ui: &amp;mut Ui&lt;Msg&gt;) -&gt; Self {
+        let mut form = ui.form().caption("Buttons").client_size(WIDTH, HEIGHT);
+
+        let right = WIDTH - MARGIN - BUTTON_WIDTH;
+        form.add(
+            Button::new("&amp;OK")
+                .default(true)
+                .bounds(MARGIN, 11, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .on_click(Msg::Ok),
+        );
+        form.add(
+            Button::new("&amp;Save")
+                .image(save_icon())
+                .bounds(MARGIN + 83, 11, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .on_click(Msg::Save),
+        );
+        form.add(
+            Button::new("Cancel")
+                .cancel(true)
+                .enabled(false)
+                .bounds(right, 11, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .on_click(Msg::Ok),
+        );
+        form.add(
+            Button::new("&amp;Bold")
+                .toggle(true)
+                .checked(true)
+                .bounds(MARGIN, 40, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .on_toggle(Msg::Bold),
+        );
+        form.add(
+            Button::new("&amp;Italic")
+                .toggle(true)
+                .bounds(MARGIN + 83, 40, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .on_toggle(Msg::Italic),
+        );
+
+        form.add(
+            CheckBox::new("&amp;Show grid")
+                .checked(true)
+                .bounds(MARGIN, 75, 118, 19)
+                .on_change(Msg::Italic),
+        );
+        form.add(
+            CheckBox::new("&amp;Wrap lines")
+                .bounds(MARGIN, 101, 118, 19)
+                .on_change(Msg::Italic),
+        );
+        form.add(
+            CheckBox::new("&amp;Mixed")
+                .allow_grayed(true)
+                .state(CheckState::Grayed)
+                .bounds(MARGIN, 127, 118, 19)
+                .on_change(Msg::Italic),
+        );
+        form.add(
+            CheckBox::new("&amp;Locked")
+                .checked(true)
+                .enabled(false)
+                .bounds(MARGIN, 153, 118, 19),
+        );
+
+        let radio_x = 143;
+        form.add(
+            RadioButton::new("&amp;Small")
+                .checked(true)
+                .bounds(radio_x, 75, 109, 19)
+                .on_select(Msg::Small),
+        );
+        form.add(
+            RadioButton::new("&amp;Large")
+                .bounds(radio_x, 101, 109, 19)
+                .on_select(Msg::Large),
+        );
+        form.add(
+            RadioButton::new("&amp;Custom")
+                .enabled(false)
+                .bounds(radio_x, 127, 109, 19)
+                .on_select(Msg::Large),
+        );
+
+        App
+    }
+
+    fn update(&amp;mut self, _message: Msg, _ui: &amp;mut Ui&lt;Msg&gt;) {}
+}
+
+fn main() -&gt; Result&lt;(), bevel::Error&gt; {
+    bevel::run::&lt;App&gt;()
+}</code></pre>
+<p><strong><code>Button</code></strong> sends its message on click, Enter or Space. <code>.default(true)</code> makes it the form’s
+Enter button, <code>.cancel(true)</code> the Esc button, <code>.image(Image)</code> adds a picture left of the
+caption, <code>.frameless(true)</code> removes the face and frame, and <code>.toggle(true)</code> makes a
+push-like toggle with <code>.checked(bool)</code>, <code>set_checked(bool)</code>, <code>is_checked()</code> and
+<code>on_toggle(Fn(bool) -&gt; M)</code>.</p>
+<p><strong><code>CheckBox</code></strong> has <code>.checked(bool)</code>, <code>.state(CheckState)</code> (Unchecked, Checked, Grayed),
+<code>.allow_grayed(bool)</code>, <code>.on_change(Fn(bool) -&gt; M)</code> and <code>.on_state(Fn(CheckState) -&gt; M)</code>.
+<code>on_change</code> treats the grayed state as false; use <code>on_state</code> when three states matter.</p>
+<p><strong><code>RadioButton</code></strong> groups itself with other radio buttons in the same parent. <code>.checked(true)</code>
+selects one; <code>.start_group(true)</code> starts a new arrow-key group without changing the parent.
+Tab enters a group at its checked button and the arrow keys move inside it.</p>
+<h3 id="button-traps"><a class="header" href="#button-traps">Button traps</a></h3>
+<ul>
+<li><code>Button::on_click(message)</code> needs a <code>Clone</code> message; a click does not pass a bool. Use
+<code>on_click_with</code> for a computed message.</li>
+<li><code>CheckBox::on_change</code> reports only checked and unchecked; use <code>on_state</code> for grayed.</li>
+<li>A disabled control is skipped by Tab and ignores input; <code>enabled(false)</code> is not the same as
+hiding it.</li>
+<li>Icons on buttons are an <code>Image</code>, not an index into an <code>ImageList</code>.</li>
+</ul>
+<h2 id="choices-and-ranges"><a class="header" href="#choices-and-ranges">Choices and ranges</a></h2>
+<img src="images/widgets-choices.png" width="448" alt="Choices and ranges: a list box, two combo boxes, a spin edit, a horizontal track bar, a segmented progress bar and a vertical scroll bar." height="229">
+<pre class="playground"><code class="language-rust">//! List boxes, combo boxes, spin edits, sliders, progress and scroll bars.
+
+use bevel::{
+    Application, ComboBox, ComboStyle, Handle, ListBox, ProgressBar, ScrollBar, SpinEdit, TrackBar,
+    Ui,
+};
+
+const WIDTH: i32 = 440;
+const HEIGHT: i32 = 202;
+const MARGIN: i32 = 11;
+
+#[derive(Clone)]
+pub enum Msg {
+    Picked(Option&lt;usize&gt;),
+    Size(Option&lt;usize&gt;),
+    Count(i32),
+    Level(i32),
+    Scroll(i32),
+}
+
+pub struct App {
+    combo: Handle&lt;ComboBox&lt;Msg&gt;&gt;,
+}
+
+impl Application for App {
+    type Message = Msg;
+
+    fn init(ui: &amp;mut Ui&lt;Msg&gt;) -&gt; Self {
+        let mut form = ui
+            .form()
+            .caption("Choices and ranges")
+            .client_size(WIDTH, HEIGHT);
+
+        form.add(
+            ListBox::new()
+                .items(["Alpha", "Beta", "Gamma", "Delta"])
+                .with_selected(1)
+                .bounds(MARGIN, MARGIN, 170, 112)
+                .on_change(Msg::Picked),
+        );
+        let middle = 193;
+        let scroll_x = WIDTH - MARGIN - 17;
+        let combo_width = scroll_x - 8 - middle;
+        let combo = form.add(
+            ComboBox::new()
+                .style(ComboStyle::DropDownList)
+                .items(["Small", "Medium", "Large"])
+                .with_selected(1)
+                .bounds(middle, MARGIN, combo_width, 21)
+                .on_change(Msg::Size),
+        );
+        form.add(
+            ComboBox::new()
+                .style(ComboStyle::DropDown)
+                .items(["Chapter 1", "Chapter 2", "Chapter 3"])
+                .with_selected(0)
+                .bounds(middle, 40, combo_width, 21)
+                .on_change(Msg::Size),
+        );
+        form.add(
+            SpinEdit::new()
+                .range(0, 100)
+                .with_value(25)
+                .step(5)
+                .bounds(middle, 69, 90, 21)
+                .on_change(Msg::Count),
+        );
+        form.add(
+            ScrollBar::vertical()
+                .range(100, 20)
+                .with_position(30)
+                .bounds(scroll_x, MARGIN, 17, 112)
+                .on_change(Msg::Scroll),
+        );
+
+        form.add(
+            TrackBar::horizontal()
+                .with_range(0, 100)
+                .with_position(60)
+                .bounds(MARGIN, 131, WIDTH - 2 * MARGIN, 30)
+                .on_change(Msg::Level),
+        );
+        form.add(
+            ProgressBar::horizontal()
+                .with_range(0, 100)
+                .with_position(60)
+                .bounds(MARGIN, 173, WIDTH - 2 * MARGIN, 18),
+        );
+
+        App { combo }
+    }
+
+    fn update(&amp;mut self, message: Msg, ui: &amp;mut Ui&lt;Msg&gt;) {
+        if let Msg::Size(Some(row)) = message {
+            let label = format!("Selected row {row}");
+            ui[self.combo].set_text(label);
+        }
+    }
+}
+
+fn main() -&gt; Result&lt;(), bevel::Error&gt; {
+    bevel::run::&lt;App&gt;()
+}</code></pre>
+<p><strong><code>ListBox</code></strong> shows one column of text. <code>.items(...)</code>, <code>.with_selected(row)</code>, <code>.multi_select(bool)</code>,
+<code>.on_change(Fn(Option&lt;usize&gt;) -&gt; M)</code> and <code>.on_double_click(Fn(usize) -&gt; M)</code>. For large data
+sets <code>.virtual_rows(count, |row| text)</code> asks for visible rows only. It can show a checkbox
+per row, bold section headings and small row images; see
+<a href="lists.html#listbox">lists, trees and grids</a>.</p>
+<p><strong><code>ComboBox</code></strong> is a Win32 combo box. <code>ComboStyle::DropDownList</code> is a closed choice list;
+<code>ComboStyle::DropDown</code> has an editable text field. Use <code>.items(...)</code>, <code>.with_selected(row)</code>,
+<code>.on_change(Fn(Option&lt;usize&gt;) -&gt; M)</code>, <code>.drop_down_count(rows)</code>, <code>.with_selected(...)</code>,
+<code>.set_items(...)</code> and <code>.select(Option&lt;usize&gt;)</code>. The popup is a plain text list; there are no
+icons or columns inside a combo box. Use <code>PickList</code> when a searchable picker with images is
+needed.</p>
+<p><strong><code>SpinEdit</code></strong> pairs a number field with up/down arrows. <code>.range(min, max)</code>,
+<code>.with_value(n)</code>, <code>.step(n)</code>, <code>.page(n)</code>, <code>.on_change(Fn(i32) -&gt; M)</code>, <code>.on_text(Fn(String) -&gt; M)</code>; runtime <code>.value()</code>, <code>set_value(n)</code>, <code>set_range(min, max)</code>. Typed text is clamped on
+commit; <code>.on_text</code> receives the live text when validation needs it.</p>
+<p><strong><code>TrackBar</code></strong> is a slider with <code>.horizontal()</code>/<code>.vertical()</code>, <code>.with_range(min, max)</code>,
+<code>.with_position(n)</code>, <code>.frequency(n)</code>, <code>.tick_marks(TickMarks)</code>, <code>.compact()</code> and
+<code>.on_change(Fn(i32) -&gt; M)</code>. <strong><code>ProgressBar</code></strong> has <code>.horizontal()</code>/<code>.vertical()</code>,
+<code>.with_range</code>, <code>.with_position</code>, <code>.smooth(bool)</code>, <code>.with_style(ProgressStyle)</code> and silent
+<code>set_position</code>.</p>
+<p><strong><code>ScrollBar</code></strong> is a standalone scroll bar: <code>.horizontal()</code>/<code>.vertical()</code>,
+<code>.range(total, page)</code>, <code>.with_position(n)</code>, <code>.small_change(n)</code>, <code>.large_change(n)</code> and
+<code>.on_change(Fn(i32) -&gt; M)</code>.</p>
+<h3 id="choice-traps"><a class="header" href="#choice-traps">Choice traps</a></h3>
+<ul>
+<li>Programmatic <code>.set_selected(...)</code> on a list box, combo box, list view, tree view or
+<code>PickList</code> is silent. <code>set_items</code> and <code>set_rows</code> keep the selection where it still fits.</li>
+<li><code>ComboBox::on_change</code> reports a row index; the editable text also has <code>on_text</code>.</li>
+<li><code>ProgressBar</code> and <code>TrackBar</code> values are integers in the range, not percentages unless the
+range is <code>0..=100</code>.</li>
+<li><code>ScrollBar::range(total, page)</code> takes the content length and the visible page length, not
+the maximum position.</li>
+</ul>
+<h2 id="tabs-and-pages"><a class="header" href="#tabs-and-pages">Tabs and pages</a></h2>
+<img src="images/widgets-tabs.png" width="348" alt="A page control with General and Advanced tabs; the General tab shows an unchecked Read only check box, a Name label and an edit box." height="141">
+<pre class="playground"><code class="language-rust">//! Tabs with independent pages (TabControl and PageControl).
+
+use bevel::{Align, Application, Button, CheckBox, Edit, Label, PageControl, TabSheet, Ui};
+
+#[derive(Clone)]
+pub enum Msg {
+    Page(usize),
+    Ok,
+}
+
+pub struct App;
+
+impl Application for App {
+    type Message = Msg;
+
+    fn init(ui: &amp;mut Ui&lt;Msg&gt;) -&gt; Self {
+        let mut form = ui.form().caption("Tabs").client_size(340, 114);
+
+        let pages = form.add(
+            PageControl::new()
+                .align(Align::Top)
+                .bounds(0, 0, 0, 106)
+                .on_change(Msg::Page),
+        );
+        let general = form.add_to(pages, TabSheet::new("&amp;General"));
+        form.add_to(general, CheckBox::new("&amp;Read only").bounds(11, 14, 200, 19));
+        form.add_to(general, Label::new("Name:").bounds(11, 50, 60, 14));
+        form.add_to(general, Edit::new("Report").bounds(76, 46, 246, 21));
+        let advanced = form.add_to(pages, TabSheet::new("&amp;Advanced"));
+        form.add_to(
+            advanced,
+            CheckBox::new("Show hidden files").bounds(11, 14, 220, 19),
+        );
+        form.add_to(
+            advanced,
+            Button::new("Reset")
+                .bounds(11, 46, 75, 23)
+                .on_click(Msg::Ok),
+        );
+
+        App
+    }
+
+    fn update(&amp;mut self, _message: Msg, _ui: &amp;mut Ui&lt;Msg&gt;) {}
+}
+
+fn main() -&gt; Result&lt;(), bevel::Error&gt; {
+    bevel::run::&lt;App&gt;()
+}</code></pre>
+<p><strong><code>PageControl</code></strong> is the Win32 property sheet: add <code>TabSheet</code> children with captions; the
+control shows one page at a time and handles Ctrl+Tab and tab accelerators. <code>on_change</code> sends
+the selected index; <code>set_selected_index(i)</code> is silent. <code>TabControl</code> is the simpler tab strip:
+<code>.tabs(["One", "Two"])</code>, <code>.on_change(Fn(usize) -&gt; M)</code>, <code>.selected_index()</code>,
+<code>.set_selected_index(i)</code>. It gives the app one client area for the selected tab rather than a
+container per page.</p>
+<h3 id="tab-traps"><a class="header" href="#tab-traps">Tab traps</a></h3>
+<ul>
+<li>A <code>TabSheet</code> is a container: add its controls with <code>form.add_to(sheet, widget)</code>.</li>
+<li>In a docked document editor call <code>.ctrl_tab_pages(false)</code> on the <code>PageControl</code> so Ctrl+Tab
+still switches documents in the dock host.</li>
+<li><code>selected_index</code> starts at 0; an empty <code>PageControl</code> has no pages.</li>
+</ul>
+<h2 id="dates-and-pictures"><a class="header" href="#dates-and-pictures">Dates and pictures</a></h2>
+<img src="images/widgets-dates.png" width="428" alt="Dates and pictures: a December 2026 month calendar, a short date picker, a time picker showing 9:30:00 AM, and a centered 64×64 landscape picture with a sun and hills." height="229">
+<pre class="playground"><code class="language-rust">//! Calendar, date and time pickers, and a picture view.
+
+use bevel::{
+    Application, Date, DateTimePicker, DateTimeValue, DtpStyle, Image, ImageView, MonthCalendar,
+    Time, Ui,
+};
+
+const WIDTH: i32 = 420;
+const HEIGHT: i32 = 202;
+const MARGIN: i32 = 11;
+
+#[derive(Clone)]
+pub enum Msg {
+    Date(Date),
+    When(DateTimeValue),
+}
+
+fn picture() -&gt; Image {
+    let (width, height) = (64i32, 64i32);
+    let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            let dx = x - 32;
+            let dy = y - 32;
+            let sun = (dx - 10) * (dx - 10) + (dy + 12) * (dy + 12) &lt; 9 * 9;
+            let hill = y &gt; 34 + (x - 20) / 5 &amp;&amp; y &gt; 38 - (x - 40) / 4;
+            let color = if sun {
+                [0xf0, 0xc0, 0x30, 0xff]
+            } else if hill {
+                [0x40, 0x90, 0x60, 0xff]
+            } else if y &lt; 40 {
+                [0x88, 0xb8, 0xf0, 0xff]
+            } else {
+                [0x40, 0x78, 0xc0, 0xff]
+            };
+            pixels.extend_from_slice(&amp;color);
+        }
+    }
+    Image::from_rgba(width as u32, height as u32, pixels).expect("a 64×64 picture")
+}
+
+pub struct App;
+
+impl Application for App {
+    type Message = Msg;
+
+    fn init(ui: &amp;mut Ui&lt;Msg&gt;) -&gt; Self {
+        let mut form = ui
+            .form()
+            .caption("Dates and pictures")
+            .client_size(WIDTH, HEIGHT);
+
+        form.add(
+            MonthCalendar::new()
+                .with_date(Date::new(2026, 12, 31))
+                .today(Date::new(2026, 12, 31))
+                .bounds(MARGIN, MARGIN, 220, 180)
+                .on_change(Msg::Date),
+        );
+        let column_x = 246;
+        let column_width = WIDTH - MARGIN - column_x;
+        form.add(
+            DateTimePicker::new(DtpStyle::ShortDate)
+                .with_date(Some(Date::new(2026, 12, 31)))
+                .bounds(column_x, MARGIN, column_width, 21)
+                .on_change(Msg::When),
+        );
+        form.add(
+            DateTimePicker::new(DtpStyle::Time)
+                .with_time(Some(Time::new(9, 30, 0)))
+                .bounds(column_x, 39, column_width, 21)
+                .on_change(Msg::When),
+        );
+        form.add(
+            ImageView::new(picture())
+                .center(true)
+                .bounds(column_x, 72, column_width, 96),
+        );
+
+        App
+    }
+
+    fn update(&amp;mut self, _message: Msg, _ui: &amp;mut Ui&lt;Msg&gt;) {}
+}
+
+fn main() -&gt; Result&lt;(), bevel::Error&gt; {
+    bevel::run::&lt;App&gt;()
+}</code></pre>
+<p><strong><code>MonthCalendar</code></strong> shows a month grid. <code>.with_date(Date::new(y, m, d))</code>, <code>.today(date)</code>,
+<code>.first_day(Weekday)</code> and <code>.on_change(Fn(Date) -&gt; M)</code> configure it; <code>date()</code>, <code>view()</code>,
+<code>set_date(Date)</code> and <code>show_month(year, month)</code> read and change it silently. The locale’s
+first weekday and the <code>Strings::calendar</code> month and weekday names are used for the grid.</p>
+<p><strong><code>DateTimePicker</code></strong> is a date or time field. <code>DtpStyle::ShortDate</code> has a drop-down calendar,
+<code>DtpStyle::LongDate</code> shows the weekday, month, day and year, and <code>DtpStyle::Time</code> has an
+up-down buddy. Use <code>.with_date(Some(date))</code>, <code>.with_time(Some(time))</code>, <code>.with_date(None)</code> for
+<code>show_none(true)</code>, and <code>.on_change(Fn(DateTimeValue) -&gt; M)</code>. <code>DateTimeValue</code> is either a
+date or a time.</p>
+<p><strong><code>ImageView</code></strong> shows an <code>Image</code>. <code>.center(true)</code> centers it, <code>.stretch(true)</code> fills the
+widget and <code>.proportional(true)</code> scales while keeping the aspect ratio. <code>set_image(Option&lt;Image&gt;)</code>
+changes or clears the picture silently. <code>ImageView</code> has no click handler; put a <code>Canvas</code> or
+a <code>Button</code> around it when it needs to react to clicks.</p>
+<h3 id="image-and-picture-traps"><a class="header" href="#image-and-picture-traps">Image and picture traps</a></h3>
+<ul>
+<li><code>Image::from_rgba(width, height, pixels)</code> takes tight RGBA rows, top row first. It rejects
+an indexed PNG; <code>Image::from_png</code> supports RGB, RGBA, gray and gray-alpha PNGs.
+<code>Image::from_bmp</code> reads BMP. <code>with_color_key(Color)</code> and <code>with_auto_color_key()</code> make a
+color transparent.</li>
+<li><code>ImageList::new(width, height)</code> is a fixed-size strip. <code>add(&amp;image)</code> cuts or pads with
+transparency to the list size; it never scales. The list can grow after construction with
+<code>push(image)</code>, and <code>set(index, image)</code> replaces one slot in place.</li>
+<li>Images are shared cheaply, but decoded RGBA stays in memory. Very large numbers of unique
+large pictures belong behind an app-side cache or in a <code>Viewport</code> texture.</li>
+</ul>
+<h2 id="images-and-tooltips"><a class="header" href="#images-and-tooltips">Images and tooltips</a></h2>
+<p><code>ImageView</code> and <code>ImageList</code> cover pictures in controls. Tooltips are on every widget:</p>
+<ul>
+<li><code>.with_hint("Open a file")</code> sets a plain text hint that wraps beside the pointer and stays
+clear of the hovered widget.</li>
+<li><code>.with_tooltip(Tooltip::new("readme.txt").line("1 KB · Text document").image(picture))</code>
+sets a rich tooltip with text lines and an optional picture.
+<code>Tooltip::image_from_list(list, index)</code> and <code>TooltipImagePosition::Left</code> place a picture
+from a shared list.</li>
+<li><code>TreeView</code> and <code>ListView</code> also have per-node and per-row hints, tooltips and
+<code>tooltip_for</code> callbacks evaluated on hover. <code>Grid</code> has <code>set_cell_hint</code>.</li>
+<li><code>Ui::set_tooltip_options</code> changes the Win32-timed delays and maximum width;
+<code>Ui::set_tooltips_enabled</code> turns them off.</li>
+</ul>
+<p>Next: <a href="menus.html">menus and toolbars</a>.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="layout.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="menus.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="layout.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="menus.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-09f2665d.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>
