@@ -370,23 +370,23 @@ impl Application for FlatToolBar {
             bevel::ToolBar::new()
                 .flat(true)
                 .images(images)
-                .button(bevel::ToolButton::new("New").image(0).on_click(|| ()))
-                .button(bevel::ToolButton::new("Open").image(1).on_click(|| ()))
+                .button(bevel::ToolButton::new("New").image(0).on_click(()))
+                .button(bevel::ToolButton::new("Open").image(1).on_click(()))
                 .button(bevel::ToolButton::separator())
                 .button(
                     bevel::ToolButton::check("Cut")
                         .image(2)
                         .down(true)
-                        .on_click(|| ()),
+                        .on_click(()),
                 )
-                .button(bevel::ToolButton::check("Copy").image(3).on_click(|| ()))
+                .button(bevel::ToolButton::check("Copy").image(3).on_click(()))
                 .button(
                     bevel::ToolButton::new("Paste")
                         .image(0)
                         .enabled(false)
-                        .on_click(|| ()),
+                        .on_click(()),
                 )
-                .button(bevel::ToolButton::new("Find").image(2).on_click(|| ())),
+                .button(bevel::ToolButton::new("Find").image(2).on_click(())),
         );
         FlatToolBar { bar }
     }

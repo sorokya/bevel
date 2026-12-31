@@ -101,6 +101,12 @@ impl<M: 'static> Button<M> {
         self
     }
 
+    /// Sends the message `message()` computes when the button is clicked.
+    pub fn on_click_with(mut self, message: impl Fn() -> M + 'static) -> Self {
+        self.on_click = Some(Box::new(message));
+        self
+    }
+
     /// Draws the button without its push-button face or frame. The image/caption still
     /// centre, hover/pressed shift and the dotted focus rectangle still shows.
     pub fn frameless(mut self, frameless: bool) -> Self {

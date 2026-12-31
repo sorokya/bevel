@@ -205,57 +205,57 @@ impl Application for Notebook {
                     ToolButton::new("New")
                         .image(glyphs::icon::NEW)
                         .hint("New document")
-                        .on_click(|| Msg::New),
+                        .on_click(Msg::New),
                 )
                 .button(
                     ToolButton::new("Open")
                         .image(glyphs::icon::OPEN)
                         .hint("Open a file")
-                        .on_click(|| Msg::Open),
+                        .on_click(Msg::Open),
                 )
                 .button(
                     ToolButton::new("Save")
                         .image(glyphs::icon::SAVE)
                         .hint("Save the active document")
-                        .on_click(|| Msg::Save),
+                        .on_click(Msg::Save),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Cut")
                         .image(glyphs::icon::CUT)
                         .hint("Cut the selection")
-                        .on_click(|| Msg::Cut),
+                        .on_click(Msg::Cut),
                 )
                 .button(
                     ToolButton::new("Copy")
                         .image(glyphs::icon::COPY)
                         .hint("Copy the selection")
-                        .on_click(|| Msg::Copy),
+                        .on_click(Msg::Copy),
                 )
                 .button(
                     ToolButton::new("Paste")
                         .image(glyphs::icon::PASTE)
                         .hint("Paste")
-                        .on_click(|| Msg::Paste),
+                        .on_click(Msg::Paste),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Cascade")
                         .image(glyphs::icon::CASCADE)
                         .hint("Cascade windows")
-                        .on_click(|| Msg::Cascade),
+                        .on_click(Msg::Cascade),
                 )
                 .button(
                     ToolButton::new("Tile Horizontal")
                         .image(glyphs::icon::TILE_HORIZONTAL)
                         .hint("Tile windows horizontally")
-                        .on_click(|| Msg::TileHorizontal),
+                        .on_click(Msg::TileHorizontal),
                 )
                 .button(
                     ToolButton::new("Tile Vertical")
                         .image(glyphs::icon::TILE_VERTICAL)
                         .hint("Tile windows vertically")
-                        .on_click(|| Msg::TileVertical),
+                        .on_click(Msg::TileVertical),
                 ),
         );
         let status = form.add(
@@ -513,9 +513,9 @@ impl Notebook {
                     format!("Bevel Notebook - [{}]", window.title),
                     icon,
                     vec![
-                        MenuBarButton::new(MenuBarButtonKind::Minimize, || Msg::MinimizeActive),
-                        MenuBarButton::new(MenuBarButtonKind::Restore, || Msg::RestoreActive),
-                        MenuBarButton::new(MenuBarButtonKind::Close, || Msg::CloseActive),
+                        MenuBarButton::new(MenuBarButtonKind::Minimize, Msg::MinimizeActive),
+                        MenuBarButton::new(MenuBarButtonKind::Restore, Msg::RestoreActive),
+                        MenuBarButton::new(MenuBarButtonKind::Close, Msg::CloseActive),
                     ],
                 )
             }

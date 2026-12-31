@@ -17,7 +17,7 @@ let dock = form.add(
         .align(Align::Client)
         .dirty_marker(DirtyMarker::Star)
         .on_close(|id| Msg::ClosePanel(id.to_owned()))
-        .on_layout_changed(|| Msg::LayoutChanged),
+        .on_layout_changed(Msg::LayoutChanged),
 );
 
 let (project_panel, project_tree) = form.ui().dock_tool(
@@ -71,7 +71,7 @@ Results of user actions arrive as messages:
 let dock = form.add(
     DockHost::new()
         .on_close_requested(|id| Msg::CloseRequested(id.to_owned()))
-        .on_layout_changed(|| Msg::LayoutChanged),
+        .on_layout_changed(Msg::LayoutChanged),
 );
 // In update:
 Msg::CloseRequested(id) => {
@@ -91,7 +91,7 @@ Msg::CloseRequested(id) => {
   a tab click.
 - `on_state_changed(|id, state| ...)` with `DockPanelState::Docked`, `Floating` or
   `AutoHidden`.
-- `on_layout_changed(|| ...)` after a drop, splitter drag, close or pin, for persistence.
+- `on_layout_changed(Msg::...)` (or `on_layout_changed_with(|| ...)` for a computed message) after a drop, splitter drag, close or pin, for persistence.
 - `on_document_order_changed(|ids| ...)` after the user reorders document tabs.
 
 Programmatic moves are silent: `Ui::dock_to`, `Ui::dock_new_group`, `Ui::float`,

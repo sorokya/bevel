@@ -295,7 +295,7 @@ pub(crate) struct BevelFileDialog<M> {
     look_paths: Vec<String>,
     name: Handle<ComboBox<M>>,
     read_only: Option<Handle<CheckBox<M>>>,
-    message: fn(FileDialogAction) -> M,
+    message: Rc<dyn Fn(FileDialogAction) -> M>,
     result: Rc<dyn Fn(FileDialogResult) -> M>,
 }
 
@@ -306,7 +306,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
         mode: FileDialogMode,
         options: FileDialogOptions,
         fs: Box<dyn FileSystem>,
-        message: fn(FileDialogAction) -> M,
+        message: Rc<dyn Fn(FileDialogAction) -> M>,
         result: impl Fn(FileDialogResult) -> M + 'static,
     ) -> Self {
         let options = prepare_file_options(&ui.strings, mode, options);
@@ -388,9 +388,12 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
                 .drop_down_count(14)
                 .bounds(99, look_y, 261, 22)
                 .anchors(Anchors::LEFT | Anchors::TOP)
-                .on_change(move |index| match index {
-                    Some(index) => message(FileDialogAction::LookIn(index)),
-                    None => message(FileDialogAction::Noop),
+                .on_change({
+                    let message = message.clone();
+                    move |index| match index {
+                        Some(index) => message(FileDialogAction::LookIn(index)),
+                        None => message(FileDialogAction::Noop),
+                    }
                 }),
         );
 
@@ -429,13 +432,19 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
                 ToolButton::new(file_strings.up.as_ref())
                     .image(1)
                     .hint(file_strings.up_hint.as_ref())
-                    .on_click(move || message(FileDialogAction::Up)),
+                    .on_click_with({
+                        let message = message.clone();
+                        move || message(FileDialogAction::Up)
+                    }),
             )
             .button(
                 ToolButton::new(file_strings.new_folder.as_ref())
                     .image(2)
                     .hint(file_strings.new_folder_hint.as_ref())
-                    .on_click(move || message(FileDialogAction::NewFolder)),
+                    .on_click_with({
+                        let message = message.clone();
+                        move || message(FileDialogAction::NewFolder)
+                    }),
             )
             .button(
                 ToolButton::drop_down(file_strings.views.as_ref(), view_menu)
@@ -452,7 +461,10 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
             PlacesBar::<M>::new(places.clone(), selected_place)
                 .bounds(places_x, places_y, places_w, (height - places_off).max(40))
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::BOTTOM)
-                .on_select(move |index| message(FileDialogAction::Place(index))),
+                .on_select({
+                    let message = message.clone();
+                    move |index| message(FileDialogAction::Place(index))
+                }),
         );
 
         let name_y = height - name_off;
@@ -470,8 +482,14 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
                 .row_select(false)
                 .bounds(list_x, list_y, (width - list_x - 6).max(150), list_height)
                 .anchors(Anchors::ALL)
-                .on_change(move |row| message(FileDialogAction::Select(row)))
-                .on_activate(move |row| message(FileDialogAction::Activate(row))),
+                .on_change({
+                    let message = message.clone();
+                    move |row| message(FileDialogAction::Select(row))
+                })
+                .on_activate({
+                    let message = message.clone();
+                    move |row| message(FileDialogAction::Activate(row))
+                }),
         );
 
         form.add(
@@ -485,7 +503,10 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
                 .drop_down_count(8)
                 .bounds(field_x, name_y, field_w, 22)
                 .anchors(Anchors::LEFT | Anchors::RIGHT | Anchors::BOTTOM)
-                .on_text(move |_| message(FileDialogAction::NameChanged)),
+                .on_text({
+                    let message = message.clone();
+                    move |_| message(FileDialogAction::NameChanged)
+                }),
         );
         form.ui()
             .get(name)
@@ -509,8 +530,9 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
                 .drop_down_count(10)
                 .bounds(field_x, filter_y, field_w, 22)
                 .anchors(Anchors::LEFT | Anchors::RIGHT | Anchors::BOTTOM)
-                .on_change(move |index| {
-                    message(FileDialogAction::FilterChanged(index.unwrap_or(0)))
+                .on_change({
+                    let message = message.clone();
+                    move |index| message(FileDialogAction::FilterChanged(index.unwrap_or(0)))
                 }),
         );
         if options.show_encoding {
@@ -917,7 +939,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
             if self.fs.exists(&path) {
                 let name = self.fs.display_name(&path);
                 let text = crate::strings::fill_template(&file_strings.replace_prompt, &name);
-                let message = self.message;
+                let message = self.message.clone();
                 self.pending = Some(self.make_result(path, false));
                 ui.message_box(
                     self.form,
@@ -930,7 +952,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
                 return;
             }
         } else if !self.fs.exists(&path) {
-            let message = self.message;
+            let message = self.message.clone();
             ui.message_box(
                 self.form,
                 file_strings.file_not_found.as_ref(),
@@ -986,7 +1008,7 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         owner: FormId,
         options: FileDialogOptions,
         fs: Box<dyn FileSystem>,
-        message: fn(FileDialogAction) -> M,
+        message: impl Fn(FileDialogAction) -> M + 'static,
         result: impl Fn(FileDialogResult) -> M + 'static,
     ) -> Self {
         Self::show_dialog(
@@ -1006,7 +1028,7 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         owner: FormId,
         options: FileDialogOptions,
         fs: Box<dyn FileSystem>,
-        message: fn(FileDialogAction) -> M,
+        message: impl Fn(FileDialogAction) -> M + 'static,
         result: impl Fn(FileDialogResult) -> M + 'static,
     ) -> Self {
         Self::show_dialog(
@@ -1026,15 +1048,17 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         mode: FileDialogMode,
         options: FileDialogOptions,
         fs: Box<dyn FileSystem>,
-        message: fn(FileDialogAction) -> M,
+        message: impl Fn(FileDialogAction) -> M + 'static,
         result: impl Fn(FileDialogResult) -> M + 'static,
     ) -> Self {
+        let message: Rc<dyn Fn(FileDialogAction) -> M> = Rc::new(message);
         #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
         if ui.native_picker_available(owner) {
             let options = prepare_file_options(&ui.strings, mode, options);
             let result: Rc<dyn Fn(FileDialogResult) -> M> = Rc::new(result);
             let factory_options = options.clone();
             let factory_result = result.clone();
+            let fallback_message = message.clone();
             let fallback = Box::new(move |ui: &mut Ui<M>| {
                 BevelFileDialog::show(
                     ui,
@@ -1042,12 +1066,12 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
                     mode,
                     factory_options,
                     fs,
-                    message,
+                    fallback_message,
                     move |result_value| factory_result(result_value),
                 )
             });
             let native = ui
-                .start_native_file_picker(owner, mode, options, result, fallback, message)
+                .start_native_file_picker(owner, mode, options, result, fallback, message.clone())
                 .expect("the native picker was available");
             return Self {
                 inner: FileDialogInner::Native(native),

@@ -513,70 +513,70 @@ fn standard_toolbar(images: bevel::ImageList) -> ToolBar<Msg> {
             ToolButton::new("New")
                 .image(icon::NEW)
                 .hint("New image")
-                .on_click(|| Msg::NewOpen),
+                .on_click(Msg::NewOpen),
         )
         .button(
             ToolButton::new("Open")
                 .image(icon::OPEN)
                 .hint("Open a bitmap")
-                .on_click(|| Msg::OpenFile),
+                .on_click(Msg::OpenFile),
         )
         .button(
             ToolButton::new("Save")
                 .image(icon::SAVE)
                 .hint("Save as a bitmap")
-                .on_click(|| Msg::SaveFile),
+                .on_click(Msg::SaveFile),
         )
         .button(ToolButton::separator())
         .button(
             ToolButton::new("Undo")
                 .image(icon::UNDO)
                 .hint("Undo the last stroke")
-                .on_click(|| Msg::Undo),
+                .on_click(Msg::Undo),
         )
         .button(
             ToolButton::new("Redo")
                 .image(icon::REDO)
                 .hint("Redo the last stroke")
-                .on_click(|| Msg::Redo),
+                .on_click(Msg::Redo),
         )
         .button(ToolButton::separator())
         .button(
             ToolButton::new("Cut")
                 .image(icon::CUT)
                 .hint("Cut the selection")
-                .on_click(|| Msg::Cut),
+                .on_click(Msg::Cut),
         )
         .button(
             ToolButton::new("Copy")
                 .image(icon::COPY)
                 .hint("Copy the selection")
-                .on_click(|| Msg::Copy),
+                .on_click(Msg::Copy),
         )
         .button(
             ToolButton::new("Paste")
                 .image(icon::PASTE)
                 .hint("Paste over the selection")
-                .on_click(|| Msg::Paste),
+                .on_click(Msg::Paste),
         )
         .button(ToolButton::separator())
         .button(
             ToolButton::new("Zoom In")
                 .image(icon::ZOOM_IN)
                 .hint("Zoom in (+)")
-                .on_click(|| Msg::ZoomIn),
+                .on_click(Msg::ZoomIn),
         )
         .button(
             ToolButton::new("Zoom Out")
                 .image(icon::ZOOM_OUT)
                 .hint("Zoom out (-)")
-                .on_click(|| Msg::ZoomOut),
+                .on_click(Msg::ZoomOut),
         )
         .button(
             ToolButton::check("Grid")
                 .image(icon::GRID)
                 .hint("Show the pixel grid at 4x and up")
-                .on_click(|| Msg::ToggleGrid),
+                .on_click(Msg::ToggleGrid),
         )
 }
 
@@ -641,7 +641,7 @@ impl Application for ImageEditor {
                         .hint(format!("{} ({})", tool.caption(), tool.shortcut()))
                         .grouped(true)
                         .down(tool == Tool::Pencil)
-                        .on_click(move || Msg::Tool(tool)),
+                        .on_click_with(move || Msg::Tool(tool)),
                 );
             }
             tool_bars.push(form.add_to(side, bar));

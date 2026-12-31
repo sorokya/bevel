@@ -439,8 +439,17 @@ impl<M: 'static> ComponentPalette<M> {
         self
     }
 
-    /// Sends a message when the pointer clears the pick.
-    pub fn on_clear(mut self, message: impl Fn() -> M + 'static) -> Self {
+    /// Sends `message` when the pointer clears the pick.
+    pub fn on_clear(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_clear = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when the pointer clears the pick.
+    pub fn on_clear_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_clear = Some(Box::new(message));
         self
     }
@@ -451,14 +460,32 @@ impl<M: 'static> ComponentPalette<M> {
         self
     }
 
-    /// Sends a message for the context menu's Properties….
-    pub fn on_properties(mut self, message: impl Fn() -> M + 'static) -> Self {
+    /// Sends `message` for the context menu's Properties….
+    pub fn on_properties(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_properties = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes for the context menu's Properties….
+    pub fn on_properties_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_properties = Some(Box::new(message));
         self
     }
 
-    /// Sends a message when the context menu hides the palette.
-    pub fn on_hide(mut self, message: impl Fn() -> M + 'static) -> Self {
+    /// Sends `message` when the context menu hides the palette.
+    pub fn on_hide(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_hide = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when the context menu hides the palette.
+    pub fn on_hide_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_hide = Some(Box::new(message));
         self
     }
@@ -1398,7 +1425,7 @@ mod tests {
         ComponentPalette::new()
             .pages(pages)
             .on_pick(|page, item| (page * 100 + item) as u8)
-            .on_clear(|| 200)
+            .on_clear(200)
     }
 
     fn press(

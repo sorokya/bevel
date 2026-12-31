@@ -388,7 +388,7 @@ fn toolbar() -> ToolBar<Msg> {
         ToolButton::new("Save")
             .image(icon::SAVE)
             .hint("Save Resource Script (Ctrl+S)")
-            .on_click(|| Msg::SaveOpen),
+            .on_click(Msg::SaveOpen),
         ToolButton::separator(),
         ToolButton::new("Cut").image(icon::CUT).hint("Cut"),
         ToolButton::new("Copy").image(icon::COPY).hint("Copy"),
@@ -400,40 +400,40 @@ fn toolbar() -> ToolBar<Msg> {
         ToolButton::new("Align Left")
             .image(icon::ALIGN_LEFT)
             .hint("Align Left")
-            .on_click(|| Msg::Format(FormatCmd::AlignLeft)),
+            .on_click(Msg::Format(FormatCmd::AlignLeft)),
         ToolButton::new("Align Right")
             .image(icon::ALIGN_RIGHT)
             .hint("Align Right")
-            .on_click(|| Msg::Format(FormatCmd::AlignRight)),
+            .on_click(Msg::Format(FormatCmd::AlignRight)),
         ToolButton::new("Align Top")
             .image(icon::ALIGN_TOP)
             .hint("Align Top")
-            .on_click(|| Msg::Format(FormatCmd::AlignTop)),
+            .on_click(Msg::Format(FormatCmd::AlignTop)),
         ToolButton::new("Align Bottom")
             .image(icon::ALIGN_BOTTOM)
             .hint("Align Bottom")
-            .on_click(|| Msg::Format(FormatCmd::AlignBottom)),
+            .on_click(Msg::Format(FormatCmd::AlignBottom)),
         ToolButton::new("Same Width")
             .image(icon::SAME_WIDTH)
             .hint("Make Same Width")
-            .on_click(|| Msg::Format(FormatCmd::SameWidth)),
+            .on_click(Msg::Format(FormatCmd::SameWidth)),
         ToolButton::new("Same Height")
             .image(icon::SAME_HEIGHT)
             .hint("Make Same Height")
-            .on_click(|| Msg::Format(FormatCmd::SameHeight)),
+            .on_click(Msg::Format(FormatCmd::SameHeight)),
         ToolButton::new("Center")
             .image(icon::CENTER)
             .hint("Center in Dialog")
-            .on_click(|| Msg::Format(FormatCmd::CenterInDialog)),
+            .on_click(Msg::Format(FormatCmd::CenterInDialog)),
         ToolButton::separator(),
         ToolButton::new("Test")
             .image(icon::TEST)
             .hint("Test Dialog (Ctrl+T)")
-            .on_click(|| Msg::TestDialog),
+            .on_click(Msg::TestDialog),
         ToolButton::new("Tab Order")
             .image(icon::TAB_ORDER)
             .hint("Tab Order (Ctrl+D)")
-            .on_click(|| Msg::TabOrder),
+            .on_click(Msg::TabOrder),
     ] {
         bar = bar.button(button);
     }

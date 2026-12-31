@@ -45,7 +45,7 @@ impl Application for Tooltips {
         let form_id = form.id();
         let toolbar = form.add(
             ToolBar::new()
-                .button(ToolButton::new("Back").on_click(|| Msg::Back))
+                .button(ToolButton::new("Back").on_click(Msg::Back))
                 .button(ToolButton::new("Forward"))
                 .button(ToolButton::new("Cut"))
                 .button(ToolButton::drop_down(

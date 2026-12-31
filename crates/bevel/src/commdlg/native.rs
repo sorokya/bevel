@@ -533,7 +533,7 @@ pub(crate) struct NativeFileState<M> {
     pub(crate) started: web_time::Instant,
     pub(crate) fallback_factory: Option<FileFallbackFactory<M>>,
     pub(crate) fallback: Option<BevelFileDialog<M>>,
-    pub(crate) message: fn(FileDialogAction) -> M,
+    pub(crate) message: Rc<dyn Fn(FileDialogAction) -> M>,
     pub(crate) result: Rc<dyn Fn(FileDialogResult) -> M>,
 }
 
@@ -544,7 +544,7 @@ pub(crate) struct NativeFolderState<M> {
     pub(crate) started: web_time::Instant,
     pub(crate) fallback_factory: Option<FolderFallbackFactory<M>>,
     pub(crate) fallback: Option<BevelFolderDialog<M>>,
-    pub(crate) message: fn(FolderDialogAction) -> M,
+    pub(crate) message: Rc<dyn Fn(FolderDialogAction) -> M>,
     pub(crate) result: Rc<dyn Fn(FolderDialogResult) -> M>,
 }
 
@@ -978,7 +978,7 @@ impl<M: Send + 'static> Ui<M> {
                     FileDialogMode::Open => self.strings.file_dialog.open.as_ref().to_owned(),
                     FileDialogMode::Save => self.strings.file_dialog.save_as.as_ref().to_owned(),
                 };
-                let callback = file_state.message;
+                let callback = file_state.message.clone();
                 drop(file_state);
                 self.finish_native_file(
                     token,
@@ -1001,7 +1001,7 @@ impl<M: Send + 'static> Ui<M> {
                             self.strings.file_dialog.save_as.as_ref().to_owned()
                         }
                     };
-                    let callback = file_state.message;
+                    let callback = file_state.message.clone();
                     drop(file_state);
                     self.finish_native_file(
                         token,
@@ -1049,7 +1049,7 @@ impl<M: Send + 'static> Ui<M> {
                                     file_name,
                                     self.strings.file_dialog.replace_prompt.clone(),
                                     self.strings.file_dialog.confirm_save_as.as_ref().to_owned(),
-                                    file_state.message,
+                                    file_state.message.clone(),
                                 )
                             };
                             let text = crate::strings::fill_template(&replace_prompt, &file_name);
@@ -1111,7 +1111,7 @@ impl<M: Send + 'static> Ui<M> {
             }
             PickerOutcome::Failed(message) => {
                 let title = self.strings.file_dialog.browse_folder.as_ref().to_owned();
-                let callback = state.borrow().message;
+                let callback = state.borrow().message.clone();
                 self.finish_native_folder(
                     token,
                     &state,
@@ -1126,7 +1126,7 @@ impl<M: Send + 'static> Ui<M> {
                     let message =
                         "The chosen path contains characters that cannot be used. Choose another path."
                             .to_owned();
-                    let callback = state.borrow().message;
+                    let callback = state.borrow().message.clone();
                     self.finish_native_folder(
                         token,
                         &state,
@@ -1224,7 +1224,7 @@ impl<M: Send + 'static> Ui<M> {
         owner: FormId,
         caption: &str,
         message: &str,
-        callback: fn(FileDialogAction) -> M,
+        callback: Rc<dyn Fn(FileDialogAction) -> M>,
     ) {
         self.message_box(
             owner,
@@ -1241,7 +1241,7 @@ impl<M: Send + 'static> Ui<M> {
         owner: FormId,
         caption: &str,
         message: &str,
-        callback: fn(FolderDialogAction) -> M,
+        callback: Rc<dyn Fn(FolderDialogAction) -> M>,
     ) {
         self.message_box(
             owner,
@@ -1262,7 +1262,7 @@ impl<M: Send + 'static> Ui<M> {
         options: FileDialogOptions,
         result: Rc<dyn Fn(FileDialogResult) -> M>,
         fallback_factory: FileFallbackFactory<M>,
-        message: fn(FileDialogAction) -> M,
+        message: Rc<dyn Fn(FileDialogAction) -> M>,
     ) -> Option<NativeFileDialog<M>> {
         if !self.native_picker_available(owner) {
             return None;
@@ -1312,7 +1312,7 @@ impl<M: Send + 'static> Ui<M> {
         options: FolderDialogOptions,
         result: Rc<dyn Fn(FolderDialogResult) -> M>,
         fallback_factory: FolderFallbackFactory<M>,
-        message: fn(FolderDialogAction) -> M,
+        message: Rc<dyn Fn(FolderDialogAction) -> M>,
     ) -> Option<NativeFolderDialog<M>> {
         if !self.native_picker_available(owner) {
             return None;

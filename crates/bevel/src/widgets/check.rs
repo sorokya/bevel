@@ -385,6 +385,12 @@ impl<M: 'static> RadioButton<M> {
         self
     }
 
+    /// Sends the message `message()` computes when the user checks this radio button.
+    pub fn on_select_with(mut self, message: impl Fn() -> M + 'static) -> Self {
+        self.on_select = Some(Box::new(message));
+        self
+    }
+
     /// The caption, with its `&` accelerator marker.
     pub fn caption(&self) -> &str {
         &self.caption

@@ -617,19 +617,19 @@ impl ActionListEditor {
                     ToolButton::new("Delete")
                         .image(crate::glyphs::icon::CUT)
                         .hint("Delete the selected action")
-                        .on_click(|| Msg::ActionList(ActionListAction::Delete)),
+                        .on_click(Msg::ActionList(ActionListAction::Delete)),
                 )
                 .button(
                     ToolButton::new("Move Up")
                         .image(crate::glyphs::icon::UNDO)
                         .hint("Move the selected action up")
-                        .on_click(|| Msg::ActionList(ActionListAction::MoveUp)),
+                        .on_click(Msg::ActionList(ActionListAction::MoveUp)),
                 )
                 .button(
                     ToolButton::new("Move Down")
                         .image(crate::glyphs::icon::REDO)
                         .hint("Move the selected action down")
-                        .on_click(|| Msg::ActionList(ActionListAction::MoveDown)),
+                        .on_click(Msg::ActionList(ActionListAction::MoveDown)),
                 ),
         );
         form.add(bevel::Label::new("Categories:").bounds(6, 18, 100, 13));

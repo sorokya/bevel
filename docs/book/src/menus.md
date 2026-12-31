@@ -97,8 +97,8 @@ state, a drop-down button opens a `Menu`, and `separator`/`divider` space the gr
 let toolbar = form.add(
     ToolBar::new()
         .images(images.clone())
-        .button(ToolButton::new("&Open").image(0).hint("Open a file").on_click(|| Msg::Open))
-        .button(ToolButton::check("&Bold").image(1).on_click(|| Msg::ToggleBold))
+        .button(ToolButton::new("&Open").image(0).hint("Open a file").on_click(Msg::Open))
+        .button(ToolButton::check("&Bold").image(1).on_click(Msg::ToggleBold))
         .button(ToolButton::separator())
         .button(ToolButton::drop_down("&Recent", recent_menu())),
 );

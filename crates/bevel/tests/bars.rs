@@ -65,12 +65,12 @@ impl Application for Bars {
         let raised = form.add(
             ToolBar::new()
                 .images(images.clone())
-                .button(ToolButton::new("Back").image(BACK).on_click(|| Msg::Back))
+                .button(ToolButton::new("Back").image(BACK).on_click(Msg::Back))
                 .button(ToolButton::new("Forward").image(FORWARD).enabled(false))
                 .button(ToolButton::new("Up").image(UP))
                 .button(ToolButton::separator())
-                .button(ToolButton::new("Cut").image(CUT).on_click(|| Msg::Cut))
-                .button(ToolButton::new("Copy").image(COPY).on_click(|| Msg::Copy))
+                .button(ToolButton::new("Cut").image(CUT).on_click(Msg::Cut))
+                .button(ToolButton::new("Copy").image(COPY).on_click(Msg::Copy))
                 .button(ToolButton::new("Paste").image(PASTE).enabled(false))
                 .button(ToolButton::new("Delete").image(DELETE))
                 .button(ToolButton::separator())
@@ -79,13 +79,13 @@ impl Application for Bars {
                         .image(PROPERTIES)
                         .grouped(true)
                         .down(true)
-                        .on_click(|| Msg::Align(0)),
+                        .on_click(Msg::Align(0)),
                 )
                 .button(
                     ToolButton::check("Right")
                         .image(FOLDER)
                         .grouped(true)
-                        .on_click(|| Msg::Align(1)),
+                        .on_click(Msg::Align(1)),
                 )
                 .button(ToolButton::separator())
                 .button(ToolButton::drop_down("Views", views.clone()).image(VIEWS)),

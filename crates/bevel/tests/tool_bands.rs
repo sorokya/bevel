@@ -56,12 +56,12 @@ fn band(id: &'static str, title: &'static str, images: &ImageList) -> ToolBar<Ms
         .band_row(0)
         .flat(true)
         .images(images.clone())
-        .button(ToolButton::new("A").image(0).on_click(|| Msg::Clicked("A")))
-        .button(ToolButton::new("B").image(1).on_click(|| Msg::Clicked("B")))
-        .button(ToolButton::new("C").image(2).on_click(|| Msg::Clicked("C")))
-        .button(ToolButton::new("D").image(3).on_click(|| Msg::Clicked("D")));
+        .button(ToolButton::new("A").image(0).on_click(Msg::Clicked("A")))
+        .button(ToolButton::new("B").image(1).on_click(Msg::Clicked("B")))
+        .button(ToolButton::new("C").image(2).on_click(Msg::Clicked("C")))
+        .button(ToolButton::new("D").image(3).on_click(Msg::Clicked("D")));
     if id == "three" {
-        bar = bar.button(ToolButton::new("E").image(0).on_click(|| Msg::Clicked("E")));
+        bar = bar.button(ToolButton::new("E").image(0).on_click(Msg::Clicked("E")));
     }
     bar
 }
@@ -79,15 +79,15 @@ impl Application for Bands {
             ToolBand::new()
                 .align(Align::Top)
                 .images(images.clone())
-                .on_layout_change(|| Msg::Changed)
-                .on_customize(|| Msg::Customize)
+                .on_layout_change(Msg::Changed)
+                .on_customize(Msg::Customize)
                 .command(
                     ToolBandCommand::new("command-a", "Command A", "Edit").image(1),
-                    || ToolButton::new("Added").on_click(|| Msg::Clicked("Added")),
+                    || ToolButton::new("Added").on_click(Msg::Clicked("Added")),
                 )
                 .command(
                     ToolBandCommand::new("command-b", "Command B", "View").image(2),
-                    || ToolButton::new("Other").on_click(|| Msg::Clicked("Other")),
+                    || ToolButton::new("Other").on_click(Msg::Clicked("Other")),
                 ),
         );
         let one = form.add_to(host, band("one", "One", &images));
@@ -133,7 +133,7 @@ impl Application for Narrow {
             ToolBand::new()
                 .align(Align::Top)
                 .images(images.clone())
-                .on_layout_change(|| Msg::Changed),
+                .on_layout_change(Msg::Changed),
         );
         let bar = form.add_to(
             host,
@@ -144,42 +144,42 @@ impl Application for Narrow {
                 .button(
                     ToolButton::new("One")
                         .image(0)
-                        .on_click(|| Msg::Clicked("One")),
+                        .on_click(Msg::Clicked("One")),
                 )
                 .button(
                     ToolButton::new("Two")
                         .image(1)
-                        .on_click(|| Msg::Clicked("Two")),
+                        .on_click(Msg::Clicked("Two")),
                 )
                 .button(
                     ToolButton::new("Three")
                         .image(2)
-                        .on_click(|| Msg::Clicked("Three")),
+                        .on_click(Msg::Clicked("Three")),
                 )
                 .button(
                     ToolButton::new("Four")
                         .image(3)
-                        .on_click(|| Msg::Clicked("Four")),
+                        .on_click(Msg::Clicked("Four")),
                 )
                 .button(
                     ToolButton::new("Five")
                         .image(0)
-                        .on_click(|| Msg::Clicked("Five")),
+                        .on_click(Msg::Clicked("Five")),
                 )
                 .button(
                     ToolButton::new("Six")
                         .image(1)
-                        .on_click(|| Msg::Clicked("Six")),
+                        .on_click(Msg::Clicked("Six")),
                 )
                 .button(
                     ToolButton::new("Seven")
                         .image(2)
-                        .on_click(|| Msg::Clicked("Seven")),
+                        .on_click(Msg::Clicked("Seven")),
                 )
                 .button(
                     ToolButton::new("Eight")
                         .image(3)
-                        .on_click(|| Msg::Clicked("Eight")),
+                        .on_click(Msg::Clicked("Eight")),
                 ),
         );
         Self { host, bar }

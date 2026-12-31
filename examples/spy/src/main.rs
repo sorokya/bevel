@@ -744,7 +744,7 @@ fn toolbar(images: bevel::ImageList) -> ToolBar<Msg> {
             ToolButton::new(caption)
                 .image(image)
                 .hint(caption)
-                .on_click(move || message.clone()),
+                .on_click_with(move || message.clone()),
         );
     }
     bar = bar
@@ -753,32 +753,32 @@ fn toolbar(images: bevel::ImageList) -> ToolBar<Msg> {
             ToolButton::new("Find Window")
                 .image(icon::FIND)
                 .hint("Find Window (Alt+F3)")
-                .on_click(|| Msg::FindOpen),
+                .on_click(Msg::FindOpen),
         )
         .button(
             ToolButton::new("Properties")
                 .image(icon::PROPERTIES)
                 .hint("Window Properties")
-                .on_click(|| Msg::PropertiesOpen(0)),
+                .on_click(Msg::PropertiesOpen(0)),
         )
         .button(ToolButton::separator())
         .button(
             ToolButton::new("Messages")
                 .image(icon::MESSAGES)
                 .hint("Log Messages (Ctrl+M)")
-                .on_click(|| Msg::Activate(ChildKind::Messages)),
+                .on_click(Msg::Activate(ChildKind::Messages)),
         )
         .button(
             ToolButton::new("Clear")
                 .image(icon::CLEAR)
                 .hint("Clear the message log (Del)")
-                .on_click(|| Msg::ClearLog),
+                .on_click(Msg::ClearLog),
         )
         .button(
             ToolButton::new("Options")
                 .image(icon::OPTIONS)
                 .hint("Message Options")
-                .on_click(|| Msg::OptionsOpen),
+                .on_click(Msg::OptionsOpen),
         );
     bar
 }

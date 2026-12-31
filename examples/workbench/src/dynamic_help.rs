@@ -661,19 +661,19 @@ impl HelpSystem {
                     ToolButton::new("Contents")
                         .image(icon::BOOK)
                         .hint("Contents")
-                        .on_click(|| Msg::Help(HelpMsg::Show(HelpWindow::Contents))),
+                        .on_click(Msg::Help(HelpMsg::Show(HelpWindow::Contents))),
                 )
                 .button(
                     ToolButton::new("Index")
                         .image(icon::INDEX_LIST)
                         .hint("Index")
-                        .on_click(|| Msg::Help(HelpMsg::Show(HelpWindow::Index))),
+                        .on_click(Msg::Help(HelpMsg::Show(HelpWindow::Index))),
                 )
                 .button(
                     ToolButton::new("Search")
                         .image(icon::SEARCH)
                         .hint("Search")
-                        .on_click(|| Msg::Help(HelpMsg::Show(HelpWindow::Search))),
+                        .on_click(Msg::Help(HelpMsg::Show(HelpWindow::Search))),
                 ),
         );
         let dynamic_canvas = ui.add(

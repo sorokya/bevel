@@ -459,40 +459,36 @@ impl Application for Explorer {
                 .button(
                     ToolButton::new("Back")
                         .image(icon::BACK)
-                        .on_click(|| Msg::Back),
+                        .on_click(Msg::Back),
                 )
                 .button(
                     ToolButton::new("Forward")
                         .image(icon::FORWARD)
-                        .on_click(|| Msg::Forward),
+                        .on_click(Msg::Forward),
                 )
-                .button(ToolButton::new("Up").image(icon::UP).on_click(|| Msg::Up))
+                .button(ToolButton::new("Up").image(icon::UP).on_click(Msg::Up))
                 .button(ToolButton::separator())
-                .button(
-                    ToolButton::new("Cut")
-                        .image(icon::CUT)
-                        .on_click(|| Msg::Cut),
-                )
+                .button(ToolButton::new("Cut").image(icon::CUT).on_click(Msg::Cut))
                 .button(
                     ToolButton::new("Copy")
                         .image(icon::COPY)
-                        .on_click(|| Msg::Copy),
+                        .on_click(Msg::Copy),
                 )
                 .button(
                     ToolButton::new("Paste")
                         .image(icon::PASTE)
-                        .on_click(|| Msg::Paste),
+                        .on_click(Msg::Paste),
                 )
                 .button(
                     ToolButton::new("Delete")
                         .image(icon::DELETE)
-                        .on_click(|| Msg::Delete),
+                        .on_click(Msg::Delete),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Properties")
                         .image(icon::PROPERTIES)
-                        .on_click(|| Msg::Properties),
+                        .on_click(Msg::Properties),
                 )
                 .button(ToolButton::drop_down("Views", sort_menu).image(icon::VIEWS)),
         );

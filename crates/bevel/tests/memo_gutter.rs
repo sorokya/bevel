@@ -46,7 +46,7 @@ impl Application for App {
                 .word_wrap(false)
                 .scroll_bars(ScrollBars::Both)
                 .bounds(8, 8, 296, 216)
-                .on_scroll(|| Msg::Scrolled),
+                .on_scroll(Msg::Scrolled),
         );
         App { memo }
     }

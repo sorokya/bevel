@@ -98,25 +98,25 @@ impl ServerExplorer {
                     bevel::ToolButton::new("Refresh")
                         .image(crate::icon::LINK)
                         .hint("Refresh")
-                        .on_click(|| Msg::Server(Event::Refresh)),
+                        .on_click(Msg::Server(Event::Refresh)),
                 )
                 .button(
                     bevel::ToolButton::new("Stop Refresh")
                         .image(crate::icon::CANCEL_BUILD)
                         .hint("Stop Refresh")
-                        .on_click(|| Msg::Server(Event::StopRefresh)),
+                        .on_click(Msg::Server(Event::StopRefresh)),
                 )
                 .button(
                     bevel::ToolButton::new("Connect to Database")
                         .image(crate::icon::REFERENCE)
                         .hint("Connect to Database")
-                        .on_click(|| Msg::Server(Event::ConnectDatabase)),
+                        .on_click(Msg::Server(Event::ConnectDatabase)),
                 )
                 .button(
                     bevel::ToolButton::new("Connect to Server")
                         .image(crate::icon::SERVER)
                         .hint("Connect to Server")
-                        .on_click(|| Msg::Server(Event::ConnectServer)),
+                        .on_click(Msg::Server(Event::ConnectServer)),
                 ),
         );
         let tree = form.add_to(

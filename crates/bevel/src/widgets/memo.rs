@@ -2329,10 +2329,19 @@ impl<M: 'static> Memo<M> {
         self
     }
 
-    /// Sends `message()` after a user action scrolls the text (a key that moves the caret
+    /// Sends `message` after a user action scrolls the text (a key that moves the caret
     /// out of view, the wheel, or a scroll bar). Read [`first_visible_line`](Self::first_visible_line)
     /// and [`line_height`](Self::line_height) in `update` to redraw a gutter or ruler.
-    pub fn on_scroll(mut self, message: impl Fn() -> M + 'static) -> Self {
+    pub fn on_scroll(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_scroll = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes after a user action scrolls the text.
+    pub fn on_scroll_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_scroll = Some(Box::new(message));
         self
     }

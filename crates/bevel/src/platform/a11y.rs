@@ -1551,7 +1551,7 @@ mod tests {
             );
             let toolbar = form.add(
                 crate::widgets::ToolBar::new()
-                    .button(crate::widgets::ToolButton::new("New").on_click(|| 6))
+                    .button(crate::widgets::ToolButton::new("New").on_click(6))
                     .button(crate::widgets::ToolButton::check("Bold").down(true))
                     .bounds(400, 80, 160, 29),
             );

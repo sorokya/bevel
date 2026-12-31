@@ -5364,14 +5364,14 @@ impl Application for Ide {
             ToolBand::new()
                 .align(Align::Top)
                 .images(images.clone())
-                .on_layout_change(|| Msg::ToolBandLayoutChanged)
-                .on_customize(|| Msg::CustomizeToolBands)
+                .on_layout_change(Msg::ToolBandLayoutChanged)
+                .on_customize(Msg::CustomizeToolBands)
                 .command(
                     ToolBandCommand::new("new-unit", "New Unit", "Standard").image(icon::NEW),
                     || {
                         ToolButton::new("New Unit")
                             .image(icon::NEW)
-                            .on_click(|| Msg::NewUnit)
+                            .on_click(Msg::NewUnit)
                     },
                 )
                 .command(
@@ -5379,7 +5379,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Open")
                             .image(icon::OPEN)
-                            .on_click(|| Msg::Status("Open"))
+                            .on_click(Msg::Status("Open"))
                     },
                 )
                 .command(
@@ -5387,7 +5387,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Save")
                             .image(icon::SAVE)
-                            .on_click(|| Msg::Save)
+                            .on_click(Msg::Save)
                     },
                 )
                 .command(
@@ -5395,7 +5395,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Cut")
                             .image(icon::CUT)
-                            .on_click(|| Msg::Status("Cut"))
+                            .on_click(Msg::Status("Cut"))
                     },
                 )
                 .command(
@@ -5403,7 +5403,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Copy")
                             .image(icon::COPY)
-                            .on_click(|| Msg::Status("Copy"))
+                            .on_click(Msg::Status("Copy"))
                     },
                 )
                 .command(
@@ -5411,7 +5411,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Paste")
                             .image(icon::PASTE)
-                            .on_click(|| Msg::Status("Paste"))
+                            .on_click(Msg::Status("Paste"))
                     },
                 )
                 .command(
@@ -5419,7 +5419,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Undo")
                             .image(icon::UNDO)
-                            .on_click(|| Msg::Status("Undo"))
+                            .on_click(Msg::Status("Undo"))
                     },
                 )
                 .command(
@@ -5427,23 +5427,19 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Redo")
                             .image(icon::REDO)
-                            .on_click(|| Msg::Status("Redo"))
+                            .on_click(Msg::Status("Redo"))
                     },
                 )
                 .command(
                     ToolBandCommand::new("run", "Run", "Debug").image(icon::RUN),
-                    || {
-                        ToolButton::new("Run")
-                            .image(icon::RUN)
-                            .on_click(|| Msg::Run)
-                    },
+                    || ToolButton::new("Run").image(icon::RUN).on_click(Msg::Run),
                 )
                 .command(
                     ToolBandCommand::new("pause", "Pause", "Debug").image(icon::PAUSE),
                     || {
                         ToolButton::new("Pause")
                             .image(icon::PAUSE)
-                            .on_click(|| Msg::Pause)
+                            .on_click(Msg::Pause)
                     },
                 )
                 .command(
@@ -5451,7 +5447,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Step Over")
                             .image(icon::STEP)
-                            .on_click(|| Msg::Step)
+                            .on_click(Msg::Step)
                     },
                 )
                 .command(
@@ -5459,7 +5455,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Stop")
                             .image(icon::STOP)
-                            .on_click(|| Msg::Stop)
+                            .on_click(Msg::Stop)
                     },
                 )
                 .command(
@@ -5468,7 +5464,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("Toggle Form/Unit")
                             .image(icon::FORM)
-                            .on_click(|| Msg::Status("Toggle Form/Unit"))
+                            .on_click(Msg::Status("Toggle Form/Unit"))
                     },
                 )
                 .command(
@@ -5476,7 +5472,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("View Unit")
                             .image(icon::UNIT)
-                            .on_click(|| Msg::Status("View Unit"))
+                            .on_click(Msg::Status("View Unit"))
                     },
                 )
                 .command(
@@ -5484,7 +5480,7 @@ impl Application for Ide {
                     || {
                         ToolButton::new("View Object")
                             .image(icon::OBJECT)
-                            .on_click(|| Msg::Status("View Object"))
+                            .on_click(Msg::Status("View Object"))
                     },
                 ),
         );
@@ -5497,51 +5493,51 @@ impl Application for Ide {
                 .button(
                     ToolButton::new("New Unit")
                         .image(icon::NEW)
-                        .on_click(|| Msg::NewUnit),
+                        .on_click(Msg::NewUnit),
                 )
                 .button(
                     ToolButton::new("Open")
                         .image(icon::OPEN)
-                        .on_click(|| Msg::Status("Open")),
+                        .on_click(Msg::Status("Open")),
                 )
                 .button(
                     ToolButton::new("Save")
                         .image(icon::SAVE)
-                        .on_click(|| Msg::Save),
+                        .on_click(Msg::Save),
                 )
                 .button(
                     ToolButton::new("Save All")
                         .image(icon::SAVE_ALL)
-                        .on_click(|| Msg::Status("Save All")),
+                        .on_click(Msg::Status("Save All")),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Cut")
                         .image(icon::CUT)
-                        .on_click(|| Msg::Status("Cut")),
+                        .on_click(Msg::Status("Cut")),
                 )
                 .button(
                     ToolButton::new("Copy")
                         .image(icon::COPY)
-                        .on_click(|| Msg::Status("Copy")),
+                        .on_click(Msg::Status("Copy")),
                 )
                 .button(
                     ToolButton::new("Paste")
                         .image(icon::PASTE)
-                        .on_click(|| Msg::Status("Paste")),
+                        .on_click(Msg::Status("Paste")),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Undo")
                         .image(icon::UNDO)
                         .enabled(false)
-                        .on_click(|| Msg::Status("Undo")),
+                        .on_click(Msg::Status("Undo")),
                 )
                 .button(
                     ToolButton::new("Redo")
                         .image(icon::REDO)
                         .enabled(false)
-                        .on_click(|| Msg::Status("Redo")),
+                        .on_click(Msg::Status("Redo")),
                 ),
         );
         let debug_bar = form.add_to(
@@ -5551,27 +5547,23 @@ impl Application for Ide {
                 .band_row(0)
                 .images(images.clone())
                 .button(ToolButton::separator())
-                .button(
-                    ToolButton::new("Run")
-                        .image(icon::RUN)
-                        .on_click(|| Msg::Run),
-                )
+                .button(ToolButton::new("Run").image(icon::RUN).on_click(Msg::Run))
                 .button(
                     ToolButton::new("Pause")
                         .image(icon::PAUSE)
                         .enabled(false)
-                        .on_click(|| Msg::Pause),
+                        .on_click(Msg::Pause),
                 )
                 .button(
                     ToolButton::new("Step Over")
                         .image(icon::STEP)
-                        .on_click(|| Msg::Step),
+                        .on_click(Msg::Step),
                 )
                 .button(
                     ToolButton::new("Stop")
                         .image(icon::STOP)
                         .enabled(false)
-                        .on_click(|| Msg::Stop),
+                        .on_click(Msg::Stop),
                 ),
         );
         let view_bar = form.add_to(
@@ -5584,17 +5576,17 @@ impl Application for Ide {
                 .button(
                     ToolButton::new("Toggle Form/Unit")
                         .image(icon::FORM)
-                        .on_click(|| Msg::Status("Toggle Form/Unit")),
+                        .on_click(Msg::Status("Toggle Form/Unit")),
                 )
                 .button(
                     ToolButton::new("View Unit")
                         .image(icon::UNIT)
-                        .on_click(|| Msg::Status("View Unit")),
+                        .on_click(Msg::Status("View Unit")),
                 )
                 .button(
                     ToolButton::new("View Object")
                         .image(icon::OBJECT)
-                        .on_click(|| Msg::Status("View Object")),
+                        .on_click(Msg::Status("View Object")),
                 ),
         );
         let custom_bar = form.add_to(
@@ -5615,9 +5607,9 @@ impl Application for Ide {
                 .images(images.clone())
                 .pages(palette_pages())
                 .on_pick(Msg::PalettePick)
-                .on_clear(|| Msg::PaletteCleared)
-                .on_properties(|| Msg::ShowPaletteProperties)
-                .on_hide(|| Msg::PaletteHidden)
+                .on_clear(Msg::PaletteCleared)
+                .on_properties(Msg::ShowPaletteProperties)
+                .on_hide(Msg::PaletteHidden)
                 .on_changed(Msg::PaletteLayoutChanged),
         );
 
@@ -5643,7 +5635,7 @@ impl Application for Ide {
                 .on_close(|id| Msg::DockClose(id.to_owned()))
                 .on_activate(|id| Msg::DockActivate(id.to_owned()))
                 .on_state_changed(|id, state| Msg::DockState(id.to_owned(), state))
-                .on_layout_changed(|| Msg::DockLayoutChanged),
+                .on_layout_changed(Msg::DockLayoutChanged),
         );
 
         let (inspector_panel, inspector) = form.ui().dock_tool(
@@ -5704,19 +5696,22 @@ impl Application for Ide {
                     ToolButton::new("New")
                         .image(icon::NEW)
                         .hint("New unit")
-                        .on_click(|| Msg::NewUnit),
+                        .on_click(Msg::NewUnit),
                 )
                 .button(
                     ToolButton::new("Remove")
                         .image(icon::CUT)
                         .hint("Remove File...")
-                        .on_click(|| Msg::ProjectMenu(ProjectCommand::RemoveDialog, String::new())),
+                        .on_click(Msg::ProjectMenu(
+                            ProjectCommand::RemoveDialog,
+                            String::new(),
+                        )),
                 )
                 .button(
                     ToolButton::new("Activate")
                         .image(icon::OPEN)
                         .hint("Open the selected item")
-                        .on_click(|| Msg::ProjectMenu(ProjectCommand::Open, String::new())),
+                        .on_click(Msg::ProjectMenu(ProjectCommand::Open, String::new())),
                 ),
         );
         form.add_to(
@@ -5858,7 +5853,7 @@ impl Application for Ide {
             .tab_stops(8)
             .scroll_bars(ScrollBars::Both)
             .want_tab(true)
-            .on_scroll(|| Msg::EditorScrolled)
+            .on_scroll(Msg::EditorScrolled)
             .on_caret(|caret| Msg::EditorCaret(0, caret))
             .on_change(|_| Msg::CodeChanged(0))
             .on_gutter_click(|line| Msg::GutterClick(0, line))
@@ -5885,7 +5880,7 @@ impl Application for Ide {
             .tab_stops(8)
             .scroll_bars(ScrollBars::Both)
             .want_tab(true)
-            .on_scroll(|| Msg::EditorScrolled)
+            .on_scroll(Msg::EditorScrolled)
             .on_caret(|caret| Msg::EditorCaret(1, caret))
             .on_change(|_| Msg::CodeChanged(1))
             .on_gutter_click(|line| Msg::GutterClick(1, line))

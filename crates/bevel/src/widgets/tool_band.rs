@@ -282,15 +282,33 @@ impl<M: 'static> ToolBand<M> {
 
     common_widget_methods!();
 
-    /// Sends `message()` after a user drags, shows, hides, floats or re-docks a band, or
+    /// Sends `message` after a user drags, shows, hides, floats or re-docks a band, or
     /// toggles a button. Programmatic setters stay silent.
-    pub fn on_layout_change(mut self, message: impl Fn() -> M + 'static) -> Self {
+    pub fn on_layout_change(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_layout_change = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes after a user changes the band layout.
+    pub fn on_layout_change_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_layout_change = Some(Box::new(message));
         self
     }
 
-    /// Sends `message()` when the user chooses Customize... in a band's menu.
-    pub fn on_customize(mut self, message: impl Fn() -> M + 'static) -> Self {
+    /// Sends `message` when the user chooses Customize... in a band's menu.
+    pub fn on_customize(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_customize = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when the user chooses Customize....
+    pub fn on_customize_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_customize = Some(Box::new(message));
         self
     }

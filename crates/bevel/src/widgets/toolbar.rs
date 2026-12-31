@@ -219,8 +219,18 @@ impl<M> ToolButton<M> {
         self
     }
 
-    /// Sends `message()` on a click.
-    pub fn on_click(mut self, message: impl Fn() -> M + 'static) -> Self {
+    /// Sends `message` on a click.
+    pub fn on_click(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_click = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes on a click (for a message that depends on
+    /// captured state).
+    pub fn on_click_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_click = Some(Box::new(message));
         self
     }

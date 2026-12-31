@@ -584,6 +584,12 @@ impl<M: 'static> Edit<M> {
         self
     }
 
+    /// Sends the message `message()` computes when Esc is pressed in the edit box.
+    pub fn on_escape_with(mut self, message: impl Fn() -> M + 'static) -> Self {
+        self.on_escape = Some(Box::new(message));
+        self
+    }
+
     /// The field's text.
     pub fn text(&self) -> &str {
         self.text.text()

@@ -2884,7 +2884,7 @@ fn standard_toolbar() -> ToolBar<Msg> {
                 .image(image)
                 .enabled(enabled)
                 .hint(caption)
-                .on_click(move || Msg::Tool(tool)),
+                .on_click_with(move || Msg::Tool(tool)),
         );
     }
     bar = bar.button(ToolButton::separator());
@@ -2892,7 +2892,7 @@ fn standard_toolbar() -> ToolBar<Msg> {
         ToolButton::new("Preview")
             .image(icon::PREVIEW)
             .hint("Print preview (F9)")
-            .on_click(|| Msg::Preview),
+            .on_click(Msg::Preview),
     );
     bar = bar.button(ToolButton::separator());
     for (tool, caption, image, enabled) in [
@@ -2905,7 +2905,7 @@ fn standard_toolbar() -> ToolBar<Msg> {
                 .image(image)
                 .enabled(enabled)
                 .hint(caption)
-                .on_click(move || Msg::Tool(tool)),
+                .on_click_with(move || Msg::Tool(tool)),
         );
     }
     bar = bar.button(ToolButton::separator());
@@ -2918,7 +2918,7 @@ fn standard_toolbar() -> ToolBar<Msg> {
                 .image(image)
                 .enabled(enabled)
                 .hint(caption)
-                .on_click(move || Msg::Tool(tool)),
+                .on_click_with(move || Msg::Tool(tool)),
         );
     }
     bar
@@ -2932,7 +2932,7 @@ fn component_toolbar() -> ToolBar<Msg> {
             .down(true)
             .grouped(true)
             .hint("Select objects")
-            .on_click(|| Msg::PickTool(None)),
+            .on_click(Msg::PickTool(None)),
     );
     for kind in Kind::ALL {
         bar = bar.button(
@@ -2940,7 +2940,7 @@ fn component_toolbar() -> ToolBar<Msg> {
                 .image(kind.icon())
                 .grouped(true)
                 .hint(format!("Place a {}", kind.name()))
-                .on_click(move || Msg::PickTool(Some(kind))),
+                .on_click_with(move || Msg::PickTool(Some(kind))),
         );
     }
     bar
@@ -2961,7 +2961,7 @@ fn preview_toolbar() -> ToolBar<Msg> {
             ToolButton::new(caption)
                 .image(image)
                 .hint(caption)
-                .on_click(move || message.clone()),
+                .on_click_with(move || message.clone()),
         );
     }
     bar = bar.button(ToolButton::separator());
@@ -2975,7 +2975,7 @@ fn preview_toolbar() -> ToolBar<Msg> {
             ToolButton::new(caption)
                 .image(image)
                 .hint(caption)
-                .on_click(move || Msg::PreviewGo(nav)),
+                .on_click_with(move || Msg::PreviewGo(nav)),
         );
     }
     bar = bar.button(ToolButton::separator());
@@ -2983,13 +2983,13 @@ fn preview_toolbar() -> ToolBar<Msg> {
         ToolButton::new("Print")
             .image(icon::PRINT)
             .hint("Print the report")
-            .on_click(|| Msg::PreviewPrint),
+            .on_click(Msg::PreviewPrint),
     );
     bar = bar.button(
         ToolButton::new("Close")
             .image(icon::CLOSE)
             .hint("Close the preview")
-            .on_click(|| Msg::PreviewClose),
+            .on_click(Msg::PreviewClose),
     );
     bar
 }
@@ -3446,12 +3446,12 @@ impl Application for Reports {
                     ToolButton::check("Properties")
                         .down(true)
                         .grouped(true)
-                        .on_click(|| Msg::Status("Properties")),
+                        .on_click(Msg::Status("Properties")),
                 )
                 .button(
                     ToolButton::new("Events")
                         .grouped(true)
-                        .on_click(|| Msg::Status("No events in this demo")),
+                        .on_click(Msg::Status("No events in this demo")),
                 )
                 .align(Align::Top),
         );

@@ -4841,6 +4841,12 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
         self
     }
 
+    /// Sends the message `message()` computes when the user asks to close the form.
+    pub fn on_close_with(mut self, message: impl Fn() -> M + 'static) -> Self {
+        self.form().on_close = Some(Box::new(message));
+        self
+    }
+
     /// Shows a help button left of the close button on a dialog frame. Clicking it does
     /// nothing yet; the art and hit test are in place for a help handler in a later item.
     pub fn help(mut self, show: bool) -> Self {

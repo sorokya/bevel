@@ -607,7 +607,7 @@ pub fn toolbar(images: ImageList) -> ToolBar<Msg> {
                 ToolButton::new(command.label())
                     .image(command.glyph())
                     .hint(command.label())
-                    .on_click(move || Msg::Layout(command)),
+                    .on_click_with(move || Msg::Layout(command)),
             ),
             None => bar.button(ToolButton::separator()),
         };
@@ -616,7 +616,7 @@ pub fn toolbar(images: ImageList) -> ToolBar<Msg> {
         ToolButton::check("Tab Order")
             .image(icon::TAB_ORDER)
             .hint("Tab Order")
-            .on_click(|| Msg::ToggleTabOrder),
+            .on_click(Msg::ToggleTabOrder),
     )
 }
 

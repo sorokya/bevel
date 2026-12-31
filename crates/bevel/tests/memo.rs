@@ -38,7 +38,7 @@ impl Application for App {
                 .scroll_bars(ScrollBars::Both)
                 .bounds(8, 8, 280, 200)
                 .on_change(Msg::Changed)
-                .on_scroll(|| Msg::Scrolled),
+                .on_scroll(Msg::Scrolled),
         );
         let button = form.add(
             Button::new("OK")

@@ -293,7 +293,7 @@ fn toolbar(show: bool) -> ToolBar<Msg> {
         ToolButton::new(first)
             .image(icon::HIDE)
             .hint(first)
-            .on_click(|| Msg::Tool(Tool::Hide)),
+            .on_click(Msg::Tool(Tool::Hide)),
     );
     for (tool, caption, image) in [
         (Tool::Back, "Back", icon::BACK),
@@ -307,7 +307,7 @@ fn toolbar(show: bool) -> ToolBar<Msg> {
             ToolButton::new(caption)
                 .image(image)
                 .hint(caption)
-                .on_click(move || Msg::Tool(tool)),
+                .on_click_with(move || Msg::Tool(tool)),
         );
     }
     bar.button(ToolButton::drop_down("Options", options_menu()).image(icon::OPTIONS))

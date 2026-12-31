@@ -152,7 +152,7 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
         owner: FormId,
         mut options: FolderDialogOptions,
         fs: Box<dyn FileSystem>,
-        message: fn(FolderDialogAction) -> M,
+        message: Rc<dyn Fn(FolderDialogAction) -> M>,
         result: impl Fn(FolderDialogResult) -> M + 'static,
     ) -> Self {
         let file_strings = ui.strings.file_dialog.clone();
@@ -231,9 +231,12 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
                 .drop_down_count(14)
                 .bounds(99, look_y, look_w, 22)
                 .anchors(Anchors::LEFT | Anchors::RIGHT | Anchors::TOP)
-                .on_change(move |index| match index {
-                    Some(index) => message(FolderDialogAction::LookIn(index)),
-                    None => message(FolderDialogAction::Noop),
+                .on_change({
+                    let message = message.clone();
+                    move |index| match index {
+                        Some(index) => message(FolderDialogAction::LookIn(index)),
+                        None => message(FolderDialogAction::Noop),
+                    }
                 }),
         );
 
@@ -272,13 +275,19 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
                 ToolButton::new(file_strings.up.as_ref())
                     .image(1)
                     .hint(file_strings.up_hint.as_ref())
-                    .on_click(move || message(FolderDialogAction::Up)),
+                    .on_click_with({
+                        let message = message.clone();
+                        move || message(FolderDialogAction::Up)
+                    }),
             )
             .button(
                 ToolButton::new(file_strings.new_folder.as_ref())
                     .image(2)
                     .hint(file_strings.new_folder_hint.as_ref())
-                    .on_click(move || message(FolderDialogAction::NewFolder)),
+                    .on_click_with({
+                        let message = message.clone();
+                        move || message(FolderDialogAction::NewFolder)
+                    }),
             )
             .button(
                 ToolButton::drop_down(file_strings.views.as_ref(), view_menu)
@@ -295,7 +304,10 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
             PlacesBar::<M>::new(places.clone(), selected_place)
                 .bounds(places_x, places_y, places_w, (height - places_off).max(40))
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::BOTTOM)
-                .on_select(move |index| message(FolderDialogAction::Place(index))),
+                .on_select({
+                    let message = message.clone();
+                    move |index| message(FolderDialogAction::Place(index))
+                }),
         );
 
         let list_height = (height - bottom_off - 9 - list_y).max(60);
@@ -310,8 +322,14 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
                 .row_select(false)
                 .bounds(list_x, list_y, (width - list_x - 6).max(150), list_height)
                 .anchors(Anchors::ALL)
-                .on_change(move |row| message(FolderDialogAction::Select(row)))
-                .on_activate(move |row| message(FolderDialogAction::Activate(row))),
+                .on_change({
+                    let message = message.clone();
+                    move |row| message(FolderDialogAction::Select(row))
+                })
+                .on_activate({
+                    let message = message.clone();
+                    move |row| message(FolderDialogAction::Activate(row))
+                }),
         );
 
         let ok_y = height - bottom_off;
@@ -588,9 +606,10 @@ impl<M: Send + Clone + 'static> FolderDialog<M> {
         owner: FormId,
         options: FolderDialogOptions,
         fs: Box<dyn FileSystem>,
-        message: fn(FolderDialogAction) -> M,
+        message: impl Fn(FolderDialogAction) -> M + 'static,
         result: impl Fn(FolderDialogResult) -> M + 'static,
     ) -> Self {
+        let message: Rc<dyn Fn(FolderDialogAction) -> M> = Rc::new(message);
         #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
         if ui.native_picker_available(owner) {
             let mut options = options;
@@ -600,18 +619,19 @@ impl<M: Send + Clone + 'static> FolderDialog<M> {
             let result: Rc<dyn Fn(FolderDialogResult) -> M> = Rc::new(result);
             let factory_options = options.clone();
             let factory_result = result.clone();
+            let fallback_message = message.clone();
             let fallback = Box::new(move |ui: &mut Ui<M>| {
                 BevelFolderDialog::browse(
                     ui,
                     owner,
                     factory_options,
                     fs,
-                    message,
+                    fallback_message,
                     move |result_value| factory_result(result_value),
                 )
             });
             let native = ui
-                .start_native_folder_picker(owner, options, result, fallback, message)
+                .start_native_folder_picker(owner, options, result, fallback, message.clone())
                 .expect("the native picker was available");
             return Self {
                 inner: FolderDialogInner::Native(native),

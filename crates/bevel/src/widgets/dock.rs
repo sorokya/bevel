@@ -1469,9 +1469,18 @@ impl<M: 'static> DockHost<M> {
         self
     }
 
-    /// Sends a message when a user action changed the arrangement (drop, splitter, close,
+    /// Sends `message` when a user action changed the arrangement (drop, splitter, close,
     /// pin), for the app to persist.
-    pub fn on_layout_changed(mut self, message: impl Fn() -> M + 'static) -> Self {
+    pub fn on_layout_changed(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_layout_changed = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when a user action changed the arrangement.
+    pub fn on_layout_changed_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_layout_changed = Some(Box::new(message));
         self
     }

@@ -243,6 +243,12 @@ impl<M: 'static> PickList<M> {
         self
     }
 
+    /// Sends the message `message()` computes when the user cancels.
+    pub fn on_cancel_with(mut self, message: impl Fn() -> M + 'static) -> Self {
+        self.on_cancel = Some(Box::new(message));
+        self
+    }
+
     /// Replaces the rows without sending a message. While open the filter text and the
     /// selected row are kept when the selected row still exists and matches.
     pub fn set_rows(&mut self, rows: impl IntoIterator<Item = PickRow>) {

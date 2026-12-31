@@ -432,7 +432,7 @@ impl NewProjectDialog {
                         .grouped(true)
                         .down(true)
                         .hint("Large Icons")
-                        .on_click(|| {
+                        .on_click_with(|| {
                             Msg::NewItemAction(NewProjectAction::Style(ListViewStyle::LargeIcon))
                         }),
                 )
@@ -441,7 +441,7 @@ impl NewProjectDialog {
                         .image(icon::VIEW_SMALL)
                         .grouped(true)
                         .hint("Small Icons")
-                        .on_click(|| {
+                        .on_click_with(|| {
                             Msg::NewItemAction(NewProjectAction::Style(ListViewStyle::SmallIcon))
                         }),
                 ),

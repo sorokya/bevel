@@ -523,7 +523,7 @@ impl DataModel {
                     .image(*image)
                     .hint(*caption)
                     .enabled(self.nav_enabled(index))
-                    .on_click(move || Msg::DataNav(message)),
+                    .on_click_with(move || Msg::DataNav(message)),
             );
         }
         bar
@@ -1080,7 +1080,7 @@ pub fn show_fields_editor(
             ToolButton::new(*caption)
                 .image(*image)
                 .hint(*caption)
-                .on_click(move || Msg::FieldNav(index)),
+                .on_click_with(move || Msg::FieldNav(index)),
         );
     }
     let nav = ui.add(body, bar);

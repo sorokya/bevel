@@ -267,47 +267,47 @@ impl Application for Mail {
                 .button(
                     ToolButton::drop_down("Create Mail", create_menu())
                         .image(toolbar_index::CREATE)
-                        .on_click(|| Msg::NewMessage),
+                        .on_click(Msg::NewMessage),
                 )
                 .button(
                     ToolButton::new("Reply")
                         .image(toolbar_index::REPLY)
-                        .on_click(|| Msg::Reply),
+                        .on_click(Msg::Reply),
                 )
                 .button(
                     ToolButton::new("Reply All")
                         .image(toolbar_index::REPLY_ALL)
-                        .on_click(|| Msg::ReplyAll),
+                        .on_click(Msg::ReplyAll),
                 )
                 .button(
                     ToolButton::new("Forward")
                         .image(toolbar_index::FORWARD)
-                        .on_click(|| Msg::Forward),
+                        .on_click(Msg::Forward),
                 )
                 .button(
                     ToolButton::new("Print")
                         .image(toolbar_index::PRINT)
-                        .on_click(|| Msg::Print),
+                        .on_click(Msg::Print),
                 )
                 .button(
                     ToolButton::new("Delete")
                         .image(toolbar_index::DELETE)
-                        .on_click(|| Msg::Delete),
+                        .on_click(Msg::Delete),
                 )
                 .button(
                     ToolButton::drop_down("Send/Recv", send_recv_menu())
                         .image(toolbar_index::SEND_RECV)
-                        .on_click(|| Msg::SendRecv),
+                        .on_click(Msg::SendRecv),
                 )
                 .button(
                     ToolButton::new("Addresses")
                         .image(toolbar_index::ADDRESSES)
-                        .on_click(|| Msg::Addresses),
+                        .on_click(Msg::Addresses),
                 )
                 .button(
                     ToolButton::drop_down("Find", find_menu())
                         .image(toolbar_index::FIND)
-                        .on_click(|| Msg::Find),
+                        .on_click(Msg::Find),
                 ),
         );
 
@@ -1011,44 +1011,44 @@ impl Mail {
                 .button(
                     ToolButton::new("Send")
                         .image(compose_toolbar_index::SEND)
-                        .on_click(|| Msg::ComposeSend),
+                        .on_click(Msg::ComposeSend),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Cut")
                         .image(compose_toolbar_index::CUT)
-                        .on_click(|| Msg::ComposeNoOp),
+                        .on_click(Msg::ComposeNoOp),
                 )
                 .button(
                     ToolButton::new("Copy")
                         .image(compose_toolbar_index::COPY)
-                        .on_click(|| Msg::ComposeNoOp),
+                        .on_click(Msg::ComposeNoOp),
                 )
                 .button(
                     ToolButton::new("Paste")
                         .image(compose_toolbar_index::PASTE)
-                        .on_click(|| Msg::ComposeNoOp),
+                        .on_click(Msg::ComposeNoOp),
                 )
                 .button(
                     ToolButton::new("Undo")
                         .image(compose_toolbar_index::UNDO)
-                        .on_click(|| Msg::ComposeNoOp),
+                        .on_click(Msg::ComposeNoOp),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Check")
                         .image(compose_toolbar_index::CHECK)
-                        .on_click(|| Msg::ComposeCheck),
+                        .on_click(Msg::ComposeCheck),
                 )
                 .button(
                     ToolButton::new("Spelling")
                         .image(compose_toolbar_index::SPELLING)
-                        .on_click(|| Msg::ComposeSpelling),
+                        .on_click(Msg::ComposeSpelling),
                 )
                 .button(
                     ToolButton::new("Attach")
                         .image(compose_toolbar_index::ATTACH)
-                        .on_click(|| Msg::ComposeAttach),
+                        .on_click(Msg::ComposeAttach),
                 )
                 .button(
                     ToolButton::drop_down("Priority", priority_menu())

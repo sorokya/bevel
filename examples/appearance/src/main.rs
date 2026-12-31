@@ -708,23 +708,23 @@ impl Application for Appearance {
                     ToolButton::check("Classic")
                         .grouped(true)
                         .down(theme == ThemeChoice::Classic)
-                        .on_click(|| Msg::Theme(ThemeChoice::Classic)),
+                        .on_click(Msg::Theme(ThemeChoice::Classic)),
                 )
                 .button(
                     ToolButton::check("XP")
                         .grouped(true)
                         .down(theme == ThemeChoice::Xp)
-                        .on_click(|| Msg::Theme(ThemeChoice::Xp)),
+                        .on_click(Msg::Theme(ThemeChoice::Xp)),
                 )
                 .button(
                     ToolButton::check("Vista")
                         .grouped(true)
                         .down(theme == ThemeChoice::Vista)
-                        .on_click(|| Msg::Theme(ThemeChoice::Vista)),
+                        .on_click(Msg::Theme(ThemeChoice::Vista)),
                 )
                 .button(ToolButton::divider())
-                .button(ToolButton::new("Load").on_click(|| Msg::Load))
-                .button(ToolButton::new("Save").on_click(|| Msg::Save)),
+                .button(ToolButton::new("Load").on_click(Msg::Load))
+                .button(ToolButton::new("Save").on_click(Msg::Save)),
         );
 
         // Left: the sample form, built from ordinary bevel widgets.

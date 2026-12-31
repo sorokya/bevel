@@ -53,7 +53,7 @@ impl Application for DockApp {
                 .on_activate(|id| Msg::Activate(id.to_owned()))
                 .on_tab_double_click(|id| Msg::TabDoubleClick(id.to_owned()))
                 .on_state_changed(|id, state| Msg::State(id.to_owned(), state))
-                .on_layout_changed(|| Msg::LayoutChanged),
+                .on_layout_changed(Msg::LayoutChanged),
         );
         let (inspector, inspector_content) = form.ui().dock_tool(
             host,
@@ -1334,7 +1334,7 @@ impl Application for TabApp {
                 .on_document_order_changed(|order| {
                     TabMsg::Order(order.iter().map(|id| (*id).to_owned()).collect())
                 })
-                .on_layout_changed(|| TabMsg::LayoutChanged),
+                .on_layout_changed(TabMsg::LayoutChanged),
         );
         let mut docs = Vec::new();
         for index in 0..9 {
@@ -2072,7 +2072,7 @@ impl Application for FocusDock {
         let host = form.add(
             DockHost::new()
                 .on_activate(|id| FocusMsg::Activate(id.to_owned()))
-                .on_layout_changed(|| FocusMsg::Other),
+                .on_layout_changed(FocusMsg::Other),
         );
         let (_, cpp_edit) = form.ui().dock_document(
             host,

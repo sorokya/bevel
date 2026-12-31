@@ -54,8 +54,19 @@ pub struct MenuBarButton<M> {
 }
 
 impl<M> MenuBarButton<M> {
-    /// A button of `kind` that sends the message `message` returns when clicked.
-    pub fn new(kind: MenuBarButtonKind, message: impl Fn() -> M + 'static) -> Self {
+    /// A button of `kind` that sends `message` when clicked.
+    pub fn new(kind: MenuBarButtonKind, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        Self {
+            kind,
+            message: Box::new(move || message.clone()),
+        }
+    }
+
+    /// A button of `kind` that sends the message `message()` computes when clicked.
+    pub fn new_with(kind: MenuBarButtonKind, message: impl Fn() -> M + 'static) -> Self {
         Self {
             kind,
             message: Box::new(message),
@@ -255,6 +266,12 @@ impl<M> MenuItem<M> {
         M: Clone + 'static,
     {
         self.action = Action::Message(Rc::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when the item is chosen.
+    pub fn on_click_with(mut self, message: impl Fn() -> M + 'static) -> Self {
+        self.action = Action::Message(Rc::new(message));
         self
     }
 

@@ -1996,71 +1996,71 @@ fn standard_toolbar() -> ToolBar<Msg> {
         ToolButton::new("New")
             .image(icon::NEW)
             .hint("New")
-            .on_click(|| Msg::Tool(Tool::New)),
+            .on_click(Msg::Tool(Tool::New)),
     );
     bar = bar.button(
         ToolButton::new("Open")
             .image(icon::OPEN)
             .hint("Open")
-            .on_click(|| Msg::Tool(Tool::Open)),
+            .on_click(Msg::Tool(Tool::Open)),
     );
     bar = bar.button(
         ToolButton::new("Save")
             .image(icon::SAVE)
             .hint("Save")
-            .on_click(|| Msg::Tool(Tool::Save)),
+            .on_click(Msg::Tool(Tool::Save)),
     );
     bar = bar.button(ToolButton::separator().width(SEPARATOR));
     bar = bar.button(
         ToolButton::new("Print")
             .image(icon::PRINT)
             .hint("Print")
-            .on_click(|| Msg::Tool(Tool::Print)),
+            .on_click(Msg::Tool(Tool::Print)),
     );
     bar = bar.button(
         ToolButton::new("Print Preview")
             .image(icon::PREVIEW)
             .hint("Print Preview")
-            .on_click(|| Msg::Tool(Tool::Preview)),
+            .on_click(Msg::Tool(Tool::Preview)),
     );
     bar = bar.button(ToolButton::separator().width(SEPARATOR));
     bar = bar.button(
         ToolButton::new("Find")
             .image(icon::FIND)
             .hint("Find")
-            .on_click(|| Msg::Tool(Tool::Find)),
+            .on_click(Msg::Tool(Tool::Find)),
     );
     bar = bar.button(ToolButton::separator().width(SEPARATOR));
     bar = bar.button(
         ToolButton::new("Cut")
             .image(icon::CUT)
             .hint("Cut")
-            .on_click(|| Msg::Tool(Tool::Cut)),
+            .on_click(Msg::Tool(Tool::Cut)),
     );
     bar = bar.button(
         ToolButton::new("Copy")
             .image(icon::COPY)
             .hint("Copy")
-            .on_click(|| Msg::Tool(Tool::Copy)),
+            .on_click(Msg::Tool(Tool::Copy)),
     );
     bar = bar.button(
         ToolButton::new("Paste")
             .image(icon::PASTE)
             .hint("Paste")
-            .on_click(|| Msg::Tool(Tool::Paste)),
+            .on_click(Msg::Tool(Tool::Paste)),
     );
     bar = bar.button(
         ToolButton::new("Undo")
             .image(icon::UNDO)
             .hint("Undo")
-            .on_click(|| Msg::Tool(Tool::Undo)),
+            .on_click(Msg::Tool(Tool::Undo)),
     );
     bar = bar.button(ToolButton::separator().width(SEPARATOR));
     bar = bar.button(
         ToolButton::new("Date/Time")
             .image(icon::DATE)
             .hint("Date/Time")
-            .on_click(|| Msg::Tool(Tool::Date)),
+            .on_click(Msg::Tool(Tool::Date)),
     );
     bar = bar.button(ToolButton::separator().width(2));
     bar
@@ -2091,7 +2091,7 @@ fn format_toolbar(kind: ToggleKind) -> ToolBar<Msg> {
                     ToolButton::check(caption)
                         .image(image)
                         .hint(caption)
-                        .on_click(move || message.clone()),
+                        .on_click_with(move || message.clone()),
                 );
             }
             bar = bar.button(
@@ -2125,7 +2125,7 @@ fn format_toolbar(kind: ToggleKind) -> ToolBar<Msg> {
                         .down(caption == "Align Left")
                         .image(image)
                         .hint(caption)
-                        .on_click(move || message.clone()),
+                        .on_click_with(move || message.clone()),
                 );
             }
         }
@@ -2134,7 +2134,7 @@ fn format_toolbar(kind: ToggleKind) -> ToolBar<Msg> {
                 ToolButton::check("Bullets")
                     .image(icon::BULLETS)
                     .hint("Bullets")
-                    .on_click(|| Msg::ToggleBullets),
+                    .on_click(Msg::ToggleBullets),
             );
         }
     }

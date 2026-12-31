@@ -40,9 +40,9 @@ impl Application for EntryApp {
             .row_height(24)
             .indicator(false)
             .entry_mode(true)
-            .on_append_row(|| Msg::Append)
-            .on_insert_row(|| Msg::Insert)
-            .on_duplicate_row(|| Msg::Duplicate)
+            .on_append_row(Msg::Append)
+            .on_insert_row(Msg::Insert)
+            .on_duplicate_row(Msg::Duplicate)
             .on_move_row(Msg::Move)
             .on_escape(Msg::Escape)
             .on_column_resized(Msg::Resized)
@@ -285,7 +285,7 @@ impl Application for ModalApp {
         let mut grid = Grid::new()
             .bounds(8, 8, 260, 80)
             .entry_mode(true)
-            .on_append_row(|| Msg::Append);
+            .on_append_row(Msg::Append);
         grid = grid
             .column(GridColumn::new("Name").width(120))
             .column(GridColumn::new("Value").width(70));

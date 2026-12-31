@@ -530,7 +530,7 @@ impl Application for DataDesk {
                 ToolButton::new(nav.caption())
                     .image(index)
                     .hint(nav.caption())
-                    .on_click(move || Msg::Nav(nav)),
+                    .on_click_with(move || Msg::Nav(nav)),
             );
         }
         let mut form = ui

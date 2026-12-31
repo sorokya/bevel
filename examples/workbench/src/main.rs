@@ -6099,15 +6099,15 @@ impl Application for Workbench {
             ToolBand::new()
                 .align(Align::Top)
                 .images(images.clone())
-                .on_layout_change(|| Msg::ToolBandLayoutChanged)
-                .on_customize(|| Msg::CustomizeToolBands)
+                .on_layout_change(Msg::ToolBandLayoutChanged)
+                .on_customize(Msg::CustomizeToolBands)
                 .command(
                     ToolBandCommand::new("new-project", "New Project", "File")
                         .image(icon::NEW_PROJECT),
                     || {
                         ToolButton::new("New Project")
                             .image(icon::NEW_PROJECT)
-                            .on_click(|| Msg::NewProject)
+                            .on_click(Msg::NewProject)
                     },
                 )
                 .command(
@@ -6115,7 +6115,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("New File")
                             .image(icon::NEW_FILE)
-                            .on_click(|| Msg::NewFile)
+                            .on_click(Msg::NewFile)
                     },
                 )
                 .command(
@@ -6123,7 +6123,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Save All")
                             .image(icon::SAVE_ALL)
-                            .on_click(|| Msg::SaveAll)
+                            .on_click(Msg::SaveAll)
                     },
                 )
                 .command(
@@ -6131,7 +6131,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Cut")
                             .image(icon::CUT)
-                            .on_click(|| Msg::Status("Cut"))
+                            .on_click(Msg::Status("Cut"))
                     },
                 )
                 .command(
@@ -6139,7 +6139,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Copy")
                             .image(icon::COPY)
-                            .on_click(|| Msg::Status("Copy"))
+                            .on_click(Msg::Status("Copy"))
                     },
                 )
                 .command(
@@ -6147,7 +6147,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Paste")
                             .image(icon::PASTE)
-                            .on_click(|| Msg::Status("Paste"))
+                            .on_click(Msg::Status("Paste"))
                     },
                 )
                 .command(
@@ -6155,7 +6155,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Undo")
                             .image(icon::UNDO)
-                            .on_click(|| Msg::Status("Undo"))
+                            .on_click(Msg::Status("Undo"))
                     },
                 )
                 .command(
@@ -6163,7 +6163,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Redo")
                             .image(icon::REDO)
-                            .on_click(|| Msg::Status("Redo"))
+                            .on_click(Msg::Status("Redo"))
                     },
                 )
                 .command(
@@ -6171,7 +6171,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Build Solution")
                             .image(icon::BUILD)
-                            .on_click(|| Msg::BuildSolution)
+                            .on_click(Msg::BuildSolution)
                     },
                 )
                 .command(
@@ -6180,7 +6180,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Cancel Build")
                             .image(icon::CANCEL_BUILD)
-                            .on_click(|| Msg::Status("Cancel Build"))
+                            .on_click(Msg::Status("Cancel Build"))
                     },
                 )
                 .command(
@@ -6188,7 +6188,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Start")
                             .image(icon::START)
-                            .on_click(|| Msg::StartDebugging)
+                            .on_click(Msg::StartDebugging)
                     },
                 )
                 .command(
@@ -6196,7 +6196,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Break All")
                             .image(icon::BREAK)
-                            .on_click(|| Msg::BreakAll)
+                            .on_click(Msg::BreakAll)
                     },
                 )
                 .command(
@@ -6204,7 +6204,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Step Over")
                             .image(icon::STEP_OVER)
-                            .on_click(|| Msg::StepOver)
+                            .on_click(Msg::StepOver)
                     },
                 )
                 .command(
@@ -6213,7 +6213,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Solution Explorer")
                             .image(icon::SOLUTION)
-                            .on_click(|| Msg::TogglePane("solution"))
+                            .on_click(Msg::TogglePane("solution"))
                     },
                 )
                 .command(
@@ -6222,7 +6222,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Properties")
                             .image(icon::PROPERTIES)
-                            .on_click(|| Msg::TogglePane("properties"))
+                            .on_click(Msg::TogglePane("properties"))
                     },
                 )
                 .command(
@@ -6230,7 +6230,7 @@ impl Application for Workbench {
                     || {
                         ToolButton::new("Toolbox")
                             .image(icon::TOOLBOX)
-                            .on_click(|| Msg::TogglePane("toolbox"))
+                            .on_click(Msg::TogglePane("toolbox"))
                     },
                 ),
         );
@@ -6243,73 +6243,73 @@ impl Application for Workbench {
                 .button(
                     ToolButton::new("New Project")
                         .image(icon::NEW_PROJECT)
-                        .on_click(|| Msg::NewProject),
+                        .on_click(Msg::NewProject),
                 )
                 .button(
                     ToolButton::new("New File")
                         .image(icon::NEW_FILE)
-                        .on_click(|| Msg::NewFile),
+                        .on_click(Msg::NewFile),
                 )
                 .button(
                     ToolButton::new("Open File")
                         .image(icon::OPEN)
-                        .on_click(|| Msg::Status("Open File")),
+                        .on_click(Msg::Status("Open File")),
                 )
                 .button(
                     ToolButton::new("Save Form1.cs")
                         .image(icon::SAVE)
-                        .on_click(|| Msg::Save),
+                        .on_click(Msg::Save),
                 )
                 .button(
                     ToolButton::new("Save All")
                         .image(icon::SAVE_ALL)
-                        .on_click(|| Msg::SaveAll),
+                        .on_click(Msg::SaveAll),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Cut")
                         .image(icon::CUT)
-                        .on_click(|| Msg::Status("Cut")),
+                        .on_click(Msg::Status("Cut")),
                 )
                 .button(
                     ToolButton::new("Copy")
                         .image(icon::COPY)
-                        .on_click(|| Msg::Status("Copy")),
+                        .on_click(Msg::Status("Copy")),
                 )
                 .button(
                     ToolButton::new("Paste")
                         .image(icon::PASTE)
-                        .on_click(|| Msg::Status("Paste")),
+                        .on_click(Msg::Status("Paste")),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Undo")
                         .image(icon::UNDO)
-                        .on_click(|| Msg::Status("Undo")),
+                        .on_click(Msg::Status("Undo")),
                 )
                 .button(
                     ToolButton::new("Redo")
                         .image(icon::REDO)
-                        .on_click(|| Msg::Status("Redo")),
+                        .on_click(Msg::Status("Redo")),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Help")
                         .image(icon::HELP)
-                        .on_click(|| Msg::Status("Help")),
+                        .on_click(Msg::Status("Help")),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Back")
                         .image(icon::BACK)
                         .hint("Back (Alt+Left)")
-                        .on_click(|| Msg::Help(HelpMsg::Back)),
+                        .on_click(Msg::Help(HelpMsg::Back)),
                 )
                 .button(
                     ToolButton::new("Forward")
                         .image(icon::FORWARD)
                         .hint("Forward (Alt+Right)")
-                        .on_click(|| Msg::Help(HelpMsg::Forward)),
+                        .on_click(Msg::Help(HelpMsg::Forward)),
                 ),
         );
         let build_bar = form.add_to(
@@ -6321,39 +6321,39 @@ impl Application for Workbench {
                 .button(
                     ToolButton::new("Build Solution")
                         .image(icon::BUILD)
-                        .on_click(|| Msg::BuildSolution),
+                        .on_click(Msg::BuildSolution),
                 )
                 .button(
                     ToolButton::new("Build Selection")
                         .image(icon::BUILD_SELECTION)
-                        .on_click(|| Msg::BuildSolution),
+                        .on_click(Msg::BuildSolution),
                 )
                 .button(
                     ToolButton::new("Cancel Build")
                         .image(icon::CANCEL_BUILD)
-                        .on_click(|| Msg::Status("Cancel Build")),
+                        .on_click(Msg::Status("Cancel Build")),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Start")
                         .image(icon::START)
-                        .on_click(|| Msg::Status("Start")),
+                        .on_click(Msg::Status("Start")),
                 )
                 .button(
                     ToolButton::new("Break All")
                         .image(icon::BREAK)
-                        .on_click(|| Msg::Status("Break All")),
+                        .on_click(Msg::Status("Break All")),
                 )
                 .button(
                     ToolButton::new("Stop Debugging")
                         .image(icon::STOP)
-                        .on_click(|| Msg::Status("Stop Debugging")),
+                        .on_click(Msg::Status("Stop Debugging")),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Find in Files")
                         .image(icon::FIND)
-                        .on_click(|| Msg::Status("Find in Files")),
+                        .on_click(Msg::Status("Find in Files")),
                 ),
         );
 
@@ -6369,58 +6369,58 @@ impl Application for Workbench {
                     ToolButton::new("Continue")
                         .image(icon::START)
                         .hint("Continue (F5)")
-                        .on_click(|| Msg::StartDebugging),
+                        .on_click(Msg::StartDebugging),
                 )
                 .button(
                     ToolButton::new("Stop Debugging")
                         .image(icon::STOP)
                         .hint("Stop Debugging (Shift+F5)")
-                        .on_click(|| Msg::StopDebugging),
+                        .on_click(Msg::StopDebugging),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Step Into")
                         .image(icon::STEP_INTO)
                         .hint("Step Into (F11)")
-                        .on_click(|| Msg::StepInto),
+                        .on_click(Msg::StepInto),
                 )
                 .button(
                     ToolButton::new("Step Over")
                         .image(icon::STEP_OVER)
                         .hint("Step Over (F10)")
-                        .on_click(|| Msg::StepOver),
+                        .on_click(Msg::StepOver),
                 )
                 .button(
                     ToolButton::new("Step Out")
                         .image(icon::STEP_OUT)
                         .hint("Step Out (Shift+F11)")
-                        .on_click(|| Msg::StepOut),
+                        .on_click(Msg::StepOut),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Show Next Statement")
                         .image(icon::NEXT_STATEMENT)
                         .hint("Show Next Statement")
-                        .on_click(|| Msg::NextStatement),
+                        .on_click(Msg::NextStatement),
                 )
                 .button(
                     ToolButton::new("Restart")
                         .image(icon::RESTART)
                         .hint("Restart")
-                        .on_click(|| Msg::RestartDebugging),
+                        .on_click(Msg::RestartDebugging),
                 )
                 .button(
                     ToolButton::new("Break All")
                         .image(icon::BREAK_ALL)
                         .hint("Break All")
-                        .on_click(|| Msg::BreakAll),
+                        .on_click(Msg::BreakAll),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Toggle Breakpoint")
                         .image(icon::BREAK)
                         .hint("Toggle Breakpoint (F9)")
-                        .on_click(|| Msg::ToggleBreakpoint),
+                        .on_click(Msg::ToggleBreakpoint),
                 ),
         );
 
@@ -6458,7 +6458,7 @@ impl Application for Workbench {
                 .on_close(|id| Msg::DockClose(id.to_owned()))
                 .on_activate(|id| Msg::DockActivate(id.to_owned()))
                 .on_state_changed(|id, state| Msg::DockState(id.to_owned(), state))
-                .on_layout_changed(|| Msg::DockLayoutChanged),
+                .on_layout_changed(Msg::DockLayoutChanged),
         );
 
         // Left: the auto-hidden Toolbox and Server Explorer.
@@ -6529,7 +6529,7 @@ impl Application for Workbench {
             .tab_stops(8)
             .scroll_bars(ScrollBars::Both)
             .want_tab(true)
-            .on_scroll(|| Msg::CodeScrolled)
+            .on_scroll(Msg::CodeScrolled)
             .on_change(|_| Msg::CodeChanged)
             .on_caret(Msg::CodeCaret)
             .on_gutter_click(Msg::GutterClick)
@@ -6560,13 +6560,13 @@ impl Application for Workbench {
                     ToolButton::new("View Code")
                         .image(icon::CODE)
                         .hint("View Code")
-                        .on_click(|| Msg::ProjectMenu(SolutionCommand::ViewCode, String::new())),
+                        .on_click(Msg::ProjectMenu(SolutionCommand::ViewCode, String::new())),
                 )
                 .button(
                     ToolButton::new("View Designer")
                         .image(icon::DESIGN)
                         .hint("View Designer")
-                        .on_click(|| {
+                        .on_click_with(|| {
                             Msg::ProjectMenu(SolutionCommand::ViewDesigner, String::new())
                         }),
                 )
@@ -6574,19 +6574,19 @@ impl Application for Workbench {
                     ToolButton::new("Refresh")
                         .image(icon::LINK)
                         .hint("Refresh")
-                        .on_click(|| Msg::ProjectMenu(SolutionCommand::Refresh, String::new())),
+                        .on_click(Msg::ProjectMenu(SolutionCommand::Refresh, String::new())),
                 )
                 .button(
                     ToolButton::new("Show All Files")
                         .image(icon::FOLDER)
                         .hint("Show All Files")
-                        .on_click(|| Msg::ShowAllFiles),
+                        .on_click(Msg::ShowAllFiles),
                 )
                 .button(
                     ToolButton::new("Properties")
                         .image(icon::PROPERTIES)
                         .hint("Properties")
-                        .on_click(|| Msg::ProjectMenu(SolutionCommand::Properties, String::new())),
+                        .on_click(Msg::ProjectMenu(SolutionCommand::Properties, String::new())),
                 ),
         );
         let solution = form.add_to(
@@ -6634,7 +6634,7 @@ impl Application for Workbench {
                     ToolButton::new("New Folder")
                         .image(icon::FOLDER)
                         .hint("New Folder")
-                        .on_click(|| Msg::ClassNewFolder),
+                        .on_click(Msg::ClassNewFolder),
                 ),
         );
         let class_view = form.add_to(
@@ -6686,7 +6686,7 @@ impl Application for Workbench {
                         .grouped(true)
                         .allow_all_up(true)
                         .hint("Categorized")
-                        .on_click(|| Msg::Sort(true)),
+                        .on_click(Msg::Sort(true)),
                 )
                 .button(
                     ToolButton::check("Alphabetical")
@@ -6694,7 +6694,7 @@ impl Application for Workbench {
                         .grouped(true)
                         .allow_all_up(true)
                         .hint("Alphabetical")
-                        .on_click(|| Msg::Sort(false)),
+                        .on_click(Msg::Sort(false)),
                 )
                 .button(ToolButton::separator())
                 .button(
@@ -6702,13 +6702,13 @@ impl Application for Workbench {
                         .image(icon::PROPERTIES)
                         .down(true)
                         .hint("Properties")
-                        .on_click(|| Msg::Status("Properties page")),
+                        .on_click(Msg::Status("Properties page")),
                 )
                 .button(
                     ToolButton::new("Events")
                         .image(icon::EVENT)
                         .hint("Events")
-                        .on_click(|| Msg::Status("Events page")),
+                        .on_click(Msg::Status("Events page")),
                 ),
         );
         let properties = form.add_to(

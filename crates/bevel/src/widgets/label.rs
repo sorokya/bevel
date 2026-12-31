@@ -456,6 +456,12 @@ impl<M: 'static> LinkLabel<M> {
         self
     }
 
+    /// Sends the message `message()` computes on a click, Enter or Space.
+    pub fn on_click_with(mut self, message: impl Fn() -> M + 'static) -> Self {
+        self.on_click = Some(Box::new(message));
+        self
+    }
+
     /// Draws `image` left of the caption at the image's own size; AutoSize includes it.
     pub fn image(mut self, image: Image) -> Self {
         self.image = Some(image);

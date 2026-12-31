@@ -598,21 +598,49 @@ impl<M: 'static> Grid<M> {
         self.entry_mode = entry_mode;
     }
 
-    /// Sends a message when Tab past the last cell or Down on the last row asks for a new
+    /// Sends `message` when Tab past the last cell or Down on the last row asks for a new
     /// row in entry mode.
-    pub fn on_append_row(mut self, message: impl Fn() -> M + 'static) -> Self {
+    pub fn on_append_row(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_append_row = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when Tab past the last cell or Down on the
+    /// last row asks for a new row in entry mode.
+    pub fn on_append_row_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_append_row = Some(Box::new(message));
         self
     }
 
-    /// Sends a message when Insert is pressed in entry mode.
-    pub fn on_insert_row(mut self, message: impl Fn() -> M + 'static) -> Self {
+    /// Sends `message` when Insert is pressed in entry mode.
+    pub fn on_insert_row(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_insert_row = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when Insert is pressed in entry mode.
+    pub fn on_insert_row_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_insert_row = Some(Box::new(message));
         self
     }
 
-    /// Sends a message when Ctrl+D is pressed in entry mode.
-    pub fn on_duplicate_row(mut self, message: impl Fn() -> M + 'static) -> Self {
+    /// Sends `message` when Ctrl+D is pressed in entry mode.
+    pub fn on_duplicate_row(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_duplicate_row = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when Ctrl+D is pressed in entry mode.
+    pub fn on_duplicate_row_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_duplicate_row = Some(Box::new(message));
         self
     }
