@@ -41,3 +41,6 @@ impl Application for App {
 fn main() -> Result<(), bevel::Error> {
     bevel::run::<App>()
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod site;
