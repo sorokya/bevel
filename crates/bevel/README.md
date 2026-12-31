@@ -57,10 +57,12 @@ fn main() -> Result<(), bevel::Error> {
 
 <img src="https://raw.githubusercontent.com/sorokya/bevel/master/docs/book/src/images/hello.png" width="300" alt="The hello window showing the count 2, an Increment button, and the Classic window frame.">
 
-```sh
-cargo add bevel
-cargo run
+```toml
+[dependencies]
+bevel = "0.1"
 ```
+
+(Or run `cargo add bevel`.) Then start the program with `cargo run`.
 
 ## What you get
 
@@ -97,7 +99,7 @@ cargo run
 - [Examples](https://github.com/sorokya/bevel/blob/master/examples/README.md): `hello`, `gallery`, `explorer`, `mapper`, `appearance`, `ide`, `workbench`, `datadesk`, `imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `notebook`, `setup`, `mail`, `reports` and the measurement baselines.
 - [docs/README.md](https://github.com/sorokya/bevel/blob/master/docs/README.md): the documentation index (design, themes, parity, behavior, testing, performance).
 - [CONTRIBUTING.md](https://github.com/sorokya/bevel/blob/master/CONTRIBUTING.md): building, running tests, browser and desktop test layers, environment variables and development commands.
-- [CHANGELOG.md](https://github.com/sorokya/bevel/blob/master/CHANGELOG.md): pre-0.1.0 API renames.
+- [CHANGELOG.md](https://github.com/sorokya/bevel/blob/master/CHANGELOG.md): the 0.1.0 release notes and the pre-0.1.0 API renames.
 
 ## License
 

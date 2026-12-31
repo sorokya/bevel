@@ -1,6 +1,54 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (unreleased)
+
+The first release of **bevel**, a cross-platform Rust GUI library for building desktop and
+WebAssembly apps that look and feel like classic 2002-era Win32 programs.
+
+bevel draws its own window frames, controls, menus and dialogs. It includes three themes —
+Classic (drawn in code), XP (Luna) and Vista (Aero Basic) — each with runtime-switchable
+color schemes including dark schemes. An app keeps its widgets in a retained tree:
+`Application::init` builds forms and widgets, user actions become messages,
+`Application::update` handles each message through typed `Handle<W>` keys, and explicit
+layout (bounds, anchors, align, autosize) runs only when something changes. Idle CPU is 0%
+and nothing repaints unless input, a change, a timer or an explicit request asks it to.
+
+What is in 0.1.0:
+
+- **Widgets:** label, link label, edit, spin edit, memo, button, check box, radio button,
+  list box, list view, tree view, grid, property grid, picker, tabs, page control, month
+  calendar, date/time picker, progress bar, track bar, scroll bar, scroll box, splitter,
+  toolbar, tool band, status bar, menus, component palette, design surface, tooltips, and
+  the common color, font, find/replace, file and folder dialogs.
+- **Docking and MDI:** a Visual Studio 2002-style `DockHost` with tool panes, document tabs,
+  auto-hide, floating panes and saved layouts; classic `MdiHost` and `MdiChild` windows.
+- **Drawing:** a GDI-shaped `Canvas` for lines, text, images and edges; a GPU `Viewport`
+  through bevel's re-exported `bevel::wgpu`; `Image` and `ImageList` for BMP and PNG art.
+- **Fonts:** free pre-drawn `.bvf` bitmap strikes from the `bevel-fonts` crate, embedded by
+  default for the compiled-in themes (`bundled-fonts`) and available separately with each
+  face's license text. No runtime font rasterizer and no Microsoft font or artwork.
+- **Browser and testing:** the same app builds for `wasm32-unknown-unknown` as virtual
+  windows in one canvas; `bevel::testing::Harness` runs apps offscreen with simulated input
+  and pixel snapshots.
+- **Optional features:** `theme-xp`, `theme-vista`, `native-dialogs` (system Open/Save and
+  folder pickers on desktop) and `accessibility` (AccessKit screen-reader wiring).
+
+Known limits:
+
+- Window creation uses `winit` **0.31.0-beta.5**, a pre-release. bevel pins that exact beta
+  until winit 0.31 is stable; Cargo can build only one compatible winit version in a
+  process, and an app that depends on a different winit major/minor may get a duplicate.
+- Accessibility is **opt-in** (`accessibility` feature), adds about 3.95 MB to a native
+  Linux binary, and is not wired on macOS. The `Widget` trait is sealed.
+- **Not tested by hand** for this release: Firefox browser builds and real Windows/macOS
+  desktops through the remote desktop tests. Automated CI covers Linux, Windows and macOS
+  builds, clippy, rustdoc, wasm32 checks, Linux X11/Wayland desktop smoke tests and
+  Chromium (WebGL2 and WebGPU) browser tests.
+- Other current limits (no custom widgets, flow layout, data binding, complex text
+  shaping/bidi/CJK, custom bitmap cursors, pixel-exact Microsoft art or native menu bars
+  on macOS) are listed in the README's "What it can't do yet".
+
+## For users of the repository before 0.1.0
 
 - `Memo` now uses the UI font by default (as VCL's `TMemo` on a form does). Add
   `Memo::monospace(bool)`, `Memo::is_monospace()` and `Memo::set_monospace(bool)` to opt into

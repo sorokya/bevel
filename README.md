@@ -57,10 +57,12 @@ fn main() -> Result<(), bevel::Error> {
 
 <img src="docs/book/src/images/hello.png" width="300" alt="The hello window showing the count 2, an Increment button, and the Classic window frame.">
 
-```sh
-cargo add bevel
-cargo run
+```toml
+[dependencies]
+bevel = "0.1"
 ```
+
+(Or run `cargo add bevel`.) Then start the program with `cargo run`.
 
 ## What you get
 
@@ -97,7 +99,7 @@ cargo run
 - [Examples](examples/README.md): `hello`, `gallery`, `explorer`, `mapper`, `appearance`, `ide`, `workbench`, `datadesk`, `imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `notebook`, `setup`, `mail`, `reports` and the measurement baselines.
 - [docs/README.md](docs/README.md): the documentation index (design, themes, parity, behavior, testing, performance).
 - [CONTRIBUTING.md](CONTRIBUTING.md): building, running tests, browser and desktop test layers, environment variables and development commands.
-- [CHANGELOG.md](CHANGELOG.md): pre-0.1.0 API renames.
+- [CHANGELOG.md](CHANGELOG.md): the 0.1.0 release notes and the pre-0.1.0 API renames.
 
 ## License
 

@@ -41,8 +41,8 @@ web-sys = { workspace = true, features = ["console", "Document", "Element", "Htm
 ```
 
 For a standalone crate, set `wasm-bindgen = "0.2"` and `web-sys = { version = "0.3", features =
-[ ... ] }` to compatible versions that match bevel's pinned `wasm-bindgen` if you call it
-directly.
+[ ... ] }`; bevel declares the same `wasm-bindgen = "0.2"` range, so Cargo unifies the two
+requirements in `Cargo.lock` if you call it directly.
 
 ## Differences from desktop
 

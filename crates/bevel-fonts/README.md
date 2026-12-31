@@ -32,5 +32,6 @@ The crate's own code is MIT (see `LICENSE`). The faces are separate works:
 An app that embeds a face must ship that face's license text and notices. The texts are
 also offered as `LICENSE_*` constants, `Face::license`, `license_texts(&faces)` and
 `embedded_license_notices()` for an About box or a license file. The full provenance, input
-hashes and `tools/fontgen` rebuild commands live in the workspace's `assets/fonts/README.md`;
+hashes and rebuild commands live in the repository's
+[font documentation](https://github.com/sorokya/bevel/blob/master/assets/fonts/README.md);
 the license texts are also in `licenses/` in the package.
