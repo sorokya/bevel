@@ -948,7 +948,8 @@ mod xp_widgets {
         let mut h = widgets(1);
         let toolbar = h.app().toolbar;
         let r = h.widget_rect(toolbar).unwrap();
-        h.pointer_move(Point::new(r.x + 75, r.y + 14));
+        // Over "Open", the second button.
+        h.pointer_move(Point::new(r.x + 48, r.y + 14));
         h.assert_snapshot("xp_toolbar_hot");
         h.pointer_down();
         h.assert_snapshot("xp_toolbar_pressed");
@@ -1878,7 +1879,8 @@ mod vista_widgets {
         let mut h = widgets(1);
         let toolbar = h.app().toolbar;
         let r = h.widget_rect(toolbar).unwrap();
-        h.pointer_move(Point::new(r.x + 75, r.y + 14));
+        // Over "Open", the second button.
+        h.pointer_move(Point::new(r.x + 48, r.y + 14));
         h.assert_snapshot("vista_toolbar_hot");
         h.pointer_down();
         h.assert_snapshot("vista_toolbar_pressed");
