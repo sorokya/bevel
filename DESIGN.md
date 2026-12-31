@@ -859,7 +859,8 @@ only to describe what a face stands in for, never as branding.
   `crates/bevel-fonts/fonts/bevel-classic-sans.patch` (printable ASCII, Latin-1 and Polish
   letters; fixed 1/0 bearings; see `assets/fonts/README.md`). Its 1× bold glyphs are derived
   by `fontgen` from the finished regular strike (OR with one-column-right shift, advance + 1),
-  with only M, W, @ and # widened to keep holes open; ½ ¼ ¾ © ® keep their rasterized forms. Candidates from Droid Sans, Liberation Sans and Selawik were rendered in a
+  with only M, W, @ and # widened to keep holes open (plus separated bold umlaut dots, tilde
+  waves and quotation marks); ½ ¼ ¾ © ® keep their rasterized forms. Candidates from Droid Sans, Liberation Sans and Selawik were rendered in a
   Classic dialog beside the Wine face; Liberation matched the compact MS Sans Serif dialog
   texture, has all 650 WGL4 glyphs and avoids the reserved name "Liberation". The Wine
   `wine-ms-sans-serif.bvf` remains in `assets/fonts/` for existing examples, EO Studio and
