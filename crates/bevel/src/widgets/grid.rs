@@ -958,7 +958,7 @@ impl<M: 'static> Grid<M> {
 
     /// Selects a cell (or `None`), scrolling it into view immediately. A cell past the last
     /// row or column is clamped to the last one. No message.
-    pub fn select(&mut self, cell: Option<(usize, usize)>) {
+    pub fn set_selected(&mut self, cell: Option<(usize, usize)>) {
         let (rows, cols) = (self.rows(), self.cols());
         let cell = match cell {
             Some(_) if rows == 0 || cols == 0 => None,
@@ -2780,9 +2780,9 @@ mod tests {
         ]);
         assert_eq!(grid.cell(1, 1), "d");
         assert_eq!(grid.cell(9, 9), "");
-        grid.select(Some((1, 1)));
+        grid.set_selected(Some((1, 1)));
         assert_eq!(grid.caret(), Some((1, 1)));
-        grid.select(Some((9, 9)));
+        grid.set_selected(Some((9, 9)));
         assert_eq!(grid.caret(), Some((1, 1)), "out of range keeps the caret");
     }
 
@@ -2792,7 +2792,7 @@ mod tests {
             .column(GridColumn::new("A"))
             .row_height(20);
         grid.set_cells((0..3).map(|row| vec![format!("row {row}")]));
-        grid.select(Some((2, 0)));
+        grid.set_selected(Some((2, 0)));
         grid.set_cell_color(1, 0, Some(TextColor::Role(ColorRole::ErrorText)));
         grid.set_cell_color(2, 0, Some(TextColor::Rgb(Color::rgb(0x112233))));
         assert_eq!(
@@ -2842,7 +2842,7 @@ mod tests {
             .column(GridColumn::new("A"))
             .row_height(20);
         grid.set_cells((0..40).map(|row| vec![format!("row {row}")]));
-        grid.select(Some((30, 0)));
+        grid.set_selected(Some((30, 0)));
         grid.sync(None, &ThemeMetrics::default());
         grid.scroll.set_pos(400);
         assert_eq!(grid.scroll.pos(), 400);

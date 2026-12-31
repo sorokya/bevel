@@ -181,7 +181,7 @@ fn decorations_shift_through_typing_and_dropping_the_marked_text() {
 
     // Deleting the marked word drops the decoration.
     let start = line_start(h.ui()[memo].text(), 1);
-    h.ui()[memo].select(start + 5, start + 13);
+    h.ui()[memo].set_selection(start + 5, start + 13);
     h.press_key(Key::Backspace, Modifiers::NONE);
     assert!(h.ui()[memo].decorations().is_empty());
 }

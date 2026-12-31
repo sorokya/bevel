@@ -696,7 +696,7 @@ impl HelpSystem {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["(no filter)", "Visual C#", ".NET Framework"])
-                .selected(0)
+                .with_selected(0)
                 .align(Align::Top)
                 .on_change(|index| Msg::Help(HelpMsg::ContentsFilter(index))),
         );
@@ -765,7 +765,7 @@ impl HelpSystem {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["(no filter)", "Visual C#", ".NET Framework"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(150, 4, 72, 21)
                 .anchors(bevel::Anchors::LEFT | bevel::Anchors::TOP),
         );
@@ -983,7 +983,7 @@ impl HelpSystem {
             HelpMsg::Open(id) => self.open_topic(id, ui, true, None),
             HelpMsg::ContentsFilter(index) => {
                 self.contents_filter_index = index.unwrap_or(0);
-                ui[self.contents_filter].select(Some(self.contents_filter_index));
+                ui[self.contents_filter].set_selected(Some(self.contents_filter_index));
                 self.rebuild_contents(ui);
             }
             HelpMsg::ContentsPicked(node) => {
@@ -1011,7 +1011,7 @@ impl HelpSystem {
             HelpMsg::SearchTyped(_) => {}
             HelpMsg::SearchFilter(index) => {
                 self.search_filter_index = index.unwrap_or(0);
-                ui[self.search_filter].select(Some(self.search_filter_index));
+                ui[self.search_filter].set_selected(Some(self.search_filter_index));
             }
             HelpMsg::SearchFlag(flag, on) => {
                 match flag {
@@ -1037,7 +1037,7 @@ impl HelpSystem {
             HelpMsg::TopicScroll(index, position) => self.topic_scrolled(index, position, ui),
             HelpMsg::Enter => match ui[self.outer].active_panel_id() {
                 Some("help_index") => {
-                    if let Some(row) = ui[self.index_list].selection()
+                    if let Some(row) = ui[self.index_list].selected()
                         && let Some(entry) = self.index_rows.get(row)
                     {
                         self.open_topic(entry.id, ui, true, None);
@@ -1224,7 +1224,7 @@ impl HelpSystem {
         rows.sort_by_key(|a| a.label.to_lowercase());
         let labels: Vec<String> = rows.iter().map(|row| row.label.clone()).collect();
         ui[self.index_list].set_items(labels);
-        ui[self.index_list].select((!rows.is_empty()).then_some(0));
+        ui[self.index_list].set_selected((!rows.is_empty()).then_some(0));
         self.index_rows = rows;
     }
 
@@ -1298,7 +1298,7 @@ impl HelpSystem {
             .collect();
         ui[self.results_list].set_items(items);
         if !hits.is_empty() {
-            ui[self.results_list].select(Some(0));
+            ui[self.results_list].set_selected(Some(0));
         }
         self.previous_hits = hits.iter().map(|hit| hit.id).collect();
         self.last_query = query;

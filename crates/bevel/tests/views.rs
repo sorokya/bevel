@@ -210,12 +210,12 @@ fn folders_load_when_they_expand() {
     h.press_key(Key::Down, Modifiers::NONE);
     h.press_key(Key::Right, Modifiers::NONE);
     h.press_key(Key::Right, Modifiers::NONE);
-    let selected = h.ui()[tree].selection().unwrap();
+    let selected = h.ui()[tree].selected().unwrap();
     assert_eq!(h.ui()[tree].caption(selected), Some("Program Files"));
     // Left goes to the parent, Left again collapses it.
     h.press_key(Key::Left, Modifiers::NONE);
     h.press_key(Key::Left, Modifiers::NONE);
-    let selected = h.ui()[tree].selection().unwrap();
+    let selected = h.ui()[tree].selected().unwrap();
     assert_eq!(h.ui()[tree].key(selected), Some("c:"));
     assert!(!h.ui()[tree].is_expanded(selected));
     assert!(matches!(h.app().log.last(), Some(Msg::Collapse(_))));
@@ -263,21 +263,21 @@ fn ctrl_and_shift_select_multiple_tree_rows() {
     h.click(tree_row(&h, 8, 0));
     h.click(tree_row(&h, 27, 2));
     h.click(tree_row(&h, 80, 3));
-    let first = h.ui()[tree].selection().expect("selected row");
+    let first = h.ui()[tree].selected().expect("selected row");
     assert_eq!(h.ui()[tree].caption(first), Some("Program Files"));
 
     // Command+click adds another row; Command+click again removes it.
     h.hold(command_modifiers());
     h.click(tree_row(&h, 80, 4));
     h.hold(Modifiers::NONE);
-    let selected = h.ui()[tree].selected_nodes();
+    let selected = h.ui()[tree].selected_rows();
     assert_eq!(selected.len(), 2, "Command+click adds to the selection");
     assert_eq!(h.ui()[tree].caption(selected[1]), Some("Windows"));
     h.hold(command_modifiers());
     h.click(tree_row(&h, 80, 4));
     h.hold(Modifiers::NONE);
     assert_eq!(
-        h.ui()[tree].selected_nodes(),
+        h.ui()[tree].selected_rows(),
         vec![first],
         "Command+click toggles the row off"
     );
@@ -287,12 +287,12 @@ fn ctrl_and_shift_select_multiple_tree_rows() {
     h.hold(Modifiers::SHIFT);
     h.click(tree_row(&h, 80, 4));
     h.hold(Modifiers::NONE);
-    let range = h.ui()[tree].selected_nodes();
+    let range = h.ui()[tree].selected_rows();
     assert_eq!(range.len(), 4, "Shift+click selects the range");
     assert_eq!(h.ui()[tree].caption(range[0]), Some("Floppy (A:)"));
     assert_eq!(h.ui()[tree].caption(range[3]), Some("Windows"));
     assert_eq!(
-        h.ui()[tree].selection(),
+        h.ui()[tree].selected(),
         range.last().copied(),
         "the clicked row is the primary selection"
     );
@@ -301,7 +301,7 @@ fn ctrl_and_shift_select_multiple_tree_rows() {
     h.focus_widget(tree);
     h.press_key(Key::Char('a'), command_modifiers());
     assert_eq!(
-        h.ui()[tree].selected_nodes().len(),
+        h.ui()[tree].selected_rows().len(),
         h.ui()[tree].visible_nodes().len()
     );
 }
@@ -376,7 +376,7 @@ fn rows_select_and_open() {
     // (Row 5: the columns are wider than the view, so a scroll bar takes the bottom.)
     h.click(row(5));
     assert_eq!(h.app().log.last(), Some(&Msg::File(None)));
-    assert_eq!(h.ui()[list].selection(), None);
+    assert_eq!(h.ui()[list].selected(), None);
 }
 
 struct SubitemIcons {
@@ -564,7 +564,7 @@ fn list_hit_test_and_row_context_menu() {
 
     // Shift+F10 / Menu key use the caret row.
     h.focus_widget(list);
-    h.ui()[list].select(Some(1));
+    h.ui()[list].set_selected(Some(1));
     h.render();
     h.press_key(Key::F(10), Modifiers::SHIFT);
     let last = h.app().log.last().cloned().expect("a context message");
@@ -607,21 +607,21 @@ fn selecting_a_list_view_row_scrolls_it_into_view_immediately() {
     let big = h.app().big;
     let log_before = h.app().log.len();
     h.ui()[big].set_virtual_rows(1000, |row| ListItem::new(format!("Row {row}")));
-    h.ui()[big].select(Some(900));
+    h.ui()[big].set_selected(Some(900));
     let top = h.ui()[big].top_row();
     assert!(top > 0, "select scrolled without a key or paint: top {top}");
     assert!(top <= 900);
-    h.ui()[big].select(Some(0));
+    h.ui()[big].set_selected(Some(0));
     assert_eq!(h.ui()[big].top_row(), 0);
     assert!(h.ui()[big].ensure_visible(900));
     assert_eq!(
-        h.ui()[big].selection(),
+        h.ui()[big].selected(),
         Some(0),
         "ensure_visible does not change the selection"
     );
     assert!(h.ui()[big].top_row() > 0);
     h.ui()[big].set_virtual_rows(8, |row| ListItem::new(format!("Row {row}")));
-    h.ui()[big].select(Some(7));
+    h.ui()[big].set_selected(Some(7));
     assert!(h.ui()[big].top_row() > 0, "the range fits after filtering");
     assert_eq!(h.app().log.len(), log_before, "the setters are silent");
 }
@@ -635,7 +635,7 @@ fn a_hundred_thousand_rows() {
     h.press_key(Key::End, Modifiers::NONE);
     h.press_key(Key::Up, Modifiers::NONE);
     assert!(start.elapsed().as_millis() < 2000);
-    assert_eq!(h.ui()[big].selection(), Some(99_998));
+    assert_eq!(h.ui()[big].selected(), Some(99_998));
     h.assert_snapshot("list_view_virtual");
 }
 

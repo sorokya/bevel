@@ -470,13 +470,13 @@ impl Application for ArrowApp {
         let combo = form.add(
             ComboBox::new()
                 .items(["One", "Two", "Three"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(200, 24, 150, 22),
         );
         let combo_disabled = form.add(
             ComboBox::new()
                 .items(["One", "Two"])
-                .selected(0)
+                .with_selected(0)
                 .enabled(false)
                 .bounds(200, 56, 150, 22),
         );

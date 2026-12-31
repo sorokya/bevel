@@ -105,7 +105,7 @@ impl CpuWindows {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(addresses)
-                .selected(0)
+                .with_selected(0)
                 .bounds(58, 2, 140, 21)
                 .on_change(|row| Msg::DisasmAddress(row.unwrap_or(0))),
         );
@@ -168,7 +168,7 @@ impl CpuWindows {
                         .iter()
                         .map(|address| format!("0x{address:08X}")),
                 )
-                .selected(0)
+                .with_selected(0)
                 .bounds(58, 2, 140, 21)
                 .on_change(|row| Msg::MemoryAddress(row.unwrap_or(0))),
         );
@@ -244,8 +244,8 @@ impl CpuWindows {
         self.refresh_disassembly(ui, debugger);
         self.refresh_registers(ui);
         self.refresh_memory(ui);
-        if ui[self.address].selection() != Some(step) {
-            ui[self.address].select(Some(step));
+        if ui[self.address].selected() != Some(step) {
+            ui[self.address].set_selected(Some(step));
         }
     }
 
@@ -346,7 +346,7 @@ impl CpuWindows {
         let text = ui[self.disassembly].text().to_owned();
         let start = line_start(&text, first);
         let end = line_end(&text, first);
-        ui[self.disassembly].select(start, end);
+        ui[self.disassembly].set_selection(start, end);
     }
 
     /// A user choice in the Disassembly Address combo.
@@ -360,8 +360,8 @@ impl CpuWindows {
             self.memory_base = *address;
         }
         self.refresh(ui, debugger);
-        if ui[self.memory_address].selection() != Some(row) {
-            ui[self.memory_address].select(Some(row));
+        if ui[self.memory_address].selected() != Some(row) {
+            ui[self.memory_address].set_selected(Some(row));
         }
     }
 

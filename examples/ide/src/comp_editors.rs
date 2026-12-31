@@ -273,7 +273,7 @@ impl ImageListEditor {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(COLORS)
-                .selected(model.transparent)
+                .with_selected(model.transparent)
                 .bounds(206, 20, 120, 21)
                 .on_change(|row| Msg::ImageList(ImageListAction::Transparent(row))),
         );
@@ -286,7 +286,7 @@ impl ImageListEditor {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(COLORS)
-                .selected(model.fill)
+                .with_selected(model.fill)
                 .bounds(206, 46, 120, 21)
                 .on_change(|row| Msg::ImageList(ImageListAction::Fill(row))),
         );
@@ -432,8 +432,8 @@ impl ImageListEditor {
             let selection = self.selection;
             ui[self.preview].draw(move |d| paint_preview(d, &scheme, &model, selection));
         }
-        ui[self.transparent].select(Some(self.model.transparent));
-        ui[self.fill].select(Some(self.model.fill));
+        ui[self.transparent].set_selected(Some(self.model.transparent));
+        ui[self.fill].set_selected(Some(self.model.fill));
         ui[self.crop].set_checked(self.model.option == ImageOption::Crop);
         ui[self.stretch].set_checked(self.model.option == ImageOption::Stretch);
         ui[self.center].set_checked(self.model.option == ImageOption::Center);
@@ -637,7 +637,7 @@ impl ActionListEditor {
         let categories = form.add(
             ListBox::new()
                 .items(CATEGORIES)
-                .selected(0)
+                .with_selected(0)
                 .bounds(6, 34, 128, 235)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::BOTTOM)
                 .on_change(|row| Msg::ActionList(ActionListAction::SelectCategory(row))),
@@ -682,14 +682,14 @@ impl ActionListEditor {
 
     /// Rebuilds the filtered action rows and the toolbar enablement.
     pub fn refresh(&mut self, ui: &mut Ui<Msg>, model: &ActionListModel, images: &ImageList) {
-        ui[self.categories].select(Some(self.category));
+        ui[self.categories].set_selected(Some(self.category));
         let rows = model.visible(self.category);
         ui[self.list].set_small_images(images.clone());
         ui[self.list].set_items(action_items(model, &rows, images));
         let position = self
             .selected
             .and_then(|selected| rows.iter().position(|row| *row == selected));
-        ui[self.list].select(position);
+        ui[self.list].set_selected(position);
         self.sync_toolbar(ui, model);
     }
 

@@ -1852,7 +1852,7 @@ impl Ide {
         self.header_outline = outline::scan(outline::Language::Cpp, ui[self.code_h].text());
         self.cpp_outline = outline::scan(outline::Language::Cpp, ui[self.code_cpp].text());
         let selected = ui[self.code_explorer]
-            .selection()
+            .selected()
             .and_then(|node| ui[self.code_explorer].key(node).map(str::to_owned));
         let tree = &mut ui[self.code_explorer];
         tree.clear();
@@ -2022,7 +2022,7 @@ impl Ide {
         if let Some(key) = selected
             && let Some(node) = tree.find(&key)
         {
-            tree.select(Some(node));
+            tree.set_selected(Some(node));
         }
     }
 
@@ -2046,7 +2046,7 @@ impl Ide {
     /// Opens the node under the Code Explorer's selection.
     fn open_code_explorer_node(&mut self, ui: &mut Ui<Msg>) {
         let Some(key) = ui[self.code_explorer]
-            .selection()
+            .selected()
             .and_then(|node| ui[self.code_explorer].key(node).map(str::to_owned))
         else {
             return;
@@ -2126,7 +2126,7 @@ impl Ide {
         let text = ui[memo].text().to_owned();
         let offset = Self::line_start(&text, line) + column;
         ui[memo].set_caret(offset);
-        ui[memo].select(offset + length, offset);
+        ui[memo].set_selection(offset + length, offset);
         ui.focus(memo);
         self.update_editor_position(ui, header);
         ui[self.status].set_text(
@@ -2186,9 +2186,9 @@ impl Ide {
         }
         if let Some(key) = key
             && let Some(node) = ui[self.code_explorer].find(&key)
-            && ui[self.code_explorer].selection() != Some(node)
+            && ui[self.code_explorer].selected() != Some(node)
         {
-            ui[self.code_explorer].select(Some(node));
+            ui[self.code_explorer].set_selected(Some(node));
         }
     }
 
@@ -2230,7 +2230,7 @@ impl Ide {
         ui.set_panel_dirty(self.cpp_doc, true);
         self.refresh_code_explorer(ui);
         if let Some(node) = ui[self.code_explorer].find(&format!("h:member:{owner}:{name}")) {
-            ui[self.code_explorer].select(Some(node));
+            ui[self.code_explorer].set_selected(Some(node));
         }
         ui[self.status].set_text(3, format!("Added {owner}::{name} to Unit1.h and Unit1.cpp"));
     }
@@ -2239,7 +2239,7 @@ impl Ide {
     /// definition.
     fn selected_identifier(&self, ui: &Ui<Msg>) -> Option<(String, String)> {
         let key = ui[self.code_explorer]
-            .selection()
+            .selected()
             .and_then(|node| ui[self.code_explorer].key(node))?;
         let rest = key
             .strip_prefix("h:member:")
@@ -2413,7 +2413,7 @@ impl Ide {
         let Some(key) = ui[self.project].key(node).map(str::to_owned) else {
             return true;
         };
-        ui[self.project].select(Some(node));
+        ui[self.project].set_selected(Some(node));
         self.project_model.selected = Some(key.clone());
         let Some(kind) = self.project_model.kind(&key) else {
             return true;
@@ -2459,7 +2459,7 @@ impl Ide {
                 .clone()
                 .or_else(|| {
                     ui[self.project]
-                        .selection()
+                        .selected()
                         .and_then(|node| ui[self.project].key(node).map(str::to_owned))
                 })
                 .unwrap_or_default()
@@ -2705,7 +2705,7 @@ impl Ide {
         ui.show_panel(self.messages_panel);
         ui.activate_panel(self.messages_panel);
         if let Some(&row) = self.build_message_rows.get(diagnostic) {
-            ui[self.messages].select(Some(row));
+            ui[self.messages].set_selected(Some(row));
         }
         ui.activate_panel(self.cpp_doc);
         let index: usize = ui[self.code_cpp]
@@ -2716,7 +2716,7 @@ impl Ide {
             .sum::<usize>()
             + item.column;
         ui[self.code_cpp].set_caret(index);
-        ui[self.code_cpp].select(index + item.length.max(1), index);
+        ui[self.code_cpp].set_selection(index + item.length.max(1), index);
         ui.focus(self.code_cpp);
         self.update_editor_position(ui, false);
         self.highlight_build_line(ui, Some(item.line.saturating_sub(1)));
@@ -2822,7 +2822,7 @@ impl Ide {
             .map(|source| source.chars().count() + 1)
             .sum();
         ui[memo].set_caret(index);
-        ui[memo].select(index, index);
+        ui[memo].set_selection(index, index);
         ui.focus(memo);
         self.update_editor_position(ui, source == 1);
         ui[self.status].set_text(3, format!("{} line {}", debug::file_name(source), line + 1));
@@ -2940,9 +2940,9 @@ impl Ide {
             .breakpoint_selected
             .min(self.debugger.breakpoints.len().saturating_sub(1));
         if !self.debugger.breakpoints.is_empty() {
-            ui[self.breakpoints_grid].select(Some((self.breakpoint_selected, 0)));
+            ui[self.breakpoints_grid].set_selected(Some((self.breakpoint_selected, 0)));
         } else {
-            ui[self.breakpoints_grid].select(None);
+            ui[self.breakpoints_grid].set_selected(None);
         }
 
         let events: Vec<ListItem> = self
@@ -3323,7 +3323,7 @@ impl Ide {
             .components
             .iter()
             .position(|component| component.kind == Kind::ActionList);
-        ui[self.inspector_box].select(if self.editors.selected_action.is_some() {
+        ui[self.inspector_box].set_selected(if self.editors.selected_action.is_some() {
             action_component
         } else if self.menu_selection.is_some() {
             menu_component
@@ -3343,7 +3343,7 @@ impl Ide {
         if index != self.selected {
             self.selected = index;
             // A new component shows its properties; the Events page is one tab away.
-            ui[self.inspector_pages].set_active_page(0);
+            ui[self.inspector_pages].set_selected_index(0);
         }
         self.menu_selection = None;
         self.editors.selected_action = None;
@@ -3354,7 +3354,7 @@ impl Ide {
             vec![self.components[index].id]
         };
         self.refresh_inspector(ui);
-        ui[self.properties].select(prop::NAME);
+        ui[self.properties].set_selected(prop::NAME);
         self.sync_selection(ui);
         self.refresh_edit_menu(ui);
         let name = self.components[self.selected].name.clone();
@@ -3807,7 +3807,7 @@ impl Ide {
                 }
                 self.refresh_inspector(ui);
                 self.sync_design(ui);
-                ui[self.properties].select(prop::MENU_CAPTION);
+                ui[self.properties].set_selected(prop::MENU_CAPTION);
                 ui[self.status].set_text(3, "Menu item placeholder: type its Caption");
             }
             MenuPreviewEvent::Activate(_) => {}
@@ -3836,7 +3836,7 @@ impl Ide {
                 self.refresh_inspector(ui);
                 self.sync_design(ui);
                 self.sync_menu_header(ui);
-                ui[self.properties].select(prop::MENU_CAPTION);
+                ui[self.properties].set_selected(prop::MENU_CAPTION);
                 ui.focus(self.properties);
                 ui[self.status].set_text(3, "Create Submenu: type the Caption");
             }
@@ -3887,7 +3887,7 @@ impl Ide {
                 if let Some(editor) = &self.data.editor {
                     let rows = self.data.fields.len();
                     for row in 0..rows {
-                        ui[editor.list].set_row_selected(row, true);
+                        ui[editor.list].set_selected_row(row, true);
                     }
                 }
             }
@@ -3924,8 +3924,8 @@ impl Ide {
             _ => last,
         });
         let row = editor.selected.unwrap_or(0);
-        ui[editor.list].select(Some(row));
-        ui[editor.list].set_row_selected(row, true);
+        ui[editor.list].set_selected(Some(row));
+        ui[editor.list].set_selected_row(row, true);
         self.data.selected_field = Some(row);
         self.refresh_inspector(ui);
     }
@@ -4115,7 +4115,7 @@ impl Ide {
         };
         ui.activate_panel(doc);
         ui[memo].set_caret(hit.start);
-        ui[memo].select(hit.start + hit.length, hit.start);
+        ui[memo].set_selection(hit.start + hit.length, hit.start);
         ui.focus(memo);
         self.update_editor_position(ui, source == 1);
         let message = if wrapped {
@@ -4212,7 +4212,7 @@ impl Ide {
         let (name, panel, memo) = (doc.name.clone(), doc.doc, doc.memo);
         ui.activate_panel(panel);
         ui[memo].set_caret(target.start);
-        ui[memo].select(target.start + target.length, target.start);
+        ui[memo].set_selection(target.start + target.length, target.start);
         ui.focus(memo);
         ui[self.status].set_text(0, format!("Ln {}, Col {}", target.line, target.column + 1));
         ui[self.status].set_text(3, format!("{name}({}): match selected", target.line));
@@ -4228,7 +4228,7 @@ impl Ide {
         };
         match find_next(&text, from, &request) {
             Some(found) => {
-                ui[self.code_cpp].select(found.start, found.end);
+                ui[self.code_cpp].set_selection(found.start, found.end);
                 ui.focus(self.code_cpp);
                 let message = if found.wrapped {
                     "Find: search wrapped"
@@ -4276,7 +4276,7 @@ impl Ide {
             replaced.push_str(&text[end..]);
             ui[self.code_cpp].set_text(replaced);
             let caret = start + request.replace.len();
-            ui[self.code_cpp].select(caret, caret);
+            ui[self.code_cpp].set_selection(caret, caret);
             self.replace_request(request, FindAction::FindNext, ui);
             return;
         }
@@ -5725,7 +5725,7 @@ impl Application for Ide {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Project1.exe"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(46, 28, 140, 21)
                 .align(Align::Top)
                 .on_change(|_| Msg::Status("Project target")),

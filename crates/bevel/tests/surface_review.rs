@@ -181,7 +181,7 @@ impl Application for ReviewApp {
         for row in rows() {
             grid = grid.row(row);
         }
-        grid.select(bevel::PropertyId::new(2));
+        grid.set_selected(bevel::PropertyId::new(2));
         form.add(grid);
         form.add(
             bevel::Label::new("Bare 100 x 75 screen at 4x zoom; click areas, outline, picture, named colour, multiline, changed and (different) rows.")

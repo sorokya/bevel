@@ -190,12 +190,12 @@ impl<M: 'static> ToolBandCustomize<M> {
     }
 
     /// The visible tab: 0 for Toolbars, 1 for Commands.
-    pub fn tab(&self) -> usize {
+    pub fn selected_index(&self) -> usize {
         self.tab
     }
 
     /// Shows the Toolbars (0) or Commands (1) tab.
-    pub fn set_tab(&mut self, tab: usize) {
+    pub fn set_selected_index(&mut self, tab: usize) {
         self.tab = tab.min(1);
         if self.tab == 0 {
             self.selected_band.get_or_insert(0);
@@ -367,7 +367,7 @@ impl<M: 'static> ToolBandCustomize<M> {
 
     fn activate(&mut self, hit: Hit, cx: &mut EventCx<'_, M>) {
         match hit {
-            Hit::Tab(tab) => self.set_tab(tab),
+            Hit::Tab(tab) => self.set_selected_index(tab),
             Hit::Band(index) => {
                 self.selected_band = Some(index);
             }
@@ -842,7 +842,7 @@ impl<M: 'static> WidgetImpl<M> for ToolBandCustomize<M> {
         } else {
             match event.key {
                 Key::Tab => {
-                    self.set_tab(1 - self.tab);
+                    self.set_selected_index(1 - self.tab);
                     cx.request_redraw();
                     true
                 }

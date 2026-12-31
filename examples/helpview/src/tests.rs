@@ -115,7 +115,7 @@ fn index_finds_keywords_and_opens_the_topics_found_dialog() {
     // Typing selects the first matching keyword without changing the list.
     h.send(Msg::IndexTyped("widg".to_owned()));
     let list = h.app().index_list;
-    assert_eq!(h.ui()[list].selection(), Some(widgets_row));
+    assert_eq!(h.ui()[list].selected(), Some(widgets_row));
     assert_eq!(h.ui()[list].len(), labels.len());
 
     // Display on a single-topic keyword navigates straight to it.
@@ -124,7 +124,7 @@ fn index_finds_keywords_and_opens_the_topics_found_dialog() {
 
     // A keyword with several topics opens Topics Found.
     h.send(Msg::IndexTyped("messages".to_owned()));
-    assert_eq!(h.ui()[list].selection(), Some(messages_row));
+    assert_eq!(h.ui()[list].selected(), Some(messages_row));
     h.send(Msg::IndexDisplay);
     let dialog = h.app().topics.as_ref().expect("the dialog is open");
     assert!(h.form_rect(dialog.form).is_some());
@@ -133,7 +133,7 @@ fn index_finds_keywords_and_opens_the_topics_found_dialog() {
     assert_eq!(h.ui()[dialog_list].item(0).caption(), "Messages and update");
 
     // Display the second topic and close the dialog.
-    h.ui()[dialog_list].select(Some(1));
+    h.ui()[dialog_list].set_selected(Some(1));
     h.send(Msg::TopicsDisplay);
     assert_eq!(topic_id(&h), "update");
     assert!(h.app().topics.is_none());
@@ -158,7 +158,7 @@ fn search_matches_words_and_honours_its_options() {
         "the page about docking ranks first"
     );
     let first = hits[0].clone();
-    h.ui()[results].select(Some(0));
+    h.ui()[results].set_selected(Some(0));
     h.send(Msg::SearchDisplay);
     assert_eq!(topic_id(&h), "docking");
     assert_eq!(h.app().hits[0], first);
@@ -316,12 +316,12 @@ fn favorites_add_display_and_remove_topics() {
     assert_eq!(h.ui()[list].text(1), "Your first window");
 
     // Display the first favorite.
-    h.ui()[list].select(Some(0));
+    h.ui()[list].set_selected(Some(0));
     h.send(Msg::FavoriteDisplay);
     assert_eq!(topic_id(&h), "button");
 
     // Remove it; the other remains.
-    h.ui()[list].select(Some(0));
+    h.ui()[list].set_selected(Some(0));
     h.send(Msg::FavoriteRemove);
     assert_eq!(h.app().favorites.len(), 1);
     assert_eq!(h.ui()[list].len(), 1);
@@ -351,7 +351,7 @@ fn renders_in_every_theme_and_the_search_highlight() {
     let results = h.app().results;
     h.ui()[search_edit].set_text("docking");
     h.send(Msg::SearchRun);
-    h.ui()[results].select(Some(0));
+    h.ui()[results].set_selected(Some(0));
     h.send(Msg::SearchDisplay);
     let layout = h.app().layout.clone().expect("a layout");
     let underline = layout.lines.iter().any(|line| {

@@ -504,12 +504,12 @@ fn colour_and_font_rows_activate_their_dialogs() {
     // Ctrl+Enter is Command+Enter on macOS, like the other editing shortcuts.
     let command = command_modifiers();
     h.ui()[grid].set_sort(PropertySort::Category);
-    h.ui()[grid].select(TINT);
+    h.ui()[grid].set_selected(TINT);
     h.render();
     h.press_key(Key::Enter, command);
     h.render();
     assert_eq!(h.app().log.last(), Some(&Msg::Activate(TINT)));
-    h.ui()[grid].select(FONT_ROW);
+    h.ui()[grid].set_selected(FONT_ROW);
     h.press_key(Key::Enter, command);
     h.render();
     assert_eq!(h.app().log.last(), Some(&Msg::Activate(FONT_ROW)));
@@ -520,7 +520,7 @@ fn spin_rows_step_while_editing() {
     let mut h = grid_harness();
     let grid = h.app().grid;
     h.ui()[grid].set_sort(PropertySort::Category);
-    h.ui()[grid].select(SPIN_ROW);
+    h.ui()[grid].set_selected(SPIN_ROW);
     h.render();
     h.press_key(Key::Enter, Modifiers::NONE);
     h.render();

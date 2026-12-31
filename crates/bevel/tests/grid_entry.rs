@@ -90,7 +90,7 @@ fn tab_and_shift_tab_walk_cells_and_past_last_asks_for_a_row() {
         "Tab past the last cell appends"
     );
     assert!(h.has_focus(grid), "the grid keeps focus while appending");
-    h.ui()[grid].select(Some((1, 0)));
+    h.ui()[grid].set_selected(Some((1, 0)));
     h.press_key(Key::Down, Modifiers::NONE);
     assert_eq!(
         h.app().log.iter().filter(|m| **m == Msg::Append).count(),
@@ -180,7 +180,7 @@ fn tab_skips_read_only_columns_and_shift_tab_leaves_from_first_cell() {
     let mut h = harness();
     let grid = h.app().grid;
     h.focus_widget(grid);
-    h.ui()[grid].select(Some((0, 0)));
+    h.ui()[grid].set_selected(Some((0, 0)));
     h.press_key(Key::Tab, Modifiers::NONE);
     assert_eq!(h.ui()[grid].caret(), Some((0, 1)));
     h.press_key(Key::Tab, Modifiers::NONE);
@@ -189,7 +189,7 @@ fn tab_skips_read_only_columns_and_shift_tab_leaves_from_first_cell() {
         Some((1, 0)),
         "Tab skips the read-only Fixed column and wraps to the next row"
     );
-    h.ui()[grid].select(Some((0, 0)));
+    h.ui()[grid].set_selected(Some((0, 0)));
     h.focus_widget(grid);
     h.press_key(Key::Tab, Modifiers::SHIFT);
     assert!(

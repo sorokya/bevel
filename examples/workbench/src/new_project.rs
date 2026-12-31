@@ -415,7 +415,7 @@ impl NewProjectDialog {
             first.get_or_insert(node);
         }
         if let Some(first) = first {
-            form.ui()[types].select(Some(first));
+            form.ui()[types].set_selected(Some(first));
         }
 
         form.add(Label::new("&Templates:").bounds(190, 6, 70, 13));
@@ -632,7 +632,7 @@ impl NewProjectDialog {
             })
             .collect();
         ui[self.templates].set_items(items);
-        ui[self.templates].select(Some(0));
+        ui[self.templates].set_selected(Some(0));
         if let Some(template) = category.templates.first() {
             ui[self.description].set_caption(template.description);
         }

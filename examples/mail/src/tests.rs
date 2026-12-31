@@ -22,7 +22,7 @@ fn select_folder(h: &mut Harness<Mail>, key: &str) {
 
 fn select_row(h: &mut Harness<Mail>, row: usize) {
     let list = h.app().list;
-    h.ui()[list].select(Some(row));
+    h.ui()[list].set_selected(Some(row));
     h.send(Msg::ListSelected(Some(row)));
 }
 
@@ -280,9 +280,9 @@ fn the_options_dialog_has_eight_tabs() {
     h.send(Msg::Options);
     let pages = h.app().options.as_ref().expect("the Options dialog").pages;
     assert_eq!(h.ui()[pages].page_count(), 8);
-    assert_eq!(h.ui()[pages].active_page(), 0);
-    h.ui()[pages].set_active_page(1);
-    assert_eq!(h.ui()[pages].active_page(), 1);
+    assert_eq!(h.ui()[pages].selected_index(), 0);
+    h.ui()[pages].set_selected_index(1);
+    assert_eq!(h.ui()[pages].selected_index(), 1);
 }
 
 #[test]

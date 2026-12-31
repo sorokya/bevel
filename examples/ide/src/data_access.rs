@@ -483,7 +483,7 @@ impl DataModel {
                 .alignment(text_alignment(column.align))
         }));
         grid.set_cells(self.cells());
-        grid.select(self.selection());
+        grid.set_selected(self.selection());
         grid
     }
 
@@ -604,7 +604,7 @@ impl DataModel {
         };
         ui[editor.list].set_items(items);
         if let Some(index) = editor.selected {
-            ui[editor.list].select(Some(index));
+            ui[editor.list].set_selected(Some(index));
         }
     }
 
@@ -619,7 +619,7 @@ impl DataModel {
                 .alignment(text_alignment(column.align))
         }));
         ui[running.grid].set_cells(self.cells());
-        ui[running.grid].select(self.selection());
+        ui[running.grid].set_selected(self.selection());
         for index in 0..NAV_BUTTONS.len() {
             ui[running.nav].set_button_enabled(index, self.nav_enabled(index));
         }
@@ -1150,9 +1150,9 @@ pub fn show_add_fields(ui: &mut Ui<Msg>, owner: FormId, data: &DataModel) -> Add
     );
     let form = form.id();
     // CB5 starts every available field selected, so OK adds them all.
-    ui[list].select(Some(0));
+    ui[list].set_selected(Some(0));
     for row in 0..candidates.len() {
-        ui[list].set_row_selected(row, true);
+        ui[list].set_selected_row(row, true);
     }
     ui.focus(list);
     AddFieldsDialog {

@@ -467,7 +467,7 @@ impl SolutionModel {
             .as_deref()
             .and_then(|key| tree.find(key))
             .or_else(|| tree.find("form1"));
-        tree.select(selected);
+        tree.set_selected(selected);
     }
 
     /// The properties the Properties window shows for a file.
@@ -786,15 +786,15 @@ impl AddReferenceDialog {
             .collect();
         ui[self.selected].set_items(items);
         if self.chosen.is_empty() {
-            ui[self.selected].select(None);
+            ui[self.selected].set_selected(None);
         } else {
-            ui[self.selected].select(Some(self.chosen.len() - 1));
+            ui[self.selected].set_selected(Some(self.chosen.len() - 1));
         }
     }
 
     /// Adds every highlighted component on the active tab to Selected Components.
     pub fn select_highlighted(&mut self, ui: &mut Ui<Msg>) {
-        let tab = ui[self.pages].active_page();
+        let tab = ui[self.pages].selected_index();
         let tab_kind = ReferenceTab::ALL[tab.min(2)];
         let rows = ui[self.lists[tab.min(2)]].selected_rows();
         let (type_name, source) = match tab_kind {

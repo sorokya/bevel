@@ -206,7 +206,7 @@ fn right_click_places_the_caret_and_keeps_a_selection_under_the_pointer() {
         .chars()
         .count();
     let end = start + "and another".chars().count();
-    h.ui()[memo].select(start, end);
+    h.ui()[memo].set_selection(start, end);
     let inside = point_on(&mut h, text, "another", 0);
     h.right_click(inside);
     let _ = h.render();

@@ -95,7 +95,7 @@ impl Application for GridApp {
         for column in columns() {
             big = big.column(column);
         }
-        big.select(Some((0, 0)));
+        big.set_selected(Some((0, 0)));
         let big = form.add(big);
         GridApp {
             log: Vec::new(),
@@ -275,7 +275,7 @@ fn grid_hit_test_and_cell_context_menu() {
 
     // Shift+F10 / Menu key use the caret cell.
     h.focus_widget(grid);
-    h.ui()[grid].select(Some((1, 2)));
+    h.ui()[grid].set_selected(Some((1, 2)));
     h.render();
     h.press_key(Key::F(10), Modifiers::SHIFT);
     let last = h.app().log.last().cloned().expect("a context message");
@@ -359,7 +359,7 @@ fn selecting_a_grid_cell_scrolls_it_into_view_immediately() {
     let font = h.ui().font().cloned();
     let metrics = h.ui().theme_metrics();
     let log_before = h.app().log.len();
-    h.ui()[big].select(Some((99_000, 3)));
+    h.ui()[big].set_selected(Some((99_000, 3)));
     assert_eq!(h.ui()[big].caret(), Some((99_000, 3)));
     let local = Point::new(2 + 22 + 10, 2 + 24 + 12);
     let top = h.ui()[big]
@@ -391,9 +391,9 @@ fn grid_select_keeps_horizontal_offset_zero_for_a_partial_last_column() {
     h.render();
     let font = h.ui().font().cloned();
     let metrics = h.ui().theme_metrics();
-    h.ui()[grid].select(Some((0, 0)));
+    h.ui()[grid].set_selected(Some((0, 0)));
     assert_eq!(h.ui()[grid].horizontal_offset(), 0);
-    h.ui()[grid].select(Some((1, 1)));
+    h.ui()[grid].set_selected(Some((1, 1)));
     assert_eq!(
         h.ui()[grid].horizontal_offset(),
         0,
@@ -422,7 +422,7 @@ fn grid_select_scrolls_a_left_cell_back_into_view() {
     h.render();
     let font = h.ui().font().cloned();
     let metrics = h.ui().theme_metrics();
-    h.ui()[grid].select(Some((0, 3)));
+    h.ui()[grid].set_selected(Some((0, 3)));
     assert_eq!(
         h.ui()[grid].horizontal_offset(),
         56,
@@ -434,7 +434,7 @@ fn grid_select_scrolls_a_left_cell_back_into_view() {
         Some((0, 1)),
         "column A is left of the viewport"
     );
-    h.ui()[grid].select(Some((0, 0)));
+    h.ui()[grid].set_selected(Some((0, 0)));
     assert_eq!(h.ui()[grid].horizontal_offset(), 0);
     assert_eq!(
         h.ui()[grid].hit_test(local, font.as_ref(), &metrics),
@@ -451,7 +451,7 @@ fn grid_select_aligns_a_wide_cell_at_its_left_edge() {
     // Partially visible wide cell: leave the offset alone.
     let (partial_form, partial) = scroll_grid(&mut h, 240, 200, &[("A", 100), ("Wide", 300)]);
     h.render();
-    h.ui()[partial].select(Some((0, 1)));
+    h.ui()[partial].set_selected(Some((0, 1)));
     assert_eq!(
         h.ui()[partial].horizontal_offset(),
         0,
@@ -465,7 +465,7 @@ fn grid_select_aligns_a_wide_cell_at_its_left_edge() {
     h.render();
     let font = h.ui().font().cloned();
     let metrics = h.ui().theme_metrics();
-    h.ui()[grid].select(Some((0, 1)));
+    h.ui()[grid].set_selected(Some((0, 1)));
     assert_eq!(
         h.ui()[grid].horizontal_offset(),
         250,
@@ -493,7 +493,7 @@ fn programmatic_changes_are_silent() {
         grid.set_row_height(0, 30);
         grid.set_sort_indicator(Some((1, false)));
         grid.set_insert_row(Some(1));
-        grid.select(Some((1, 1)));
+        grid.set_selected(Some((1, 1)));
     }
     h.render();
     assert!(h.app().log.is_empty());
@@ -772,7 +772,7 @@ fn reset_editor(h: &mut Harness<EditorApp>, cell: (usize, usize)) {
     let grid = h.app().grid;
     h.send(EditorMsg::Reset);
     h.focus_widget(grid);
-    h.ui()[grid].select(Some(cell));
+    h.ui()[grid].set_selected(Some(cell));
     h.render();
 }
 
@@ -844,7 +844,7 @@ fn built_in_editors_still_work_in_other_columns() {
     h.focus_widget(grid);
 
     // The text column keeps its embedded editor.
-    h.ui()[grid].select(Some((0, 2)));
+    h.ui()[grid].set_selected(Some((0, 2)));
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.ui()[grid].editing(), Some((0, 2)));
     h.type_text("42");
@@ -854,13 +854,13 @@ fn built_in_editors_still_work_in_other_columns() {
     assert!(h.app().log.contains(&EditorMsg::Edit(0, 2, "42".into())));
 
     // The check column toggles.
-    h.ui()[grid].select(Some((0, 3)));
+    h.ui()[grid].set_selected(Some((0, 3)));
     h.press_key(Key::Space, Modifiers::NONE);
     assert_eq!(h.ui()[grid].cell(0, 3), "False");
     assert!(h.app().log.contains(&EditorMsg::Edit(0, 3, "False".into())));
 
     // The combo column still opens its menu list on Alt+Down.
-    h.ui()[grid].select(Some((0, 4)));
+    h.ui()[grid].set_selected(Some((0, 4)));
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.ui()[grid].editing(), Some((0, 4)));
     h.press_key(Key::Down, Modifiers::ALT);
@@ -874,7 +874,7 @@ fn app_editor_pick_list_picks_a_value_into_the_cell() {
     let grid = h.app().grid;
     let pick = h.app().pick;
     h.focus_widget(grid);
-    h.ui()[grid].select(Some((1, 1)));
+    h.ui()[grid].set_selected(Some((1, 1)));
     h.press_key(Key::F(2), Modifiers::NONE);
     assert!(h.ui()[pick].is_open());
     assert!(matches!(
@@ -895,7 +895,7 @@ fn grid_images_and_app_editor_render_in_every_theme() {
     let mut h = editor_harness();
     let grid = h.app().grid;
     h.focus_widget(grid);
-    h.ui()[grid].select(Some((1, 1)));
+    h.ui()[grid].set_selected(Some((1, 1)));
     h.ui().set_scheme(Scheme::windows_classic());
     h.assert_snapshot("grid_images_classic");
     #[cfg(feature = "theme-xp")]

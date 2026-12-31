@@ -2213,7 +2213,7 @@ impl Application for ResourceEditor {
                 if let (Some(row), Some(grid)) =
                     (captured_row, self.docs.get(index).and_then(|doc| doc.grid))
                 {
-                    ui[grid].select(Some((row, 1)));
+                    ui[grid].set_selected(Some((row, 1)));
                     ui.focus(grid);
                 }
                 self.capturing = None;

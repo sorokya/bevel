@@ -170,12 +170,12 @@ impl<M: 'static> SpinEdit<M> {
 
     /// Moves the caret to the char `index` without selecting, silently.
     pub fn set_caret(&mut self, index: usize) {
-        self.edit.select(index, index);
+        self.edit.set_selection(index, index);
     }
 
     /// Selects the char range `anchor`..`caret`, silently.
-    pub fn select(&mut self, anchor: usize, caret: usize) {
-        self.edit.select(anchor, caret);
+    pub fn set_selection(&mut self, anchor: usize, caret: usize) {
+        self.edit.set_selection(anchor, caret);
     }
 
     /// The current value.
@@ -367,7 +367,7 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
         let text = self.value.to_string();
         if self.edit.text() != text {
             self.edit.set_text(text);
-            self.edit.select(selection.0, selection.1);
+            self.edit.set_selection(selection.0, selection.1);
         }
         if result == TextCommit::Changed {
             self.report(cx);

@@ -205,13 +205,13 @@ impl Application for Widgets {
         let list = form.add(
             ListBox::new()
                 .items((0..20).map(|i| format!("Item {i}")))
-                .selected(1)
+                .with_selected(1)
                 .bounds(8, 142, 130, 100),
         );
         form.add(
             ListBox::new()
                 .items((0..6).map(|i| format!("Off {i}")))
-                .selected(2)
+                .with_selected(2)
                 .enabled(false)
                 .bounds(144, 142, 130, 60),
         );
@@ -219,14 +219,14 @@ impl Application for Widgets {
             ComboBox::new()
                 .style(DropDownList)
                 .items((0..10).map(|i| format!("Choice {i}")))
-                .selected(1)
+                .with_selected(1)
                 .bounds(144, 208, 130, 22),
         );
         form.add(
             ComboBox::new()
                 .style(DropDownList)
                 .items(["Off", "Two"])
-                .selected(0)
+                .with_selected(0)
                 .enabled(false)
                 .bounds(144, 236, 130, 22),
         );
@@ -528,7 +528,7 @@ fn capture_widgets(h: &mut Harness<Widgets>) {
     h.render();
     h.ui()[radio_pressed].set_enabled(true);
 
-    h.ui()[edit].select(0, 4);
+    h.ui()[edit].set_selection(0, 4);
     h.focus_widget(edit);
     h.render();
 
@@ -550,11 +550,11 @@ fn capture_widgets(h: &mut Harness<Widgets>) {
     h.render();
     h.pointer_move(Point::new(page_rect.x + 110, page_rect.y + 8));
     h.render();
-    h.ui()[pages].set_active_page(1);
+    h.ui()[pages].set_selected_index(1);
     h.render();
     h.pointer_move(Point::new(page_rect.x + 20, page_rect.y + 8));
     h.render();
-    h.ui()[pages].set_active_page(2);
+    h.ui()[pages].set_selected_index(2);
     h.render();
     let tab_rect = h.widget_rect(tabs).expect("the tabs are shown");
     h.pointer_move(Point::new(tab_rect.x + 55, tab_rect.y + 8));
@@ -625,16 +625,16 @@ fn capture_widgets(h: &mut Harness<Widgets>) {
     // text editor's field and an open drop-down's list.
     h.render();
     h.focus_widget(grid);
-    h.ui()[grid].select(PropertyId::new(0));
+    h.ui()[grid].set_selected(PropertyId::new(0));
     h.press_key(Key::Enter, Modifiers::NONE);
     h.render();
     h.press_key(Key::Escape, Modifiers::NONE);
-    h.ui()[grid].select(PropertyId::new(2));
+    h.ui()[grid].set_selected(PropertyId::new(2));
     h.press_key(Key::Down, Modifiers::ALT);
     h.render();
     h.press_key(Key::Escape, Modifiers::NONE);
     h.render();
-    h.ui()[grid].select(PropertyId::new(4));
+    h.ui()[grid].set_selected(PropertyId::new(4));
     h.press_key(Key::Down, Modifiers::ALT);
     h.render();
     h.press_key(Key::Escape, Modifiers::NONE);
@@ -676,7 +676,7 @@ fn capture_widgets(h: &mut Harness<Widgets>) {
     // Lists: a selected row and a disabled field.
     h.focus_widget(list);
     h.render();
-    h.ui()[list_view].select(Some(0));
+    h.ui()[list_view].set_selected(Some(0));
     h.render();
 
     // Tree: closed, open, selected and the dotted line.
@@ -687,7 +687,7 @@ fn capture_widgets(h: &mut Harness<Widgets>) {
     h.ui()[tree_handle]
         .add_child(root, TreeNode::new("Child two"))
         .expect("the root takes children");
-    h.ui()[tree_handle].select(Some(root));
+    h.ui()[tree_handle].set_selected(Some(root));
     h.render();
     h.ui()[tree_handle].expand(root);
     h.render();

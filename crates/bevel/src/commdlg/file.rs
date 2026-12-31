@@ -526,7 +526,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
             ComboBox::<M>::new()
                 .style(ComboStyle::DropDownList)
                 .items(filters)
-                .selected(options.filter_index)
+                .with_selected(options.filter_index)
                 .drop_down_count(10)
                 .bounds(field_x, filter_y, field_w, 22)
                 .anchors(Anchors::LEFT | Anchors::RIGHT | Anchors::BOTTOM)
@@ -546,7 +546,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
                 ComboBox::<M>::new()
                     .style(ComboStyle::DropDownList)
                     .items(file_strings.encodings.clone())
-                    .selected(0)
+                    .with_selected(0)
                     .drop_down_count(4)
                     .bounds(field_x, encoding_y, field_w, 22)
                     .anchors(Anchors::LEFT | Anchors::RIGHT | Anchors::BOTTOM),
@@ -864,13 +864,13 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
                 }
             }
             list.set_items(items);
-            list.select(None);
+            list.set_selected(None);
         }
         self.selected = None;
         if count == 0 {
             // Keep the list scroll position at the top for an empty folder.
             if let Some(list) = ui.get(self.list) {
-                list.select(None);
+                list.set_selected(None);
             }
         }
     }
@@ -892,7 +892,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
             {
                 self.selected = Some(row);
                 if let Some(list) = ui.get(self.list) {
-                    list.select(Some(row));
+                    list.set_selected(Some(row));
                 }
                 if let Some(combo) = ui.get(self.name) {
                     combo.set_text(name);

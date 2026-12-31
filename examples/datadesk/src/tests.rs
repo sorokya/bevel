@@ -80,7 +80,7 @@ fn opens_on_the_customers_table() {
     assert_eq!(h.ui()[props].rows()[2].display_text(), "C-1001");
     let tree = h.app().tree;
     assert!(
-        h.ui()[tree].selection().is_some(),
+        h.ui()[tree].selected().is_some(),
         "the tree shows the table"
     );
     h.assert_snapshot("datadesk");
@@ -397,7 +397,7 @@ fn find_selects_matching_cells_and_wraps() {
     );
 
     // From the last cell the search wraps to the first match.
-    h.ui()[grid].select(Some((479, 6)));
+    h.ui()[grid].set_selected(Some((479, 6)));
     h.send(Msg::ShowFind);
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.ui()[grid].caret(), Some((0, 1)));

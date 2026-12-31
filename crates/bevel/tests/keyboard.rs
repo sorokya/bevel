@@ -566,7 +566,7 @@ fn accelerators_run_after_text_controls_by_default() {
     h.press_key(Key::Char('z'), command);
     assert_eq!(h.ui()[edit].text(), "abc", "the edit's local undo ran");
     assert!(h.app().log.is_empty(), "the menu Undo did not fire");
-    h.ui()[edit].select(0, 3);
+    h.ui()[edit].set_selection(0, 3);
     h.press_key(Key::Char('c'), command);
     assert_eq!(h.clipboard(), "abc");
     assert!(h.app().log.is_empty(), "the menu Copy did not fire");
@@ -614,7 +614,7 @@ fn accelerators_first_routes_undo_to_the_menu() {
     assert_eq!(h.ui()[edit].text(), "abcd");
 
     // Ctrl+C stays with the edit even though the menu has a Copy shortcut.
-    h.ui()[edit].select(0, 4);
+    h.ui()[edit].set_selection(0, 4);
     h.set_clipboard("");
     h.press_key(Key::Char('c'), command);
     assert_eq!(h.clipboard(), "abcd");
@@ -1015,12 +1015,12 @@ fn esc_clicks_cancel_for_every_focusable_widget_when_idle() {
                 ComboBox::new()
                     .style(ComboStyle::DropDownList)
                     .items(["One", "Two"])
-                    .selected(0),
+                    .with_selected(0),
             ),
             EscWidget::ListBox => check_esc_clicks_cancel(
                 &mut h,
                 case.name(),
-                ListBox::new().items(["One", "Two"]).selected(0),
+                ListBox::new().items(["One", "Two"]).with_selected(0),
             ),
             EscWidget::ListViewReport => check_esc_clicks_cancel(
                 &mut h,

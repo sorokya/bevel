@@ -498,7 +498,7 @@ impl NewItemsDialog {
         }
         self.page = page;
         if let Some(control) = ui.get(self.pages) {
-            control.set_active_page(page);
+            control.set_selected_index(page);
         }
         self.sync_access(ui);
     }

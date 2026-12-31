@@ -361,10 +361,10 @@ fn properties_tabs_show_styles_children_and_process() {
     let props = h.app().properties.as_ref().expect("the property dialog");
     let pages = props.pages;
     assert_eq!(h.ui()[pages].page_count(), PROPERTY_TABS.len());
-    assert_eq!(h.ui()[pages].active_page(), 0);
+    assert_eq!(h.ui()[pages].selected_index(), 0);
 
     h.send(Msg::PropertiesTab(1));
-    assert_eq!(h.ui()[pages].active_page(), 1);
+    assert_eq!(h.ui()[pages].selected_index(), 1);
     let styles = h.app().properties.as_ref().expect("properties").styles;
     let style_rows: Vec<String> = (0..h.ui()[styles].len())
         .map(|row| h.ui()[styles].text(row))

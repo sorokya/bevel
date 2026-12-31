@@ -643,7 +643,7 @@ impl Application for Sheet {
 fn sheet(scale: u32) -> Harness<Sheet> {
     let mut h = Harness::<Sheet>::with_scale(380, 280, scale).expect("a GPU adapter");
     let wrapped = h.app().wrapped;
-    h.ui()[wrapped].select(0, 24);
+    h.ui()[wrapped].set_selection(0, 24);
     h.focus_widget(wrapped);
     h
 }
@@ -678,7 +678,7 @@ mod xp {
             .set_theme(Theme::xp().expect("the embedded XP theme loads"));
         h.ui().set_keyboard_cues(KeyboardCues::Always);
         let wrapped = h.app().wrapped;
-        h.ui()[wrapped].select(0, 24);
+        h.ui()[wrapped].set_selection(0, 24);
         h.focus_widget(wrapped);
         h
     }
@@ -718,7 +718,7 @@ mod vista {
             .set_theme(Theme::vista().expect("the embedded Vista theme loads"));
         h.ui().set_keyboard_cues(KeyboardCues::Always);
         let wrapped = h.app().wrapped;
-        h.ui()[wrapped].select(0, 24);
+        h.ui()[wrapped].set_selection(0, 24);
         h.focus_widget(wrapped);
         h
     }

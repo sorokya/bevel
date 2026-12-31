@@ -2178,7 +2178,7 @@ impl Workbench {
     /// Rebuilds the Class View from the live Form1.cs outline, keeping the selected key.
     fn refresh_class_view(&mut self, ui: &mut Ui<Msg>) {
         let selected = ui[self.class_view]
-            .selection()
+            .selected()
             .and_then(|node| ui[self.class_view].key(node).map(str::to_owned));
         let tree = &mut ui[self.class_view];
         tree.clear();
@@ -2249,7 +2249,7 @@ impl Workbench {
         if let Some(key) = selected
             && let Some(node) = tree.find(&key)
         {
-            tree.select(Some(node));
+            tree.set_selected(Some(node));
         }
     }
 
@@ -2334,7 +2334,7 @@ impl Workbench {
         }
         self.refresh_inspector(ui);
         if self.class_selection.is_some() {
-            ui[self.properties].select(prop::CLASS_NAME);
+            ui[self.properties].set_selected(prop::CLASS_NAME);
         }
         ui[self.status].set_text(
             0,
@@ -2372,7 +2372,7 @@ impl Workbench {
             + column;
         ui.activate_panel(self.code_doc);
         ui[self.code].set_caret(offset);
-        ui[self.code].select(offset, offset + length);
+        ui[self.code].set_selection(offset, offset + length);
         ui.focus(self.code);
         self.update_position(ui);
         ui[self.status].set_text(0, format!("Form1.cs ({line}, {})", column + 1));
@@ -2410,7 +2410,7 @@ impl Workbench {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Active Project", "Selected Components"])
-                .selected(self.browser_scope.min(1))
+                .with_selected(self.browser_scope.min(1))
                 .bounds(62, 4, 190, 21)
                 .on_change(Msg::BrowserScope),
         );
@@ -2470,7 +2470,7 @@ impl Workbench {
             return;
         };
         let selected = ui[browser.tree]
-            .selection()
+            .selected()
             .and_then(|node| ui[browser.tree].key(node).map(str::to_owned));
         let tree = &mut ui[browser.tree];
         tree.clear();
@@ -2499,7 +2499,7 @@ impl Workbench {
         if let Some(key) = selected
             && let Some(node) = tree.find(&key)
         {
-            tree.select(Some(node));
+            tree.set_selected(Some(node));
         }
     }
 
@@ -2508,7 +2508,7 @@ impl Workbench {
             return;
         };
         let key = ui[browser.tree]
-            .selection()
+            .selected()
             .and_then(|node| ui[browser.tree].key(node).map(str::to_owned));
         let Some(key) = key else {
             return;
@@ -2543,7 +2543,7 @@ impl Workbench {
             })
             .collect();
         ui[browser.members].set_items(items);
-        ui[browser.members].select(None);
+        ui[browser.members].set_selected(None);
         self.show_browser_description(ui, ty.signature, ty.summary);
         ui[self.status].set_text(0, ty.full_name);
     }
@@ -2596,7 +2596,7 @@ impl Workbench {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Active Project", "Selected Components", "All Components"])
-                .selected(2)
+                .with_selected(2)
                 .bounds(12, 78, 396, 21),
         );
         let match_case = form.add(CheckBox::new("Match &case").bounds(12, 110, 120, 17));
@@ -2629,7 +2629,7 @@ impl Workbench {
             return;
         };
         let query = ui[dialog.what].text().trim().to_owned();
-        let scope = ui[dialog.look_in].selection().unwrap_or(2);
+        let scope = ui[dialog.look_in].selected().unwrap_or(2);
         let match_case = ui[dialog.match_case].is_checked();
         let whole_word = ui[dialog.whole_word].is_checked();
         if query.is_empty() {
@@ -3006,7 +3006,7 @@ impl Workbench {
         let Some(key) = ui[self.solution].key(node).map(str::to_owned) else {
             return false;
         };
-        ui[self.solution].select(Some(node));
+        ui[self.solution].set_selected(Some(node));
         self.solution_model.selected = Some(key.clone());
         let Some(kind) = self.solution_model.kind(&key) else {
             return false;
@@ -3087,7 +3087,7 @@ impl Workbench {
                 .clone()
                 .or_else(|| {
                     ui[self.solution]
-                        .selection()
+                        .selected()
                         .and_then(|node| ui[self.solution].key(node).map(str::to_owned))
                 })
                 .unwrap_or_default()
@@ -3240,7 +3240,7 @@ impl Workbench {
         {
             let name = file.name.clone();
             ui[self.object_box].set_items([name]);
-            ui[self.object_box].select(Some(0));
+            ui[self.object_box].set_selected(Some(0));
             ui[self.properties].set_sort(bevel::PropertySort::Category);
             ui[self.properties].set_rows(self.property_rows());
             return;
@@ -3251,7 +3251,7 @@ impl Workbench {
             .components
             .iter()
             .position(|component| component.kind == Kind::MainMenu);
-        ui[self.object_box].select(if self.class_selection.is_some() {
+        ui[self.object_box].set_selected(if self.class_selection.is_some() {
             None
         } else if self.menu_selection.is_some() {
             menu_component
@@ -3282,7 +3282,7 @@ impl Workbench {
             vec![self.components[index].id]
         };
         self.refresh_inspector(ui);
-        ui[self.properties].select(prop::NAME);
+        ui[self.properties].set_selected(prop::NAME);
         self.sync_selection(ui);
         self.sync_design(ui);
         self.refresh_edit_menu(ui);
@@ -3813,7 +3813,7 @@ impl Workbench {
                     DesignItem::control(component.id, rect, widget)
                 }
             }
-            .tab_index(component.tab_index)
+            .with_tab_order(component.tab_index)
             .tab_assigned(self.tab_assigned.contains(&component.id))
             .locked(component.locked);
             items.push(item);
@@ -4628,7 +4628,7 @@ impl Workbench {
         if errors > 0 {
             self.task_filter_index = 0;
             if let Some(filter) = self.task_filter {
-                ui[filter].select(Some(0));
+                ui[filter].set_selected(Some(0));
             }
         }
         self.refresh_task_list(ui);
@@ -4641,7 +4641,7 @@ impl Workbench {
                     .get(index)
                     .is_some_and(|task| task.build && task.kind == "Error")
             }) {
-                ui[self.task_list].select(Some(first));
+                ui[self.task_list].set_selected(Some(first));
             }
             ui[self.status].set_text(0, "Build failed");
             log::info!(target: "workbench", "Build failed");
@@ -4681,7 +4681,7 @@ impl Workbench {
                 task.build && task.line == diagnostic.line && task.column == diagnostic.column
             })
         }) {
-            ui[self.task_list].select(Some(row));
+            ui[self.task_list].set_selected(Some(row));
         }
         ui[self.status].set_text(
             0,
@@ -4839,7 +4839,7 @@ impl Workbench {
         self.refresh_find_results(ui);
         ui.show_panel(self.find_panel);
         ui.activate_panel(self.find_panel);
-        ui[self.find_list].select(None);
+        ui[self.find_list].set_selected(None);
         // The totals belong to the result pane; the status bar only acknowledges the search.
         ui[self.status].set_text(0, "Search complete");
     }
@@ -4926,13 +4926,13 @@ impl Workbench {
             .iter()
             .position(|mapped| *mapped == Some(index))
         {
-            ui[self.find_list].select(Some(row));
+            ui[self.find_list].set_selected(Some(row));
         }
         if hit.file == "Form1.cs" {
             let offset = offset_of(ui[self.code].text(), hit.line, hit.column);
             ui.activate_panel(self.code_doc);
             ui[self.code].set_caret(offset);
-            ui[self.code].select(offset + hit.length, offset);
+            ui[self.code].set_selection(offset + hit.length, offset);
             ui.focus(self.code);
             self.update_position(ui);
             ui[self.status].set_text(0, format!("Form1.cs ({}, {})", hit.line, hit.column + 1));
@@ -4946,7 +4946,7 @@ impl Workbench {
         let offset = offset_of(&text, hit.line, hit.column);
         ui.activate_panel(panel);
         ui[memo].set_caret(offset);
-        ui[memo].select(offset + hit.length, offset);
+        ui[memo].set_selection(offset + hit.length, offset);
         ui.focus(memo);
         ui[self.status].set_text(1, format!("Ln {}, Col {}", hit.line, hit.column + 1));
         ui[self.status].set_text(
@@ -4979,7 +4979,7 @@ impl Workbench {
         let offset = line_offset(line) + column;
         ui.activate_panel(self.code_doc);
         ui[self.code].set_caret(offset);
-        ui[self.code].select(offset, offset);
+        ui[self.code].set_selection(offset, offset);
         ui.focus(self.code);
         self.update_position(ui);
         ui[self.status].set_text(0, format!("Form1.cs ({line}, {})", column + 1));
@@ -5169,7 +5169,7 @@ impl Workbench {
         };
         match find_next(&text, from, &request) {
             Some(found) => {
-                ui[self.code].select(found.start, found.end);
+                ui[self.code].set_selection(found.start, found.end);
                 ui.focus(self.code);
                 let message = if found.wrapped {
                     "Find: search wrapped"
@@ -5216,7 +5216,7 @@ impl Workbench {
             replaced.push_str(&text[end..]);
             ui[self.code].set_text(replaced);
             let caret = start + request.replace.len();
-            ui[self.code].select(caret, caret);
+            ui[self.code].set_selection(caret, caret);
             self.replace_request(request, FindAction::FindNext, ui);
             return;
         }
@@ -5613,9 +5613,9 @@ impl Workbench {
             .breakpoint_selected
             .min(self.debugger.breakpoints.len().saturating_sub(1));
         if self.debugger.breakpoints.is_empty() {
-            ui[self.breakpoints_grid].select(None);
+            ui[self.breakpoints_grid].set_selected(None);
         } else {
-            ui[self.breakpoints_grid].select(Some((self.breakpoint_selected, 0)));
+            ui[self.breakpoints_grid].set_selected(Some((self.breakpoint_selected, 0)));
         }
 
         if let Ok(mut values) = self.hover_values.lock() {
@@ -5990,7 +5990,7 @@ impl Workbench {
     /// Opens the table under the selected Server Explorer node in a read-only grid document.
     fn open_server_table(&mut self, ui: &mut Ui<Msg>) {
         let key = ui[self.server.tree]
-            .selection()
+            .selected()
             .and_then(|node| ui[self.server.tree].key(node).map(str::to_owned));
         let Some(table) = key
             .as_deref()
@@ -6016,7 +6016,7 @@ impl Workbench {
                 ui[self.status].set_text(0, "Macro Explorer");
             }
             macro_explorer::Event::Activate => {
-                let Some(node) = ui[self.macro_explorer.tree].selection() else {
+                let Some(node) = ui[self.macro_explorer.tree].selected() else {
                     return;
                 };
                 if let Some(lines) = self.macro_explorer.run(ui, node) {
@@ -6757,7 +6757,7 @@ impl Application for Workbench {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Build Error tasks", "All Tasks", "Comment", "Task"])
-                .selected(1)
+                .with_selected(1)
                 .align(Align::Top)
                 .on_change(|index| Msg::TaskFilter(index.unwrap_or(0))),
         );
@@ -7103,7 +7103,7 @@ impl Application for Workbench {
         ui.activate_panel(solution_panel);
 
         app.refresh_inspector(ui);
-        ui[properties].select(prop::NAME);
+        ui[properties].set_selected(prop::NAME);
         app.redraw_start(ui);
         app.sync_design(ui);
         app.sync_designer_chrome(ui);
@@ -7789,7 +7789,7 @@ impl Workbench {
             Msg::BrowserScope(scope) => {
                 self.browser_scope = scope.unwrap_or(0);
                 if let Some(browser) = &self.object_browser {
-                    ui[browser.browse].select(Some(self.browser_scope.min(1)));
+                    ui[browser.browse].set_selected(Some(self.browser_scope.min(1)));
                 }
                 self.populate_browser_tree(ui);
                 if let Some(browser) = &self.object_browser {
@@ -7799,7 +7799,7 @@ impl Workbench {
             }
             Msg::BrowserTree(node) => {
                 if let (Some(node), Some(browser)) = (node, &self.object_browser) {
-                    ui[browser.tree].select(Some(node));
+                    ui[browser.tree].set_selected(Some(node));
                 }
                 self.browser_selected(ui);
             }
@@ -7814,7 +7814,7 @@ impl Workbench {
             }
             Msg::SymbolActivated(index) => self.symbol_activated(ui, index),
             Msg::TaskActivated(row) => {
-                ui[self.task_list].select(Some(row));
+                ui[self.task_list].set_selected(Some(row));
                 if let Some(task) = self
                     .task_rows
                     .get(row)

@@ -431,7 +431,7 @@ impl Application for Spy {
                 .find(|(_, hwnd)| *hwnd == EDITOR_FRAME)
                 .map(|(node, _)| *node)
             {
-                ui[tree].select(Some(node));
+                ui[tree].set_selected(Some(node));
             }
             ui.focus(tree);
         }
@@ -527,7 +527,7 @@ impl Application for Spy {
             Msg::PropertiesTab(index) => {
                 if let Some(props) = &self.properties {
                     let pages = props.pages;
-                    ui[pages].set_active_page(index);
+                    ui[pages].set_selected_index(index);
                 }
             }
             Msg::PropertiesSync => {
@@ -550,7 +550,7 @@ impl Application for Spy {
             Msg::OptionsTab(index) => {
                 if let Some(options) = &self.options {
                     let pages = options.pages;
-                    ui[pages].set_active_page(index);
+                    ui[pages].set_selected_index(index);
                 }
             }
             Msg::OptionsGroup(group, on) => {
@@ -595,7 +595,7 @@ impl Application for Spy {
                 if let Some(options) = &self.options {
                     ui[options.one_process].set_checked(true);
                     let row = self.option_process.unwrap_or(0);
-                    ui[options.processes].select(Some(row));
+                    ui[options.processes].set_selected(Some(row));
                 }
             }
             Msg::OptionsProcessPicked(row) => {
@@ -2013,7 +2013,7 @@ impl Spy {
         );
         ui[process_list].set_items(names);
         if let Some(row) = self.option_process {
-            ui[process_list].select(Some(row));
+            ui[process_list].set_selected(Some(row));
         }
         self.options = Some(OptionsDialog {
             form: form_id,

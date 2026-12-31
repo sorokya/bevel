@@ -115,7 +115,7 @@ impl ProjectOptionsDialog {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(names)
-                .selected(
+                .with_selected(
                     state
                         .main_form
                         .min(state.auto_create.len().saturating_sub(1)),
@@ -137,7 +137,7 @@ impl ProjectOptionsDialog {
             page,
             ListBox::new()
                 .items(state.auto_create.clone())
-                .selected(0)
+                .with_selected(0)
                 .bounds(14, 50, 184, 258),
         );
         let available_list = form.add_to(
@@ -407,7 +407,7 @@ impl ProjectOptionsDialog {
                 page,
                 ComboBox::new()
                     .items([value])
-                    .selected(0)
+                    .with_selected(0)
                     .bounds(104, y, 264, 21),
             );
             form.add_to(page, Button::new("...").bounds(374, y, 26, 21));
@@ -463,7 +463,7 @@ impl ProjectOptionsDialog {
             page,
             ListBox::new()
                 .items(["rtl", "vcl", "vcldb", "bevel"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(20, 94, 386, 138),
         );
         form.add_to(
@@ -497,7 +497,7 @@ impl ProjectOptionsDialog {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Default assembler", "External assembler"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(94, 64, 220, 21),
         );
 
@@ -616,7 +616,7 @@ impl ProjectOptionsDialog {
         if from.is_empty() {
             return;
         }
-        let selected = ui[from_handle].selection().unwrap_or(0).min(from.len() - 1);
+        let selected = ui[from_handle].selected().unwrap_or(0).min(from.len() - 1);
         let moved: Vec<String> = if all {
             std::mem::take(from)
         } else {
@@ -626,10 +626,10 @@ impl ProjectOptionsDialog {
         ui[from_handle].set_items(from.clone());
         ui[to_handle].set_items(to.clone());
         if !from.is_empty() {
-            ui[from_handle].select(Some(selected.min(from.len() - 1)));
+            ui[from_handle].set_selected(Some(selected.min(from.len() - 1)));
         }
         if !to.is_empty() {
-            ui[to_handle].select(Some(to.len() - 1));
+            ui[to_handle].set_selected(Some(to.len() - 1));
         }
         self.sync_main_form(ui);
     }
@@ -640,7 +640,7 @@ impl ProjectOptionsDialog {
         }
         self.page = page;
         if let Some(control) = ui.get(self.pages) {
-            control.set_active_page(page);
+            control.set_selected_index(page);
         }
     }
 
@@ -652,7 +652,7 @@ impl ProjectOptionsDialog {
             .min(self.state.auto_create.len().saturating_sub(1));
         if let Some(combo) = ui.get(self.main_form) {
             combo.set_items(self.state.auto_create.clone());
-            combo.select(Some(self.state.main_form));
+            combo.set_selected(Some(self.state.main_form));
         }
     }
 }

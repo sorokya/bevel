@@ -345,7 +345,7 @@ impl<M: 'static> PickList<M> {
     }
 
     /// Selects `row` (an index into the app's rows) without sending a message.
-    pub fn select(&mut self, row: Option<usize>) {
+    pub fn set_selected(&mut self, row: Option<usize>) {
         let row = row.filter(|row| *row < self.rows.len() && self.selectable(*row));
         self.selected = row;
         if self.open {

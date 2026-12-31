@@ -1637,7 +1637,7 @@ impl Reports {
         {
             selected = ui[tree].find(&format!("band-{b}"));
         }
-        ui[tree].select(selected);
+        ui[tree].set_selected(selected);
     }
 
     fn sync_properties(&mut self, ui: &mut Ui<Msg>) {
@@ -2489,7 +2489,7 @@ impl Reports {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(Paper::ALL.iter().map(|p| p.name()))
-                .selected(
+                .with_selected(
                     Paper::ALL
                         .iter()
                         .position(|p| *p == draft.paper)
@@ -2614,7 +2614,7 @@ impl Reports {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(Numbering::ALL.iter().map(|n| n.name()))
-                .selected(draft.numbering.index())
+                .with_selected(draft.numbering.index())
                 .bounds(20, 94, 150, 21)
                 .on_change(|row| Msg::SettingsNumbering(row.unwrap_or(1))),
         );

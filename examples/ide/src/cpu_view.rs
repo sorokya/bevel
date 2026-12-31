@@ -388,7 +388,7 @@ impl CpuWindow {
         } else if ui[self.disassembly].selection() != (start, end) {
             // CB5 draws a non-breakpoint current instruction as a selected row: navy with
             // white text, plus the green arrow in the gutter.
-            ui[self.disassembly].select(start, end);
+            ui[self.disassembly].set_selection(start, end);
         }
     }
 
@@ -696,7 +696,7 @@ impl CpuWindow {
         let text = ui[self.disassembly].text().to_owned();
         let start = line_start(&text, line);
         let end = line_end(&text, line);
-        ui[self.disassembly].select(start, end);
+        ui[self.disassembly].set_selection(start, end);
     }
 }
 

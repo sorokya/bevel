@@ -33,7 +33,7 @@ impl Application for LargeIcons {
                 ])
                 .bounds(4, 4, 160, 100),
         );
-        ui[list].select(Some(0));
+        ui[list].set_selected(Some(0));
         LargeIcons { list }
     }
 
@@ -61,7 +61,7 @@ fn selected_large_icon_caption_stays_inside_its_cell() {
             .image(0),
         ListItem::new("Neighbour").image(0),
     ]);
-    h.ui()[list].select(Some(0));
+    h.ui()[list].set_selected(Some(0));
     let after = h.render();
     let current = region(after.width, &after.pixels);
     assert_eq!(

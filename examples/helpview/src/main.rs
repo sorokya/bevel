@@ -775,7 +775,7 @@ impl Application for HelpViewer {
             Msg::Contents(node) => self.contents_picked(ui, node),
             Msg::IndexTyped(text) => {
                 if let Some(row) = find_next_index(&self.index_rows, &text) {
-                    ui[self.index_list].select(Some(row));
+                    ui[self.index_list].set_selected(Some(row));
                 }
             }
             Msg::IndexPicked(_) => {}
@@ -907,7 +907,7 @@ impl HelpViewer {
         self.render_topic(ui);
         ui.set_caption(self.main, format!("Bevel Help - {}", TOPICS[topic].title));
         let node = self.nodes[topic];
-        ui[self.contents].select(Some(node));
+        ui[self.contents].set_selected(Some(node));
         let title = TOPICS[topic].title.to_owned();
         ui[self.favorites_edit].set_text(title);
         self.message = TOPICS[topic].title.to_owned();
@@ -954,7 +954,7 @@ impl HelpViewer {
     }
 
     fn index_display(&mut self, ui: &mut Ui<Msg>) {
-        let Some(row) = ui[self.index_list].selection() else {
+        let Some(row) = ui[self.index_list].selected() else {
             self.message = "Select a keyword first".to_owned();
             return;
         };
@@ -1010,7 +1010,7 @@ impl HelpViewer {
             .map(|index| bevel::ListItem::new(TOPICS[*index].title).subitem(location(*index)))
             .collect();
         ui[list].set_items(items);
-        ui[list].select(Some(0));
+        ui[list].set_selected(Some(0));
         self.topics = Some(TopicsDialog {
             form: form_id,
             list,
@@ -1022,7 +1022,7 @@ impl HelpViewer {
         let Some(dialog) = &self.topics else {
             return;
         };
-        let Some(row) = ui[dialog.list].selection() else {
+        let Some(row) = ui[dialog.list].selected() else {
             return;
         };
         let topic = dialog.topics[row];
@@ -1039,7 +1039,7 @@ impl HelpViewer {
     }
 
     fn search_display(&mut self, ui: &mut Ui<Msg>, list: Handle<ListView<Msg>>) {
-        let Some(row) = ui[list].selection() else {
+        let Some(row) = ui[list].selected() else {
             self.message = "Select a topic first".to_owned();
             return;
         };
@@ -1064,7 +1064,7 @@ impl HelpViewer {
             self.message = "Type a word to search for".to_owned();
             return;
         }
-        ui[self.pages].set_active_page(2);
+        ui[self.pages].set_selected_index(2);
         let candidates: Vec<usize> = if self.previous_only && !self.previous.is_empty() {
             self.previous.clone()
         } else {
@@ -1120,7 +1120,7 @@ impl HelpViewer {
             .collect();
         ui[self.results].set_items(items);
         if !hits.is_empty() {
-            ui[self.results].select(Some(0));
+            ui[self.results].set_selected(Some(0));
             self.message = format!("{} topic(s) found", hits.len());
         } else {
             self.message = "No topics found".to_owned();
@@ -1146,7 +1146,7 @@ impl HelpViewer {
         });
         self.rebuild_favorites(ui);
         let last = self.favorites.len().saturating_sub(1);
-        ui[self.favorites_list].select(Some(last));
+        ui[self.favorites_list].set_selected(Some(last));
         self.message = "Favorite added".to_owned();
     }
 
@@ -1160,7 +1160,7 @@ impl HelpViewer {
     }
 
     fn favorite_picked(&mut self, ui: &mut Ui<Msg>) {
-        if let Some(row) = ui[self.favorites_list].selection()
+        if let Some(row) = ui[self.favorites_list].selected()
             && let Some(favorite) = self.favorites.get(row)
         {
             let label = favorite.label.clone();
@@ -1169,7 +1169,7 @@ impl HelpViewer {
     }
 
     fn favorite_display(&mut self, ui: &mut Ui<Msg>) {
-        let Some(row) = ui[self.favorites_list].selection() else {
+        let Some(row) = ui[self.favorites_list].selected() else {
             self.message = "Select a favorite first".to_owned();
             return;
         };
@@ -1181,7 +1181,7 @@ impl HelpViewer {
     }
 
     fn favorite_remove(&mut self, ui: &mut Ui<Msg>) {
-        let Some(row) = ui[self.favorites_list].selection() else {
+        let Some(row) = ui[self.favorites_list].selected() else {
             self.message = "Select a favorite first".to_owned();
             return;
         };
@@ -1190,7 +1190,7 @@ impl HelpViewer {
             self.rebuild_favorites(ui);
             if !self.favorites.is_empty() {
                 let next = row.min(self.favorites.len() - 1);
-                ui[self.favorites_list].select(Some(next));
+                ui[self.favorites_list].set_selected(Some(next));
             }
             self.message = "Favorite removed".to_owned();
         }

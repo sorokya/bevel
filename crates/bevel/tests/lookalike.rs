@@ -487,7 +487,7 @@ impl Application for XpDisplayThemes {
         let combo = form.add(
             ComboBox::<()>::new()
                 .items(["Windows XP"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(21, 97, 192, 21),
         );
         form.ui().focus(combo);
@@ -753,19 +753,19 @@ fn wordpad_body(form: &mut bevel::FormBuilder<'_, ()>, classic: bool) {
     form.add(
         ComboBox::<()>::new()
             .items(["Arial"])
-            .selected(0)
+            .with_selected(0)
             .bounds(10, combo_y, 180, 21),
     );
     form.add(
         ComboBox::<()>::new()
             .items(["10"])
-            .selected(0)
+            .with_selected(0)
             .bounds(198, combo_y, 54, 21),
     );
     form.add(
         ComboBox::<()>::new()
             .items(["Western"])
-            .selected(0)
+            .with_selected(0)
             .bounds(260, combo_y, 120, 21),
     );
 
@@ -945,7 +945,7 @@ impl Application for VistaExplorer {
         form.add(
             ComboBox::<()>::new()
                 .items(["Computer"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(135, 4, 340, 21),
         );
         form.add(Edit::new("Search").bounds(500, 4, 224, 21));
@@ -1985,7 +1985,7 @@ fn pointer_options_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons)
             ])
             .bounds(6, 7, 386, 380),
     );
-    form.ui()[tabs].set_tab_index(2);
+    form.ui()[tabs].set_selected_index(2);
 
     form.add(GroupBox::new("Motion").bounds(21, 40, 357, 98));
     let mut pointer = Canvas::new().bounds(30, 60, 52, 40);
@@ -2251,7 +2251,7 @@ fn appearance_body(
             ])
             .bounds(6, 7, 386, 380),
     );
-    form.ui()[tabs].set_tab_index(3);
+    form.ui()[tabs].set_selected_index(3);
     let mut sample = Canvas::new().bounds(23, 39, 354, 189);
     sample.draw(preview);
     form.add(sample);
@@ -2261,7 +2261,7 @@ fn appearance_body(
         ComboBox::<()>::new()
             .style(ComboStyle::DropDownList)
             .items([style])
-            .selected(0)
+            .with_selected(0)
             .bounds(21, 258, 197, 21),
     );
     form.ui().focus(style_combo);
@@ -2270,7 +2270,7 @@ fn appearance_body(
         ComboBox::<()>::new()
             .style(ComboStyle::DropDownList)
             .items([scheme])
-            .selected(0)
+            .with_selected(0)
             .bounds(21, 304, 197, 21),
     );
     form.add(Label::new("Font size:").bounds(21, 327, 100, 17));
@@ -2278,7 +2278,7 @@ fn appearance_body(
         ComboBox::<()>::new()
             .style(ComboStyle::DropDownList)
             .items(["Normal"])
-            .selected(0)
+            .with_selected(0)
             .bounds(21, 351, 197, 21),
     );
     let (effects, advanced) = match buttons {
@@ -2665,7 +2665,7 @@ fn date_time_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons, pose:
         ComboBox::<()>::new()
             .style(ComboStyle::DropDownList)
             .items(["December"])
-            .selected(0)
+            .with_selected(0)
             .bounds(27, 57, 75, 21),
     );
     // The real spin widget: its 63 px field plus the 16 px up-down buddy match the
@@ -2774,7 +2774,7 @@ fn run_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons) {
     form.add(
         ComboBox::<()>::new()
             .items(["notepad"])
-            .selected(0)
+            .with_selected(0)
             .bounds(54, 60, 275, 21),
     );
     let [ok, cancel, browse] = buttons.run_row();
@@ -3168,7 +3168,7 @@ impl Application for VistaAppearanceVm {
         let schemes = form.add(
             ListBox::<()>::new()
                 .items(VISTA_SCHEMES)
-                .selected(0)
+                .with_selected(0)
                 .bounds(21, 274, 197, 95),
         );
         form.ui().focus(schemes);
@@ -3231,7 +3231,7 @@ impl Application for XpExplorerVm {
             ComboBox::<()>::new()
                 .style(ComboStyle::DropDownList)
                 .items(["My Computer"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(56, 1, 686, 21)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT),
         );
@@ -3302,7 +3302,7 @@ impl Application for XpExplorerVm {
             let id = ui[tree].add_root(node);
             let computer = ui[tree].key(id) == Some("computer");
             if computer {
-                ui[tree].select(Some(id));
+                ui[tree].set_selected(Some(id));
                 ui[tree].expand(id);
             }
         }
@@ -3331,7 +3331,7 @@ impl Application for VistaComputerVm {
         form.add(
             ComboBox::<()>::new()
                 .items(["Computer"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(62, 1, 290, 18),
         );
         form.add(Edit::new("Search").bounds(430, 1, 122, 18));
@@ -3583,7 +3583,7 @@ impl Application for VistaRunVm {
         form.add(
             ComboBox::<()>::new()
                 .items(["notepad"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(63, 69, 320, 23),
         );
         let mut shield = Canvas::new().bounds(64, 96, 20, 20);
@@ -3820,7 +3820,7 @@ impl Application for ClassicRegeditVm {
             let _ = form.ui()[tree].add_child(root, TreeNode::new(key).has_children(true));
         }
         form.ui()[tree].expand(root);
-        form.ui()[tree].select(Some(root));
+        form.ui()[tree].set_selected(Some(root));
         form.add(
             ListView::<()>::new()
                 .column(Column::new("Name").width(120))

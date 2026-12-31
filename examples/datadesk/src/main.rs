@@ -801,9 +801,9 @@ impl DataDesk {
         grid.set_insert_row(self.inserted);
         grid.set_sort_indicator(self.order);
         if self.view.is_empty() {
-            grid.select(None);
+            grid.set_selected(None);
         } else {
-            grid.select(Some((row, col.min(grid.cols().saturating_sub(1)))));
+            grid.set_selected(Some((row, col.min(grid.cols().saturating_sub(1)))));
         }
         self.sync(ui);
     }
@@ -832,7 +832,7 @@ impl DataDesk {
                         .is_some_and(|node_key| node_key == key)
                 })
         });
-        ui[self.tree].select(node);
+        ui[self.tree].set_selected(node);
         self.refresh(ui, 0);
     }
 
@@ -932,7 +932,7 @@ impl DataDesk {
         }
         let row = row.min(self.view.len() - 1);
         let col = col.min(ui[self.grid].cols().saturating_sub(1));
-        ui[self.grid].select(Some((row, col)));
+        ui[self.grid].set_selected(Some((row, col)));
         self.sync(ui);
     }
 
@@ -1010,7 +1010,7 @@ impl DataDesk {
             );
             return;
         };
-        ui[self.grid].select(Some((row, col)));
+        ui[self.grid].set_selected(Some((row, col)));
         ui.focus(self.grid);
         self.message = if wrapped {
             "Find: search wrapped".to_owned()
@@ -1109,7 +1109,7 @@ impl DataDesk {
         };
         self.message = summary;
         self.refresh(ui, 0);
-        ui[self.pages].set_active_page(0);
+        ui[self.pages].set_selected_index(0);
     }
 
     /// Updates the field inspector, the status bar and the navigator's enabled buttons.

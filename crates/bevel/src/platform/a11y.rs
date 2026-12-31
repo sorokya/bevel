@@ -1492,7 +1492,7 @@ mod tests {
             let list = form.add(
                 crate::widgets::ListBox::new()
                     .items(["Alpha", "Beta", "Gamma"])
-                    .selected(1)
+                    .with_selected(1)
                     .bounds(8, 50, 120, 80)
                     .on_change(|_| 2),
             );
@@ -1513,7 +1513,7 @@ mod tests {
                 .add_child(root, crate::widgets::TreeNode::new("Child"))
                 .expect("child");
             tree_widget.expand(root);
-            tree_widget.select(Some(child));
+            tree_widget.set_selected(Some(child));
             let tree = form.add(tree_widget);
             let mut tab_widget = crate::widgets::TabControl::new().tabs(["One", "Two"]);
             tab_widget.set_bounds(200, 140, 180, 80);
@@ -1539,7 +1539,7 @@ mod tests {
             let combo = form.add(
                 crate::widgets::ComboBox::new()
                     .items(["Red", "Green"])
-                    .selected(1)
+                    .with_selected(1)
                     .bounds(100, 100, 145, 21),
             );
             let group = form.add(crate::widgets::GroupBox::new("Group").bounds(400, 8, 160, 70));

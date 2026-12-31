@@ -109,7 +109,7 @@ fn clicking_a_tab_shows_its_page() {
     assert_eq!(
         {
             let w = h.app().pages;
-            h.ui()[w].active_page()
+            h.ui()[w].selected_index()
         },
         1
     );
@@ -128,7 +128,7 @@ fn clicking_a_tab_shows_its_page() {
     assert_eq!(
         {
             let w = h.app().pages;
-            h.ui()[w].active_page()
+            h.ui()[w].selected_index()
         },
         2
     );
@@ -136,7 +136,7 @@ fn clicking_a_tab_shows_its_page() {
     assert_eq!(
         {
             let w = h.app().pages;
-            h.ui()[w].active_page()
+            h.ui()[w].selected_index()
         },
         2,
         "no wrapping"
@@ -153,7 +153,7 @@ fn ctrl_tab_cycles_pages_from_inside_them() {
     assert_eq!(
         {
             let w = h.app().pages;
-            h.ui()[w].active_page()
+            h.ui()[w].selected_index()
         },
         1
     );
@@ -176,7 +176,7 @@ fn ctrl_tab_cycles_pages_from_inside_them() {
     assert_eq!(
         {
             let w = h.app().pages;
-            h.ui()[w].active_page()
+            h.ui()[w].selected_index()
         },
         2,
         "wraps around"
@@ -197,7 +197,7 @@ fn accelerators_pick_tabs() {
     assert_eq!(
         {
             let w = h.app().pages;
-            h.ui()[w].active_page()
+            h.ui()[w].selected_index()
         },
         1
     );
@@ -212,7 +212,7 @@ fn accelerators_pick_tabs() {
     assert_eq!(
         {
             let w = h.app().tabs;
-            h.ui()[w].tab_index()
+            h.ui()[w].selected_index()
         },
         2
     );
@@ -224,7 +224,7 @@ fn accelerators_pick_tabs() {
 fn the_app_can_switch_pages() {
     let mut h = harness();
     let pages = h.app().pages;
-    h.ui()[pages].set_active_page(1);
+    h.ui()[pages].set_selected_index(1);
     h.render();
     assert!({
         let w = h.app().settings;

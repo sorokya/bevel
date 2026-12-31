@@ -110,7 +110,7 @@ fn the_big_folder_is_virtual() {
     assert_eq!(h.ui()[list].len(), 100_000);
     h.focus_widget(list);
     h.press_key(Key::End, Modifiers::NONE);
-    assert_eq!(h.ui()[list].selection(), Some(99_999));
+    assert_eq!(h.ui()[list].selected(), Some(99_999));
     h.assert_snapshot("explorer_logs_end");
 }
 
@@ -161,7 +161,7 @@ fn options_dialog_shows_hidden_files() {
     h.focus_widget(show_hidden);
     h.press_key(Key::Space, Modifiers::NONE);
     h.press_key(Key::Tab, Modifiers::CTRL);
-    assert_eq!(h.ui()[pages].active_page(), 1);
+    assert_eq!(h.ui()[pages].selected_index(), 1);
     h.assert_snapshot("explorer_options_types");
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(

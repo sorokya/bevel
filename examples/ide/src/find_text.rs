@@ -144,7 +144,7 @@ impl FindTextDialog {
             sheet,
             ComboBox::new()
                 .items(state.history.clone())
-                .selected(0)
+                .with_selected(0)
                 .bounds(82, 8, 346, 21)
                 .on_text(|_| Msg::FindText(FindTextAction::Changed)),
         );
@@ -209,7 +209,7 @@ impl FindTextDialog {
             sheet,
             ComboBox::new()
                 .items(state.history.clone())
-                .selected(0)
+                .with_selected(0)
                 .bounds(82, 8, 346, 21)
                 .on_text(|_| Msg::FindText(FindTextAction::Changed)),
         );
@@ -262,7 +262,7 @@ impl FindTextDialog {
             sheet,
             ComboBox::new()
                 .items(["*.cpp;*.h", "*.*"])
-                .selected(0)
+                .with_selected(0)
                 .enabled(false)
                 .bounds(300, 158, 120, 21),
         );
@@ -319,7 +319,7 @@ impl FindTextDialog {
             subfolders,
             page,
         };
-        ui[pages].set_active_page(page);
+        ui[pages].set_selected_index(page);
         ui.focus(find);
         dialog
     }
@@ -400,7 +400,7 @@ impl FindTextDialog {
         self.copy_fields(ui);
         self.page = page;
         if let Some(control) = ui.get(self.pages) {
-            control.set_active_page(page);
+            control.set_selected_index(page);
         }
         let focus = if page == 1 { self.files } else { self.find };
         ui.focus(focus);

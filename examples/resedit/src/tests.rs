@@ -206,7 +206,7 @@ fn string_and_accelerator_edits_and_key_capture() {
         model::Value::Accelerators(rows) => assert_eq!(rows[1].modifiers, "Alt"),
         _ => panic!("accelerator table"),
     }
-    h.ui()[grid].select(Some((0, 1)));
+    h.ui()[grid].set_selected(Some((0, 1)));
     h.send(Msg::NextKey(0));
     assert_eq!(h.app().capturing, Some(0));
     h.press_key(Key::Char('p'), Modifiers::CTRL);
@@ -263,7 +263,7 @@ fn string_table_snapshot() {
     let mut h = harness();
     h.send(Msg::Open(5));
     let grid = h.app().docs[5].grid.expect("string grid");
-    h.ui()[grid].select(Some((1, 2)));
+    h.ui()[grid].set_selected(Some((1, 2)));
     h.send(Msg::Theme(ThemeChoice::Xp));
     h.assert_snapshot("resedit_strings");
 }

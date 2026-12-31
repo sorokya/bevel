@@ -303,7 +303,7 @@ fn the_destination_folder_dialog_updates_the_path() {
     let list = dialog.list;
     assert!(h.form_rect(form).is_some());
 
-    h.ui()[list].select(Some(1));
+    h.ui()[list].set_selected(Some(1));
     h.send(Msg::DestinationPicked(Some(1)));
     h.send(Msg::DestinationDone(bevel::ModalResult::Ok));
     h.render();

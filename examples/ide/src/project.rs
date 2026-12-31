@@ -152,7 +152,7 @@ impl ProjectModel {
             .as_deref()
             .and_then(|key| tree.find(key))
             .or_else(|| tree.find("project"));
-        tree.select(selected);
+        tree.set_selected(selected);
     }
 
     pub fn unit(&self, key: &str) -> Option<&ProjectUnit> {
@@ -345,7 +345,7 @@ impl RemoveDialog {
         );
         let form = form.id();
         if !rows.is_empty() {
-            ui[list].select(Some(0));
+            ui[list].set_selected(Some(0));
         }
         ui.focus(list);
         Self { form, list, rows }

@@ -55,7 +55,7 @@ impl EvalDialog {
         let expression_box = form.add(
             ComboBox::new()
                 .items(history.to_vec())
-                .selected(0)
+                .with_selected(0)
                 .bounds(10, 26, 398, 21),
         );
         form.add(Label::new("&Result:").bounds(10, 56, 50, 14));
@@ -175,7 +175,7 @@ impl InspectorWindow {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items([title])
-                .selected(0)
+                .with_selected(0)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT)
                 .bounds(6, 6, 248, 21),
         );

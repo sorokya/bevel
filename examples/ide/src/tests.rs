@@ -60,7 +60,7 @@ fn clicking_a_control_selects_it_and_fills_the_inspector() {
     let (box_handle, properties, events) =
         (h.app().inspector_box, h.app().properties, h.app().events);
     assert_eq!(h.app().selected, 1);
-    assert_eq!(h.ui()[box_handle].selection(), Some(1));
+    assert_eq!(h.ui()[box_handle].selected(), Some(1));
     assert_eq!(h.ui()[properties].selected(), Some(super::prop::NAME));
     assert_eq!(
         h.ui()[properties].value(super::prop::NAME),
@@ -110,7 +110,7 @@ fn the_events_grid_creates_a_handler_placeholder() {
     let events = h.app().events;
     let status = h.app().status;
     let pages = h.app().inspector_pages;
-    h.ui()[pages].set_active_page(1);
+    h.ui()[pages].set_selected_index(1);
     h.render();
     h.focus_widget(events);
     // OnClick is the first row; a double-click asks the app to create a handler.
@@ -236,7 +236,7 @@ fn remove_from_project_dialog_lists_and_removes_rows() {
         assert_eq!(dialog.rows()[0].form, "Form1");
         (dialog.rows().to_vec(), dialog.list())
     };
-    h.ui()[list].select(Some(0));
+    h.ui()[list].set_selected(Some(0));
     let selected = h.ui()[list].selected_rows();
     let keys: Vec<String> = selected
         .into_iter()
@@ -829,13 +829,13 @@ fn new_items_arrow_keys_move_in_two_dimensions_and_enter_runs() {
     // Home selects the first item; Down moves a whole icon row, so on a five-column
     // view it lands on Form (index 5).
     h.press_key(Key::Home, Modifiers::NONE);
-    assert_eq!(h.ui()[view].selection(), Some(0));
+    assert_eq!(h.ui()[view].selected(), Some(0));
     h.press_key(Key::Right, Modifiers::NONE);
-    assert_eq!(h.ui()[view].selection(), Some(1));
+    assert_eq!(h.ui()[view].selected(), Some(1));
     h.press_key(Key::Left, Modifiers::NONE);
-    assert_eq!(h.ui()[view].selection(), Some(0));
+    assert_eq!(h.ui()[view].selected(), Some(0));
     h.press_key(Key::Down, Modifiers::NONE);
-    assert_eq!(h.ui()[view].selection(), Some(5));
+    assert_eq!(h.ui()[view].selected(), Some(5));
     h.press_key(Key::Enter, Modifiers::NONE);
     assert!(
         h.app().new_items.is_none(),
@@ -853,7 +853,7 @@ fn new_items_arrow_keys_move_in_two_dimensions_and_enter_runs() {
     let view = h.app().new_items.as_ref().unwrap().views()[0];
     h.focus_widget(view);
     h.press_key(Key::End, Modifiers::NONE);
-    assert_eq!(h.ui()[view].selection(), Some(13));
+    assert_eq!(h.ui()[view].selected(), Some(13));
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.app().created_docs.len(), 3, "Unit adds the .cpp/.h pair");
     assert_eq!(h.app().next_unit, 3);
@@ -969,7 +969,7 @@ fn editor_options_pick_colours_and_apply_on_ok() {
         super::env_options::EditorOptionsAction::Element(Some(1)),
     ));
     let elements = h.app().editor_options.as_ref().unwrap().elements();
-    assert_eq!(h.ui()[elements].selection(), Some(1));
+    assert_eq!(h.ui()[elements].selected(), Some(1));
     // Click the tenth swatch in the foreground row: the grid reports its colour index.
     let grid = h.app().editor_options.as_ref().unwrap().grid();
     let rect = h.widget_rect(grid).expect("the swatch grid is laid out");
@@ -1067,7 +1067,7 @@ fn set_caret_line(h: &mut Harness<Ide>, line: usize) {
     let text = h.ui()[memo].text().to_owned();
     let index = line_start(&text, line);
     h.ui()[memo].set_caret(index);
-    h.ui()[memo].select(index, index);
+    h.ui()[memo].set_selection(index, index);
     h.focus_widget(memo);
 }
 
@@ -1243,7 +1243,7 @@ fn ctrl_f5_adds_a_watch() {
     let text = h.ui()[memo].text().to_owned();
     let start = text.find("Button1->Caption").expect("the source names it");
     let start = text[..start].chars().count();
-    h.ui()[memo].select(start, start + "Button1->Caption".chars().count());
+    h.ui()[memo].set_selection(start, start + "Button1->Caption".chars().count());
     h.focus_widget(memo);
     h.press_key(Key::F(5), Modifiers::CTRL);
     h.render();
@@ -1550,15 +1550,15 @@ fn the_debug_inspector_shows_data_methods_and_properties() {
     assert_eq!(h.ui()[data].cell(0, 0), "FText");
     assert_eq!(h.ui()[data].cell(0, 1), "\"Design me\"");
     assert_eq!(h.ui()[data].cell(1, 0), "FMaxLength");
-    assert_eq!(h.ui()[pages].active_page(), 0);
-    h.ui()[pages].set_active_page(1);
+    assert_eq!(h.ui()[pages].selected_index(), 0);
+    h.ui()[pages].set_selected_index(1);
     assert_eq!(h.ui()[methods].cell(0, 0), "Clear");
     assert_eq!(h.ui()[methods].cell(0, 1), "$00A3D120");
-    h.ui()[pages].set_active_page(2);
+    h.ui()[pages].set_selected_index(2);
     let has_text =
         (0..h.ui()[properties].rows()).any(|row| h.ui()[properties].cell(row, 0) == "Text");
     assert!(has_text, "the Properties page has Text");
-    h.ui()[pages].set_active_page(0);
+    h.ui()[pages].set_selected_index(0);
 
     // An object-valued row opens another inspector for that object.
     let font_row = (0..h.ui()[properties].rows())
@@ -1828,7 +1828,7 @@ fn entering_a_code_explorer_node_jumps_and_selects_the_name() {
     h.ui().activate_panel(panel);
     h.render();
     let node = code_node(&mut h, "h:member:Form1:Button1");
-    h.ui()[explorer].select(Some(node));
+    h.ui()[explorer].set_selected(Some(node));
     h.focus_widget(explorer);
     h.press_key(Key::Enter, Modifiers::NONE);
     let dock = h.app().dock;
@@ -1857,7 +1857,7 @@ fn entering_a_code_explorer_node_jumps_and_selects_the_name() {
 
     // A double-click on the .cpp definition follows the same path.
     let node = code_node(&mut h, "c:member:Form1:Button1Click");
-    h.ui()[explorer].select(Some(node));
+    h.ui()[explorer].set_selected(Some(node));
     h.render();
     let rows = h.ui()[explorer].visible_nodes();
     let row = rows
@@ -1884,7 +1884,7 @@ fn moving_the_caret_selects_the_code_explorer_node() {
     h.ui()[memo].set_caret(index);
     h.send(Msg::EditorCaret(1, index));
     let explorer = h.app().code_explorer;
-    let node = h.ui()[explorer].selection().expect("a node is selected");
+    let node = h.ui()[explorer].selected().expect("a node is selected");
     assert_eq!(
         h.ui()[explorer].key(node),
         Some("h:member:Form1:Button1Click")
@@ -1895,7 +1895,7 @@ fn moving_the_caret_selects_the_code_explorer_node() {
     let index = line_start(&text, 15);
     h.ui()[memo].set_caret(index);
     h.send(Msg::EditorCaret(0, index));
-    let node = h.ui()[explorer].selection().expect("a node is selected");
+    let node = h.ui()[explorer].selected().expect("a node is selected");
     assert_eq!(
         h.ui()[explorer].key(node),
         Some("c:member:Form1:FormCreate")
@@ -1933,7 +1933,7 @@ fn new_method_and_rename_edit_both_code_pages() {
 
     let explorer = h.app().code_explorer;
     let node = code_node(&mut h, "h:member:Form1:Button1Click");
-    h.ui()[explorer].select(Some(node));
+    h.ui()[explorer].set_selected(Some(node));
     h.send(Msg::ShowRename);
     h.render();
     let edit = h
@@ -1958,7 +1958,7 @@ fn code_explorer_snapshots() {
     let dock = h.app().dock;
     let explorer = h.app().code_explorer;
     let node = code_node(&mut h, "h:member:Form1:Button1");
-    h.ui()[explorer].select(Some(node));
+    h.ui()[explorer].set_selected(Some(node));
     let explorer_panel = h.app().code_explorer_panel;
     h.ui().activate_panel(explorer_panel);
     h.render();
@@ -2040,7 +2040,7 @@ fn make_runs_the_checker_shows_messages_and_jumps_to_the_first_error() {
     let messages = h.app().messages;
     let rows = h.app().build_message_rows.clone();
     assert_eq!(rows.len(), 2);
-    assert_eq!(h.ui()[messages].selection(), Some(rows[0]));
+    assert_eq!(h.ui()[messages].selected(), Some(rows[0]));
     assert_eq!(
         h.app().output.len(),
         2,
@@ -2462,8 +2462,8 @@ fn action_list_editor_creates_standard_actions_and_moves_them() {
         .as_ref()
         .expect("the Standard Action Classes dialog is open")
         .list();
-    h.ui()[list].set_row_selected(0, true);
-    h.ui()[list].set_row_selected(1, true);
+    h.ui()[list].set_selected_row(0, true);
+    h.ui()[list].set_selected_row(1, true);
     h.send(Msg::StandardActionResult(bevel::ModalResult::Ok));
     let model = &h.app().editors.action_list;
     let cut = model
@@ -2530,16 +2530,16 @@ fn component_editor_snapshots() {
         super::comp_editors::ActionListAction::NewStandard,
     ));
     let list = h.app().editors.standard_dialog.as_ref().unwrap().list();
-    h.ui()[list].set_row_selected(0, true);
-    h.ui()[list].set_row_selected(1, true);
+    h.ui()[list].set_selected_row(0, true);
+    h.ui()[list].set_selected_row(1, true);
     h.send(Msg::StandardActionResult(bevel::ModalResult::Ok));
     // Reopen the dialog so the snapshot shows the editor with it in front.
     h.send(Msg::ActionList(
         super::comp_editors::ActionListAction::NewStandard,
     ));
     let list = h.app().editors.standard_dialog.as_ref().unwrap().list();
-    h.ui()[list].set_row_selected(0, true);
-    h.ui()[list].set_row_selected(1, true);
+    h.ui()[list].set_selected_row(0, true);
+    h.ui()[list].set_selected_row(1, true);
     h.render();
     h.assert_snapshot("ide_action_list");
 }
@@ -2601,8 +2601,8 @@ fn the_fields_editor_adds_deletes_and_adds_all_fields() {
         4,
         "all available fields start selected"
     );
-    h.ui()[list].set_row_selected(2, false);
-    h.ui()[list].set_row_selected(3, false);
+    h.ui()[list].set_selected_row(2, false);
+    h.ui()[list].set_selected_row(3, false);
     h.send(Msg::AddFieldsResult(bevel::ModalResult::Ok));
     assert_eq!(h.app().data.fields.len(), 2);
 
@@ -2614,8 +2614,8 @@ fn the_fields_editor_adds_deletes_and_adds_all_fields() {
 
     // Delete the selected first field.
     let list = h.app().data.editor.as_ref().unwrap().list;
-    h.ui()[list].select(Some(0));
-    h.ui()[list].set_row_selected(0, true);
+    h.ui()[list].set_selected(Some(0));
+    h.ui()[list].set_selected_row(0, true);
     h.send(Msg::FieldAction(4));
     assert_eq!(h.app().data.fields.len(), 4);
     assert_eq!(h.app().data.fields[0].name, "Company");
@@ -2908,7 +2908,7 @@ fn the_palette_picks_places_and_resets_to_the_pointer() {
     let button = palette_point(&mut h, 0);
     h.click(button);
     assert_eq!(h.app().pending, Some(Kind::Button));
-    assert_eq!(h.ui()[palette].picked(), Some(0));
+    assert_eq!(h.ui()[palette].selected(), Some(0));
     let point = form_point(&mut h, 250, 180);
     h.click(point);
     assert_eq!(h.app().components.len(), 16, "the pick placed a Button");
@@ -2930,7 +2930,7 @@ fn the_palette_picks_places_and_resets_to_the_pointer() {
         Some(Kind::Edit),
         "the shift pick stays armed"
     );
-    assert_eq!(h.ui()[palette].picked(), Some(2));
+    assert_eq!(h.ui()[palette].selected(), Some(2));
 
     // The fixed pointer clears the pick.
     let rect = h.widget_rect(palette).expect("the palette is laid out");

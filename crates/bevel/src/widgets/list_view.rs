@@ -473,7 +473,7 @@ impl<M: 'static> ListView<M> {
         item: impl Fn(usize) -> ListItem + 'static,
     ) -> Self {
         let selected: Vec<usize> = self.selected_rows();
-        let caret = self.selection();
+        let caret = self.selected();
         self.items = Items::Virtual {
             count,
             item: Box::new(item),
@@ -751,7 +751,7 @@ impl<M: 'static> ListView<M> {
     /// Replaces the rows, keeping the selection where it still fits.
     pub fn set_items(&mut self, items: impl IntoIterator<Item = ListItem>) {
         let selected: Vec<usize> = self.selected_rows();
-        let caret = self.selection();
+        let caret = self.selected();
         let items: Vec<ListItem> = items.into_iter().collect();
         self.items = Items::Owned(items);
         self.rebuild_display();
@@ -769,7 +769,7 @@ impl<M: 'static> ListView<M> {
     /// selection where it still fits.
     pub fn set_virtual_rows(&mut self, count: usize, item: impl Fn(usize) -> ListItem + 'static) {
         let selected: Vec<usize> = self.selected_rows();
-        let caret = self.selection();
+        let caret = self.selected();
         self.items = Items::Virtual {
             count,
             item: Box::new(item),
@@ -788,7 +788,7 @@ impl<M: 'static> ListView<M> {
     /// Changes the number of virtual rows (after the app's data changed).
     pub fn set_count(&mut self, count: usize) {
         let selected: Vec<usize> = self.selected_rows();
-        let caret = self.selection();
+        let caret = self.selected();
         if let Items::Virtual { count: c, .. } = &mut self.items {
             *c = count;
             self.rebuild_display();
@@ -850,7 +850,7 @@ impl<M: 'static> ListView<M> {
     }
 
     /// The selected row, if exactly one is selected.
-    pub fn selection(&self) -> Option<usize> {
+    pub fn selected(&self) -> Option<usize> {
         self.core
             .selection()
             .and_then(|display| self.item_of_display(display))
@@ -867,7 +867,7 @@ impl<M: 'static> ListView<M> {
 
     /// Adds `row` to the selection or takes it out (a multi-select list), without sending
     /// a message.
-    pub fn set_row_selected(&mut self, row: usize, selected: bool) {
+    pub fn set_selected_row(&mut self, row: usize, selected: bool) {
         if row >= self.len() {
             return;
         }
@@ -897,7 +897,7 @@ impl<M: 'static> ListView<M> {
 
     /// Selects `row` alone (or nothing) and scrolls to it immediately, without sending a
     /// message.
-    pub fn select(&mut self, row: Option<usize>) {
+    pub fn set_selected(&mut self, row: Option<usize>) {
         let row = row.filter(|r| *r < self.len());
         let display = row.and_then(|row| self.display_of_item(row));
         self.core.select(display);
@@ -1299,7 +1299,7 @@ impl<M: 'static> ListView<M> {
         if changed.selection
             && let Some(message) = &self.on_change
         {
-            cx.emit(message(self.selection()));
+            cx.emit(message(self.selected()));
         }
         if changed.selection || changed.redraw {
             cx.request_redraw();
@@ -1876,7 +1876,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             },
             name: String::new(),
             value: self
-                .selection()
+                .selected()
                 .map(|row| self.items.get(row).caption.clone()),
             checked: None,
             description: None,
@@ -2880,7 +2880,7 @@ mod tests {
             "the header fills the corner above the scrollbar"
         );
         // The scroll page and keyboard navigation use the fixed height too: 131 / 18 = 7.
-        v.select(Some(19));
+        v.set_selected(Some(19));
         assert_eq!(v.top_row(), 13);
         v.set_row_height(30);
         assert_eq!(v.fixed_row_height(), Some(30));
@@ -2911,17 +2911,17 @@ mod tests {
                 ListGroup::new("Second").items(3),
             ]);
         assert_eq!(v.len(), 6);
-        v.select(Some(4));
-        assert_eq!(v.selection(), Some(4));
+        v.set_selected(Some(4));
+        assert_eq!(v.selected(), Some(4));
         assert_eq!(v.selected_rows(), vec![4]);
-        v.set_row_selected(1, true);
+        v.set_selected_row(1, true);
         assert_eq!(
             v.selected_rows(),
             vec![1],
             "single-select replaces the selection"
         );
         let mut v = v.multi_select(true);
-        v.set_row_selected(4, true);
+        v.set_selected_row(4, true);
         assert_eq!(v.selected_rows(), vec![1, 4]);
         assert_eq!(v.top_row(), 0);
     }
@@ -2932,8 +2932,8 @@ mod tests {
             .column(Column::new("Name").width(150))
             .items((0..2).map(|i| ListItem::new(format!("Item {i}"))))
             .groups([ListGroup::new("Many").items(9)]);
-        v.select(Some(1));
-        assert_eq!(v.selection(), Some(1));
+        v.set_selected(Some(1));
+        assert_eq!(v.selected(), Some(1));
         assert_eq!(v.group_list().len(), 1);
     }
 
@@ -2973,7 +2973,7 @@ mod tests {
             list.image_list().and_then(|images| images.get(index)),
             Some(&blue)
         );
-        assert_eq!(list.selection(), None, "in-place update keeps selection");
+        assert_eq!(list.selected(), None, "in-place update keeps selection");
     }
 
     #[test]

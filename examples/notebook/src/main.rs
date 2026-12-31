@@ -334,7 +334,7 @@ impl Application for Notebook {
                     return;
                 };
                 if result == ModalResult::Ok
-                    && let Some(index) = ui.get(dialog.list).and_then(|list| list.selection())
+                    && let Some(index) = ui.get(dialog.list).and_then(|list| list.selected())
                     && let Some((title, text)) = FILES.get(index)
                 {
                     self.add_document(ui, title, text);
@@ -388,7 +388,7 @@ impl Application for Notebook {
                     return;
                 };
                 if result == ModalResult::Ok
-                    && let Some(index) = ui.get(dialog.list).and_then(|list| list.selection())
+                    && let Some(index) = ui.get(dialog.list).and_then(|list| list.selected())
                     && let Some(id) = dialog.order.get(index).copied()
                 {
                     ui.mdi_activate(self.host, id);
@@ -458,7 +458,7 @@ impl Notebook {
         let mut kept: String = chars[..start].iter().collect();
         kept.extend(chars[end..].iter());
         ui[memo].set_text(kept);
-        ui[memo].select(start, start);
+        ui[memo].set_selection(start, start);
         ui.focus(memo);
     }
 
@@ -553,7 +553,7 @@ impl Notebook {
         let list = form.add(
             ListBox::new()
                 .items(FILES.iter().map(|(name, _)| *name))
-                .selected(0)
+                .with_selected(0)
                 .bounds(10, 28, 330, 150),
         );
         form.add(
@@ -588,7 +588,7 @@ impl Notebook {
             .items(windows.iter().map(|window| window.title.clone()))
             .bounds(10, 28, 290, 200);
         if let Some(active) = active {
-            list = list.selected(active);
+            list = list.with_selected(active);
         }
         let list = form.add(list);
         form.add(

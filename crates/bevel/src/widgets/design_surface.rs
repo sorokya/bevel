@@ -429,8 +429,8 @@ impl<M: 'static> DesignItem<M> {
     }
 
     /// The control's `TabIndex`, shown in the Tab Order view's numbered box.
-    pub fn tab_index(mut self, index: i32) -> Self {
-        self.tab_index = index;
+    pub fn with_tab_order(mut self, order: i32) -> Self {
+        self.tab_index = order;
         self
     }
 
@@ -442,7 +442,7 @@ impl<M: 'static> DesignItem<M> {
     }
 
     /// The control's `TabIndex` as last set.
-    pub fn tab_order_value(&self) -> i32 {
+    pub fn tab_order(&self) -> i32 {
         self.tab_index
     }
 

@@ -142,7 +142,7 @@ not deprecated aliases, because the API is pre-1.0 and may change (see the crate
   fallible; named constructors exist only for real variants (`horizontal`/`vertical`,
   `classic`/`xp`/`vista`). `with_*` is not an alternate constructor.
 - **Builders**: consume `self` and use the bare noun/adjective: `caption(...)`,
-  `enabled(true)`, `bounds(x, y, w, h)`, `selected(row)`, `items(...)`, `font(...)`; never
+  `enabled(true)`, `bounds(x, y, w, h)`, `with_selected(row)` (getter `selected()` owns the bare noun), `items(...)`, `font(...)`; never
   `set_*`.
 - **Runtime setters and getters**: silent `set_<noun>(value)` on handles (or `Ui` methods
   taking the target); getters `noun()` or `is_<noun>()`; `has_<noun>()` only for

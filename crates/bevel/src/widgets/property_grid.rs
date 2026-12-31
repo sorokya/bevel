@@ -862,7 +862,7 @@ impl<M: 'static> PropertyGrid<M> {
     }
 
     /// Selects the row with `id` and scrolls it into view, without sending a message.
-    pub fn select(&mut self, id: PropertyId) {
+    pub fn set_selected(&mut self, id: PropertyId) {
         if let Some(index) = self.visible_index(id) {
             if self.selected != Some(index) {
                 // A programmatic selection abandons an inline edit without committing it.
@@ -1058,7 +1058,7 @@ impl<M: 'static> PropertyGrid<M> {
             .map(|row| row.display.clone())
             .unwrap_or_default();
         self.edit.set_text(text);
-        self.edit.select(0, 0);
+        self.edit.set_selection(0, 0);
         self.edit.clear_focus();
     }
 

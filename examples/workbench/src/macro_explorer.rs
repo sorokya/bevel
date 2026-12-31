@@ -218,7 +218,7 @@ impl MacroExplorer {
         let metrics = ui.theme_metrics();
         let node = ui[self.tree].hit_test(local, font.as_ref(), &metrics);
         if let Some(node) = node {
-            ui[self.tree].select(Some(node));
+            ui[self.tree].set_selected(Some(node));
         }
         let key = node
             .and_then(|node| ui[self.tree].key(node).map(str::to_owned))
@@ -266,7 +266,7 @@ impl MacroExplorer {
                 let parent = ui[self.tree].parent(node);
                 ui[self.tree].remove(node);
                 if let Some(parent) = parent {
-                    ui[self.tree].select(Some(parent));
+                    ui[self.tree].set_selected(Some(parent));
                 }
                 Some(format!("Deleted {key}"))
             }
@@ -281,7 +281,7 @@ impl MacroExplorer {
                         .image(crate::icon::CS),
                 )?;
                 ui[self.tree].expand(project);
-                ui[self.tree].select(Some(node));
+                ui[self.tree].set_selected(Some(node));
                 Some(format!("New module {name}"))
             }
             Command::NewMacroProject => {
@@ -297,7 +297,7 @@ impl MacroExplorer {
                         .image(crate::icon::PROJECT),
                 )?;
                 ui[self.tree].expand(root);
-                ui[self.tree].select(Some(node));
+                ui[self.tree].set_selected(Some(node));
                 Some(format!("New macro project {name}"))
             }
         }

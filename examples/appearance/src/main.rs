@@ -462,15 +462,15 @@ impl Appearance {
     fn refresh_ron(&self, ui: &mut Ui<Msg>) {
         let ron = self.scheme.to_ron();
         ui[self.ron].set_text(ron);
-        ui[self.ron].select(0, 0);
+        ui[self.ron].set_selection(0, 0);
     }
 
     fn refresh_items(&mut self, ui: &mut Ui<Msg>) {
         let labels: Vec<String> = self.elements.iter().map(|e| e.label.clone()).collect();
         ui[self.item_box].set_items(labels.clone());
-        ui[self.item_box].select(Some(self.element));
+        ui[self.item_box].set_selected(Some(self.element));
         ui[self.item_list].set_items(labels);
-        ui[self.item_list].select(Some(self.element));
+        ui[self.item_list].set_selected(Some(self.element));
     }
 
     fn refresh_element_fields(&self, ui: &mut Ui<Msg>) {
@@ -523,7 +523,7 @@ impl Appearance {
             .scheme_names
             .iter()
             .position(|name| name == &self.scheme.name);
-        ui[self.scheme_box].select(selected);
+        ui[self.scheme_box].set_selected(selected);
     }
 
     fn set_theme(&mut self, ui: &mut Ui<Msg>, choice: ThemeChoice) -> String {
@@ -566,8 +566,8 @@ impl Appearance {
             return "No element selected.".to_owned();
         };
         self.element = index;
-        ui[self.item_box].select(Some(index));
-        ui[self.item_list].select(Some(index));
+        ui[self.item_box].set_selected(Some(index));
+        ui[self.item_list].set_selected(Some(index));
         self.refresh_element_fields(ui);
         format!("Element: {}", self.elements[index].label)
     }
@@ -756,7 +756,7 @@ impl Application for Appearance {
             general,
             ComboBox::new()
                 .items(["Document", "Picture", "Application"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(64, 42, 150, 21),
         );
         form.add_to(general, CheckBox::new("&Bold").bounds(12, 74, 140, 17));
@@ -793,7 +793,7 @@ impl Application for Appearance {
                     "Fourth item",
                     "Fifth item",
                 ])
-                .selected(1)
+                .with_selected(1)
                 .bounds(12, 146, 296, 120),
         );
         form.add_to(
@@ -854,7 +854,7 @@ impl Application for Appearance {
             theme_box,
             ComboBox::new()
                 .items(scheme_names.clone())
-                .selected(0)
+                .with_selected(0)
                 .hint("Classic, XP and Vista each offer light and dark schemes.")
                 .bounds(64, 37, 264, 21)
                 .on_change(Msg::Scheme),
@@ -866,7 +866,7 @@ impl Application for Appearance {
             item_box,
             ComboBox::new()
                 .items(labels.clone())
-                .selected(0)
+                .with_selected(0)
                 .bounds(64, 16, 264, 21)
                 .on_change(Msg::Element),
         );
@@ -874,7 +874,7 @@ impl Application for Appearance {
             item_box,
             ListBox::new()
                 .items(labels)
-                .selected(0)
+                .with_selected(0)
                 .bounds(12, 44, 316, 84)
                 .on_change(Msg::Element),
         );

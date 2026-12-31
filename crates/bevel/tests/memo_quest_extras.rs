@@ -301,7 +301,7 @@ fn chip_visual_width_refits_text_and_surroundings() {
     let probe_y = (widget.y + after.y + after.height - 2).max(0) as u32;
     let before_select = h.render().pixel(probe_x, probe_y);
     h.focus_widget(memo);
-    h.ui()[memo].select(6, 8);
+    h.ui()[memo].set_selection(6, 8);
     let selected_image = h.render();
     let after_select = selected_image.pixel(probe_x, probe_y);
     assert_ne!(
@@ -424,7 +424,7 @@ fn indent_braces_comments_and_undo_helpers() {
 
     // Tab and Shift+Tab indent and outdent selected lines.
     h.ui()[memo].set_text("one\ntwo");
-    h.ui()[memo].select(0, 7);
+    h.ui()[memo].set_selection(0, 7);
     h.press_key(Key::Tab, Modifiers::NONE);
     assert_eq!(h.ui()[memo].text(), "\tone\n\ttwo");
     h.press_key(Key::Tab, Modifiers::SHIFT);
@@ -432,7 +432,7 @@ fn indent_braces_comments_and_undo_helpers() {
 
     // Ctrl+/ comments and uncomments the selected lines.
     h.ui()[memo].set_text("one\ntwo");
-    h.ui()[memo].select(0, 7);
+    h.ui()[memo].set_selection(0, 7);
     h.press_key(Key::Char('/'), command_modifiers());
     assert_eq!(h.ui()[memo].text(), "// one\n// two");
     h.press_key(Key::Char('/'), command_modifiers());

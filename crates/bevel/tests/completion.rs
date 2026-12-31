@@ -257,7 +257,7 @@ fn the_list_sits_under_the_caret_and_flips_above_near_the_bottom() {
     h.ui()[memo].set_text(lines.join("\n"));
     let caret_index = h.ui()[memo].text().chars().count();
     h.ui()[memo].set_caret(caret_index);
-    h.ui()[memo].select(caret_index, caret_index);
+    h.ui()[memo].set_selection(caret_index, caret_index);
     open(&mut h);
     assert!(h.ui()[memo].completion_open());
     let anchor = h.ui().popup_anchor(0).expect("the list is the open popup");
@@ -323,7 +323,7 @@ fn templates_insert_their_body_and_place_the_caret() {
     let memo = h.app().memo;
     let caret = h.ui()[memo].text().find("    \n").expect("the body line") + 4;
     h.ui()[memo].set_caret(caret);
-    h.ui()[memo].select(caret, caret);
+    h.ui()[memo].set_selection(caret, caret);
     h.press_key(Key::Char('j'), command_modifiers());
     assert!(
         h.ui()[memo].completion_open(),
@@ -348,7 +348,7 @@ fn programmatic_changes_send_no_messages_and_open_nothing() {
     let memo = h.app().memo;
     h.ui()[memo].set_text("Button1->Caption");
     h.ui()[memo].set_caret(10);
-    h.ui()[memo].select(0, 4);
+    h.ui()[memo].set_selection(0, 4);
     h.render();
     assert!(!h.ui()[memo].completion_open());
     assert!(!h.ui()[memo].hint_open());

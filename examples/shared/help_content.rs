@@ -332,7 +332,7 @@ scroll into view.
 let list = form.add(
     ListBox::new()
         .items([\"Alpha\", \"Bravo\", \"Charlie\"])
-        .selected(0)
+        .with_selected(0)
         .on_change(Msg::Picked),
 );
 ```
@@ -370,7 +370,7 @@ a simple list that is always open.
 let kind = form.add(
     ComboBox::new()
         .items([\"Document\", \"Picture\", \"Application\"])
-        .selected(0)
+        .with_selected(0)
         .bounds(72, 12, 160, 21)
         .on_change(Msg::Kind),
 );

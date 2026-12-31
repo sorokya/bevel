@@ -335,7 +335,7 @@ impl Gallery {
             items.iter().position(|item| item == scheme_name)
         };
         ui[self.scheme_box].set_items(items);
-        ui[self.scheme_box].select(selected);
+        ui[self.scheme_box].set_selected(selected);
     }
 
     fn change_theme(&mut self, ui: &mut Ui<Msg>, choice: ThemeChoice) -> String {
@@ -607,7 +607,7 @@ impl Gallery {
             grid.set_cell_color(1, 1, Some(TextColor::Role(ColorRole::ErrorText)));
             grid.set_cell_color(2, 0, Some(TextColor::Rgb(Color::rgb(0xaa0033))));
             grid.set_cell_color(3, 0, Some(TextColor::Rgb(Color::rgb(0x996600))));
-            grid.select(Some((1, 0)));
+            grid.set_selected(Some((1, 0)));
             form.add(grid);
             (form.id(), pick, open_button, status, toggle)
         };

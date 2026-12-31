@@ -54,7 +54,7 @@ impl Application for CommitApp {
             vec!["a".to_owned(), "b".to_owned()],
             vec!["c".to_owned(), "d".to_owned()],
         ]);
-        grid.select(Some((0, 1)));
+        grid.set_selected(Some((0, 1)));
         let grid = form.add(grid);
         let canvas = form.add(
             Canvas::new()
@@ -126,7 +126,7 @@ fn commit_focused_edit_reports_the_focused_grid_cell_edit() {
     let mut h = Harness::<CommitApp>::new(540, 400).expect("a GPU adapter");
     h.render();
     let grid = h.app().grid;
-    h.ui()[grid].select(Some((1, 1)));
+    h.ui()[grid].set_selected(Some((1, 1)));
     h.focus_widget(grid);
     h.press_key(Key::F(2), Modifiers::NONE);
     assert_eq!(h.ui()[grid].editing(), Some((1, 1)));
@@ -234,7 +234,7 @@ impl Application for GridKeyApp {
             vec!["row0".to_owned(), "hello".to_owned()],
             vec!["row1".to_owned(), "world".to_owned()],
         ]);
-        grid.select(Some((0, 1)));
+        grid.set_selected(Some((0, 1)));
         let grid = form.add(grid);
         form.ui().focus(grid);
         Self {
@@ -269,7 +269,7 @@ fn no_menu_message(h: &Harness<GridKeyApp>) {
 fn delete_and_backspace_edit_the_open_grid_cell_not_the_row() {
     let mut h = key_harness();
     let grid = h.app().grid;
-    h.ui()[grid].select(Some((1, 1)));
+    h.ui()[grid].set_selected(Some((1, 1)));
     h.focus_widget(grid);
     h.press_key(Key::F(2), Modifiers::NONE);
     assert_eq!(h.ui()[grid].editing(), Some((1, 1)));
@@ -283,7 +283,7 @@ fn delete_and_backspace_edit_the_open_grid_cell_not_the_row() {
         Some(&KeyMsg::Edit(1, 1, "orld".to_owned()))
     );
 
-    h.ui()[grid].select(Some((0, 1)));
+    h.ui()[grid].set_selected(Some((0, 1)));
     h.press_key(Key::F(2), Modifiers::NONE);
     h.type_text("xy");
     h.press_key(Key::End, Modifiers::NONE);
@@ -300,7 +300,7 @@ fn delete_and_backspace_edit_the_open_grid_cell_not_the_row() {
 fn clipboard_select_all_and_home_end_belong_to_the_open_grid_cell() {
     let mut h = key_harness();
     let grid = h.app().grid;
-    h.ui()[grid].select(Some((0, 1)));
+    h.ui()[grid].set_selected(Some((0, 1)));
     h.focus_widget(grid);
     h.press_key(Key::F(2), Modifiers::NONE);
     h.type_text("abcd");
@@ -331,7 +331,7 @@ fn clipboard_select_all_and_home_end_belong_to_the_open_grid_cell() {
     no_menu_message(&h);
 
     // Home and End move the cell caret instead of the grid caret.
-    h.ui()[grid].select(Some((1, 1)));
+    h.ui()[grid].set_selected(Some((1, 1)));
     h.press_key(Key::F(2), Modifiers::NONE);
     h.press_key(Key::Home, Modifiers::NONE);
     h.type_text("X");

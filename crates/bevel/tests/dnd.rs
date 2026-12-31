@@ -170,7 +170,7 @@ fn start_list_drag(h: &mut Harness<App>, dx: i32) -> Point {
     let from = Point::new(rect.x + 20, rect.y + 40);
     h.pointer_move(from);
     h.pointer_down();
-    h.ui()[list].set_row_selected(0, true);
+    h.ui()[list].set_selected_row(0, true);
     let to = Point::new(from.x + dx, from.y);
     h.pointer_move(to);
     to
@@ -233,7 +233,7 @@ fn drag_memo_selection(h: &mut Harness<App>, modifier: Option<Modifiers>, expect
     let memo = h.app().memo;
     let rect = h.widget_rect(memo).unwrap();
     let from = Point::new(rect.x + 2, rect.y + 6);
-    h.ui()[memo].select(0, 3);
+    h.ui()[memo].set_selection(0, 3);
     h.pointer_move(from);
     h.pointer_down();
     // Leave the start point so the drag starts.

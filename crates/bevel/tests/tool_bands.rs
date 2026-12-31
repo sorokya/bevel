@@ -360,7 +360,7 @@ fn customize_can_add_a_command_to_a_band() {
     let before = h.ui()[one].button_count();
     h.ui().customize_tool_band(form, host, Msg::Customized);
     let dialog = h.widgets::<ToolBandCustomize<Msg>>()[0];
-    h.ui()[dialog].set_tab(1);
+    h.ui()[dialog].set_selected_index(1);
     h.ui()[dialog].select_category(0);
     h.ui()[dialog].select_command(0);
     h.ui()[dialog].select_band(0);
@@ -461,7 +461,7 @@ fn snapshot_customize_toolbars_and_commands() {
     h.ui().customize_tool_band(form, host, Msg::Customized);
     h.assert_snapshot("tool_band_customize_toolbars");
     let dialog = h.widgets::<ToolBandCustomize<Msg>>()[0];
-    h.ui()[dialog].set_tab(1);
+    h.ui()[dialog].set_selected_index(1);
     h.ui()[dialog].select_category(0);
     h.ui()[dialog].select_command(0);
     h.assert_snapshot("tool_band_customize_commands");

@@ -579,7 +579,7 @@ impl Application for Explorer {
         let c = app.fs.drive('C').expect("the demo has a C: drive");
         app.navigate(ui, c, false);
         // Explorer opens with the starting drive expanded.
-        if let Some(node) = ui[tree].selection() {
+        if let Some(node) = ui[tree].selected() {
             app.load_children(ui, node);
             ui[tree].expand(node);
         }
@@ -609,7 +609,7 @@ impl Application for Explorer {
             Msg::ListChange => self.update_status(ui),
             Msg::Open(row) => self.open_row(ui, row),
             Msg::OpenSelected => {
-                if let Some(row) = ui[self.list].selection() {
+                if let Some(row) = ui[self.list].selected() {
                     self.open_row(ui, row);
                 }
             }
@@ -716,7 +716,7 @@ impl Application for Explorer {
                     let id = self.fs.new_folder(self.current);
                     self.refresh(ui);
                     if let Some(row) = self.rows.iter().position(|r| *r == id) {
-                        ui[self.list].select(Some(row));
+                        ui[self.list].set_selected(Some(row));
                         ui.focus(self.list);
                     }
                 }
@@ -724,7 +724,7 @@ impl Application for Explorer {
             Msg::SelectAll => {
                 let list = &mut ui[self.list];
                 for row in 0..list.len().min(self.rows.len()) {
-                    list.set_row_selected(row, true);
+                    list.set_selected_row(row, true);
                 }
                 self.update_status(ui);
             }
@@ -870,14 +870,14 @@ impl Explorer {
             self.forward.clear();
         }
         self.current = id;
-        ui[self.list].select(None);
+        ui[self.list].set_selected(None);
         self.fill_list(ui);
         self.addresses = self.address_list(id);
         let paths: Vec<String> = self.addresses.iter().map(|v| self.fs.path(*v)).collect();
         let index = self.addresses.iter().position(|v| *v == id);
         let combo = &mut ui[self.address];
         combo.set_items(paths);
-        combo.select(index);
+        combo.set_selected(index);
         let title = format!("Exploring - {}", self.fs.path(id));
         ui.set_caption(self.main, title);
         self.reveal_in_tree(ui, id);
@@ -913,8 +913,8 @@ impl Explorer {
         for i in 0..chain.len() {
             let Some(current) = node else { return };
             if i + 1 == chain.len() {
-                if ui[self.tree].selection() != Some(current) {
-                    ui[self.tree].select(Some(current));
+                if ui[self.tree].selected() != Some(current) {
+                    ui[self.tree].set_selected(Some(current));
                 }
                 return;
             }
@@ -1106,7 +1106,7 @@ impl Explorer {
         let list = &mut ui[self.list];
         for (row, id) in self.rows.iter().enumerate() {
             if selected.contains(id) {
-                list.set_row_selected(row, true);
+                list.set_selected_row(row, true);
             }
         }
         // Reload every loaded tree folder, keeping which were open.

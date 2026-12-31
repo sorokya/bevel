@@ -68,7 +68,7 @@ impl QuickWatchDialog {
         let expression_box = form.add(
             ComboBox::new()
                 .items(history.to_vec())
-                .selected(0)
+                .with_selected(0)
                 .bounds(10, 26, 500, 21),
         );
         form.add(Label::new("Current value:").bounds(10, 56, 110, 14));

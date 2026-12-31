@@ -140,7 +140,7 @@ in the Win32 styles (`ComboStyle`).
 form.add(
     ListBox::new()
         .items(["Alpha", "Beta", "Gamma"])
-        .selected(0)
+        .with_selected(0)
         .bounds(10, 10, 160, 100)
         .on_change(Msg::Item),
 );
@@ -148,7 +148,7 @@ form.add(
     ComboBox::new()
         .style(ComboStyle::DropDownList)
         .items(["Small", "Medium", "Large"])
-        .selected(1)
+        .with_selected(1)
         .bounds(10, 120, 160, 21)
         .on_change(Msg::Size),
 );

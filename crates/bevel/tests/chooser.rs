@@ -79,7 +79,7 @@ impl Application for Sheet {
         form.add(
             ListBox::new()
                 .items((0..30).map(|i| format!("Row {i}")))
-                .selected(2)
+                .with_selected(2)
                 .bounds(8, 86, 150, 80),
         );
         form.add(

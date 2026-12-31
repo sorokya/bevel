@@ -465,11 +465,11 @@ impl WriteApp {
     fn sync_format(&mut self, ui: &mut Ui<Msg>) {
         let style = self.current_style();
         let face = style.face.min(self.faces.len() as u8 - 1);
-        ui[self.font_combo].select(Some(face as usize));
+        ui[self.font_combo].set_selected(Some(face as usize));
         if let Some(row) = SIZES.iter().position(|size| *size == style.size) {
-            ui[self.size_combo].select(Some(row));
+            ui[self.size_combo].set_selected(Some(row));
         }
-        ui[self.script_combo].select(Some(0));
+        ui[self.script_combo].set_selected(Some(0));
         ui[self.toggles].set_down(0, style.bold);
         ui[self.toggles].set_down(1, style.italic);
         ui[self.toggles].set_down(2, style.underline);
@@ -1103,7 +1103,7 @@ impl WriteApp {
         let Some(dialog) = &self.tabs else {
             return;
         };
-        if let Some(row) = ui[dialog.list].selection()
+        if let Some(row) = ui[dialog.list].selected()
             && let Some(dialog) = &mut self.tabs
             && row < dialog.tabs.len()
         {
@@ -1158,7 +1158,7 @@ impl WriteApp {
                 .bounds(228, 190, 75, 23),
         );
         if !formats.is_empty() {
-            ui[list].select(Some(0));
+            ui[list].set_selected(Some(0));
         }
         self.date = Some(DateDialog { list, formats, ok });
     }
@@ -1166,7 +1166,7 @@ impl WriteApp {
     fn date_done(&mut self, result: ModalResult, ui: &mut Ui<Msg>) {
         if result == ModalResult::Ok
             && let Some(dialog) = self.date.take()
-            && let Some(row) = ui[dialog.list].selection()
+            && let Some(row) = ui[dialog.list].selected()
             && let Some(text) = dialog.formats.get(row).cloned()
         {
             self.typing_run = false;
@@ -1207,7 +1207,7 @@ impl WriteApp {
                 .cancel(true)
                 .bounds(208, 160, 75, 23),
         );
-        ui[list].select(Some(
+        ui[list].set_selected(Some(
             styles
                 .iter()
                 .position(|style| *style == current)
@@ -1219,7 +1219,7 @@ impl WriteApp {
     fn bullets_done(&mut self, result: ModalResult, ui: &mut Ui<Msg>) {
         if result == ModalResult::Ok
             && let Some(dialog) = self.bullets.take()
-            && let Some(row) = ui[dialog.list].selection()
+            && let Some(row) = ui[dialog.list].selected()
             && let Some(style) = dialog.styles.get(row).copied()
         {
             self.snapshot();
@@ -1466,7 +1466,7 @@ impl Application for WriteApp {
                 .align(Align::None)
                 .style(ComboStyle::DropDownList)
                 .items(names)
-                .selected(0)
+                .with_selected(0)
                 .bounds(
                     FONT_COMBO.x,
                     FONT_COMBO.y,
@@ -1481,7 +1481,7 @@ impl Application for WriteApp {
                 .align(Align::None)
                 .style(ComboStyle::DropDownList)
                 .items(SIZES.iter().map(u16::to_string))
-                .selected(SIZES.iter().position(|size| *size == 10).unwrap_or(0))
+                .with_selected(SIZES.iter().position(|size| *size == 10).unwrap_or(0))
                 .bounds(
                     SIZE_COMBO.x,
                     SIZE_COMBO.y,
@@ -1502,7 +1502,7 @@ impl Application for WriteApp {
                     "Greek",
                     "Turkish",
                 ])
-                .selected(0)
+                .with_selected(0)
                 .bounds(
                     SCRIPT_COMBO.x,
                     SCRIPT_COMBO.y,

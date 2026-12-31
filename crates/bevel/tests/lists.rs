@@ -55,7 +55,7 @@ impl Application for Lists {
         let fruit = form.add(
             ListBox::new()
                 .items(FRUIT)
-                .selected(2)
+                .with_selected(2)
                 .on_change(Msg::Fruit)
                 .on_double_click(Msg::Opened)
                 .bounds(8, 24, 100, 95),
@@ -85,7 +85,7 @@ impl Application for Lists {
                 .items([
                     "8", "9", "10", "11", "12", "14", "16", "18", "20", "22", "24",
                 ])
-                .selected(2)
+                .with_selected(2)
                 .on_change(Msg::Size)
                 .bounds(120, 24, 80, 21),
         );
@@ -100,7 +100,7 @@ impl Application for Lists {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Disabled"])
-                .selected(0)
+                .with_selected(0)
                 .enabled(false)
                 .bounds(120, 56, 80, 21),
         );
@@ -166,11 +166,11 @@ fn keys_and_letters_move_the_selection() {
     let fruit = h.app().fruit;
     h.focus_widget(fruit);
     h.press_key(Key::Down, Modifiers::NONE);
-    assert_eq!(h.ui()[fruit].selection(), Some(3));
+    assert_eq!(h.ui()[fruit].selected(), Some(3));
     h.type_text("c");
-    assert_eq!(h.ui()[fruit].selection(), Some(4), "Cherry");
+    assert_eq!(h.ui()[fruit].selected(), Some(4), "Cherry");
     h.press_key(Key::End, Modifiers::NONE);
-    assert_eq!(h.ui()[fruit].selection(), Some(11));
+    assert_eq!(h.ui()[fruit].selected(), Some(11));
     assert!(h.ui()[fruit].top_row() > 0, "scrolled to the last row");
     h.assert_snapshot("list_end_focused");
 }
@@ -256,7 +256,7 @@ fn a_drop_down_list_opens_picks_and_closes() {
     // The list starts right below the box: 1 px border, 13 px rows, "10" at the top.
     h.click(Point::new(r.x + 20, r.bottom() + 1 + 13 + 6));
     assert!(!h.ui()[size].is_dropped_down());
-    assert_eq!(h.ui()[size].selection(), Some(3));
+    assert_eq!(h.ui()[size].selected(), Some(3));
     assert_eq!(h.app().log, [Msg::Size(Some(3))]);
 }
 
@@ -276,16 +276,16 @@ fn a_drop_down_list_from_the_keyboard() {
     h.press_key(Key::Down, Modifiers::NONE);
     h.press_key(Key::Escape, Modifiers::NONE);
     assert!(!h.ui()[size].is_dropped_down());
-    assert_eq!(h.ui()[size].selection(), Some(3));
+    assert_eq!(h.ui()[size].selected(), Some(3));
     // Alt+Down opens, Enter picks.
     h.press_key(Key::Down, Modifiers::ALT);
     h.press_key(Key::Down, Modifiers::NONE);
     h.press_key(Key::Enter, Modifiers::NONE);
-    assert_eq!(h.ui()[size].selection(), Some(4));
+    assert_eq!(h.ui()[size].selected(), Some(4));
     assert_eq!(h.app().log[1..], [Msg::Size(Some(4))]);
     // Typing picks by first letter... here digits: "2" finds "20".
     h.type_text("2");
-    assert_eq!(h.ui()[size].selection(), Some(8));
+    assert_eq!(h.ui()[size].selected(), Some(8));
 }
 
 #[test]
@@ -302,26 +302,26 @@ fn an_enter_over_the_open_list_keeps_the_keyboard_pick() {
     // Down chose is what Enter picks (a real mouse move over the list still highlights).
     h.pointer_enter(Point::new(r.x + 20, r.bottom() + 1 + 6));
     assert_eq!(
-        h.ui()[size].selection(),
+        h.ui()[size].selected(),
         Some(2),
         "the committed value stays until Enter commits"
     );
     h.press_key(Key::Enter, Modifiers::NONE);
     assert!(!h.ui()[size].is_dropped_down());
-    assert_eq!(h.ui()[size].selection(), Some(3));
+    assert_eq!(h.ui()[size].selected(), Some(3));
     assert_eq!(h.app().log.last(), Some(&Msg::Size(Some(3))));
     // A real move over the list still highlights the row under the pointer; the committed
     // value stays until Enter, and Esc returns to it.
     h.press_key(Key::Down, Modifiers::ALT);
     h.pointer_move(Point::new(r.x + 20, r.bottom() + 1 + 13 * 2 + 6));
-    assert_eq!(h.ui()[size].selection(), Some(3));
+    assert_eq!(h.ui()[size].selected(), Some(3));
     h.press_key(Key::Escape, Modifiers::NONE);
-    assert_eq!(h.ui()[size].selection(), Some(3));
+    assert_eq!(h.ui()[size].selected(), Some(3));
     h.press_key(Key::Down, Modifiers::ALT);
     h.pointer_move(Point::new(r.x + 20, r.bottom() + 1 + 13 * 2 + 6));
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.app().log.last(), Some(&Msg::Size(Some(5))));
-    assert_eq!(h.ui()[size].selection(), Some(5));
+    assert_eq!(h.ui()[size].selected(), Some(5));
 }
 
 #[test]
@@ -349,7 +349,7 @@ fn a_drop_down_combo_types_and_picks() {
     assert!(h.ui()[name].is_dropped_down());
     h.click(Point::new(r.x + 20, r.bottom() + 1 + 13 * 2 + 6));
     assert_eq!(h.ui()[name].text(), "MS Sans Serif");
-    assert_eq!(h.ui()[name].selection(), Some(2));
+    assert_eq!(h.ui()[name].selected(), Some(2));
     h.assert_snapshot("combo_edit_picked");
 }
 
@@ -374,7 +374,7 @@ impl Application for ComboSync {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["On Character", "On NPC"])
-                .selected(0)
+                .with_selected(0)
                 .on_change(Msg::Size)
                 .bounds(8, 8, 160, 21),
         );
@@ -407,7 +407,7 @@ fn combo_sync_row(r: Rect, row: usize) -> Point {
 
 fn app_syncs_combo(h: &mut Harness<ComboSync>) {
     let combo = h.app().combo;
-    h.ui()[combo].select(Some(0));
+    h.ui()[combo].set_selected(Some(0));
     h.ui()[combo].set_items(["On Character", "On NPC"]);
 }
 
@@ -424,7 +424,7 @@ fn app_sync_during_an_open_list_keeps_the_mouse_pick() {
     app_syncs_combo(&mut h);
     h.pointer_up();
     assert!(!h.ui()[combo].is_dropped_down());
-    assert_eq!(h.ui()[combo].selection(), Some(1));
+    assert_eq!(h.ui()[combo].selected(), Some(1));
     assert_eq!(h.app().log, [Msg::Size(Some(1))]);
 }
 
@@ -439,7 +439,7 @@ fn app_sync_during_an_open_list_keeps_the_keyboard_pick() {
     app_syncs_combo(&mut h);
     h.press_key(Key::Enter, Modifiers::NONE);
     assert!(!h.ui()[combo].is_dropped_down());
-    assert_eq!(h.ui()[combo].selection(), Some(1));
+    assert_eq!(h.ui()[combo].selected(), Some(1));
     assert_eq!(h.app().log, [Msg::Size(Some(1))]);
 }
 
@@ -451,7 +451,7 @@ fn escape_restores_the_committed_value_after_hovering() {
     h.pointer_move(combo_sync_row(r, 1));
     h.press_key(Key::Escape, Modifiers::NONE);
     assert!(!h.ui()[combo].is_dropped_down());
-    assert_eq!(h.ui()[combo].selection(), Some(0));
+    assert_eq!(h.ui()[combo].selected(), Some(0));
     assert!(h.app().log.is_empty());
 }
 
@@ -461,12 +461,12 @@ fn app_select_while_open_survives_escape() {
     let combo = h.app().combo;
     let r = open_combo_sync_list(&mut h);
     h.pointer_move(combo_sync_row(r, 1));
-    h.ui()[combo].select(Some(1));
-    assert_eq!(h.ui()[combo].selection(), Some(1));
+    h.ui()[combo].set_selected(Some(1));
+    assert_eq!(h.ui()[combo].selected(), Some(1));
     assert_eq!(h.ui()[combo].text(), "On NPC");
     h.press_key(Key::Escape, Modifiers::NONE);
     assert!(!h.ui()[combo].is_dropped_down());
-    assert_eq!(h.ui()[combo].selection(), Some(1));
+    assert_eq!(h.ui()[combo].selected(), Some(1));
     assert_eq!(h.ui()[combo].text(), "On NPC");
     assert!(h.app().log.is_empty());
 }
@@ -479,9 +479,9 @@ fn app_select_while_open_does_not_move_the_highlight() {
     h.pointer_move(combo_sync_row(r, 1));
     // The app picks the first row while the pointer is over the second: the highlight
     // stays on the pointer's row and Enter picks it.
-    h.ui()[combo].select(Some(0));
+    h.ui()[combo].set_selected(Some(0));
     h.press_key(Key::Enter, Modifiers::NONE);
-    assert_eq!(h.ui()[combo].selection(), Some(1));
+    assert_eq!(h.ui()[combo].selected(), Some(1));
     assert_eq!(h.app().log, [Msg::Size(Some(1))]);
 }
 
@@ -493,7 +493,7 @@ fn changed_items_keep_the_highlight_when_the_row_still_exists() {
     h.pointer_move(combo_sync_row(r, 1));
     h.ui()[combo].set_items(["Zero", "One", "Two"]);
     h.press_key(Key::Enter, Modifiers::NONE);
-    assert_eq!(h.ui()[combo].selection(), Some(1));
+    assert_eq!(h.ui()[combo].selected(), Some(1));
     assert_eq!(h.ui()[combo].text(), "One");
     assert_eq!(h.app().log, [Msg::Size(Some(1))]);
 }
@@ -509,7 +509,7 @@ fn a_hundred_thousand_rows_scroll_at_once() {
         h.press_key(Key::PageUp, Modifiers::NONE);
     }
     let elapsed = start.elapsed();
-    assert_eq!(h.ui()[big].selection(), Some(99_999 - 6 - 19 * 6));
+    assert_eq!(h.ui()[big].selected(), Some(99_999 - 6 - 19 * 6));
     assert!(elapsed.as_millis() < 2000, "took {elapsed:?}");
     h.assert_snapshot("list_virtual");
 }

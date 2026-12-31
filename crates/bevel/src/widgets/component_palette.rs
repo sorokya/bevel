@@ -527,7 +527,7 @@ impl<M: 'static> ComponentPalette<M> {
     pub fn button_accessibility(&self, component: usize) -> Option<Accessible> {
         let item = self
             .pages
-            .get(self.active_page())?
+            .get(self.selected_index())?
             .components
             .get(component)?;
         Some(Accessible {
@@ -540,8 +540,8 @@ impl<M: 'static> ComponentPalette<M> {
         })
     }
 
-    /// The active page's index in `pages` (hidden pages are skipped).
-    pub fn active_page(&self) -> usize {
+    /// The selected page's index in `pages` (hidden pages are skipped).
+    pub fn selected_index(&self) -> usize {
         self.visible_pages()
             .get(self.tabs.active)
             .copied()
@@ -549,7 +549,7 @@ impl<M: 'static> ComponentPalette<M> {
     }
 
     /// Shows a page (an index in `pages`) without sending a message.
-    pub fn set_active_page(&mut self, page: usize) {
+    pub fn set_selected_index(&mut self, page: usize) {
         if let Some(index) = self
             .visible_pages()
             .iter()
@@ -562,7 +562,7 @@ impl<M: 'static> ComponentPalette<M> {
     }
 
     /// The chosen component in the active page.
-    pub fn picked(&self) -> Option<usize> {
+    pub fn selected(&self) -> Option<usize> {
         self.picked
     }
 
@@ -580,7 +580,7 @@ impl<M: 'static> ComponentPalette<M> {
     pub fn pick(&mut self, component: usize) {
         if self
             .pages
-            .get(self.active_page())
+            .get(self.selected_index())
             .is_some_and(|page| component < page.components.len())
         {
             self.picked = Some(component);
@@ -664,12 +664,12 @@ impl<M: 'static> ComponentPalette<M> {
             .items
             .iter()
             .find(|(_, rect)| rect.contains(point))
-            .map(|(index, _)| (self.active_page(), *index))
+            .map(|(index, _)| (self.selected_index(), *index))
     }
 
     /// A component button's rectangle in the palette's coordinates.
     pub fn button_rect(&self, page: usize, component: usize) -> Option<Rect> {
-        if page != self.active_page() {
+        if page != self.selected_index() {
             return None;
         }
         self.strip_layout(
@@ -726,7 +726,7 @@ impl<M: 'static> ComponentPalette<M> {
     /// The visible components of the active page: `(index in page, item)`.
     fn visible_items(&self) -> Vec<(usize, &PaletteItem)> {
         self.pages
-            .get(self.active_page())
+            .get(self.selected_index())
             .map(|page| {
                 page.components
                     .iter()
@@ -740,7 +740,7 @@ impl<M: 'static> ComponentPalette<M> {
     fn sync_tabs(&mut self) {
         let active_caption = self
             .pages
-            .get(self.active_page())
+            .get(self.selected_index())
             .map(|page| page.caption.clone());
         self.tabs.captions = self
             .pages
@@ -769,7 +769,7 @@ impl<M: 'static> ComponentPalette<M> {
         cx.request_redraw();
         cx.notify = Some(Notify::Layout);
         if let Some(message) = &self.on_page {
-            cx.emit(message(self.active_page()));
+            cx.emit(message(self.selected_index()));
         }
     }
 
@@ -892,7 +892,7 @@ impl<M: 'static> ComponentPalette<M> {
         self.reveal(component);
         cx.request_redraw();
         if let Some(message) = &self.on_pick {
-            cx.emit(message(self.active_page(), component));
+            cx.emit(message(self.selected_index(), component));
         }
     }
 
@@ -1047,7 +1047,7 @@ impl<M: 'static> ComponentPalette<M> {
         }
         let item_at = |index: usize| {
             self.pages
-                .get(self.active_page())
+                .get(self.selected_index())
                 .and_then(|page| page.components.get(index))
         };
         let pointer_hot = self.hovered == Some(Hit::Pointer);
@@ -1118,7 +1118,7 @@ impl<M: 'static> WidgetImpl<M> for ComponentPalette<M> {
             name: "Component palette".to_owned(),
             value: self
                 .pages
-                .get(self.active_page())
+                .get(self.selected_index())
                 .map(|page| page.caption.clone()),
             checked: None,
             description: None,
@@ -1163,7 +1163,12 @@ impl<M: 'static> WidgetImpl<M> for ComponentPalette<M> {
             .items
             .iter()
             .find(|(_, rect)| rect.contains(point))
-            .and_then(|(index, _)| self.pages.get(self.active_page())?.components.get(*index))
+            .and_then(|(index, _)| {
+                self.pages
+                    .get(self.selected_index())?
+                    .components
+                    .get(*index)
+            })
             .map(|item| {
                 if item.hint.is_empty() {
                     item.name.as_str()
@@ -1468,13 +1473,13 @@ mod tests {
         assert!(messages.is_empty());
         let (messages, _) = press(&mut p, PointerKind::Up, 37, 29, false);
         assert_eq!(messages, vec![0]);
-        assert_eq!(p.picked(), Some(0));
+        assert_eq!(p.selected(), Some(0));
         assert!(!p.pointer_pressed());
         // The pointer clears it and sends the clear message.
         press(&mut p, PointerKind::Down, 9, 29, false);
         let (messages, _) = press(&mut p, PointerKind::Up, 9, 29, false);
         assert_eq!(messages, vec![200]);
-        assert_eq!(p.picked(), None);
+        assert_eq!(p.selected(), None);
         assert!(p.pointer_pressed());
     }
 
@@ -1485,14 +1490,14 @@ mod tests {
         press(&mut p, PointerKind::Up, 37, 29, true);
         assert!(p.sticky());
         p.clear_pick();
-        assert_eq!(p.picked(), Some(0), "Shift+click stays armed");
+        assert_eq!(p.selected(), Some(0), "Shift+click stays armed");
         // A plain pick clears the sticky state, and then clear_pick resets.
         press(&mut p, PointerKind::Down, 65, 29, false);
         press(&mut p, PointerKind::Up, 65, 29, false);
-        assert_eq!(p.picked(), Some(1));
+        assert_eq!(p.selected(), Some(1));
         assert!(!p.sticky());
         p.clear_pick();
-        assert_eq!(p.picked(), None);
+        assert_eq!(p.selected(), None);
     }
 
     #[test]
@@ -1589,7 +1594,7 @@ mod tests {
         assert!(layout.hide_page(1, true));
         p.set_layout(&layout);
         assert_eq!(p.tabs.captions, vec!["Page 0".to_owned()]);
-        assert_eq!(p.active_page(), 0);
+        assert_eq!(p.selected_index(), 0);
         assert_eq!(p.visible_items().len(), 2);
         assert!(
             p.button_rect(0, 1).is_none(),
@@ -1628,6 +1633,6 @@ mod tests {
         assert_eq!(key(&mut p, Key::Right), vec![]);
         assert_eq!(p.cursor(), Some(1));
         assert_eq!(key(&mut p, Key::Enter), vec![1]);
-        assert_eq!(p.picked(), Some(1));
+        assert_eq!(p.selected(), Some(1));
     }
 }

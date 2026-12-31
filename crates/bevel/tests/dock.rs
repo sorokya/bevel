@@ -2416,7 +2416,7 @@ impl Application for FlyoutApp {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["One", "Two", "Three", "Four", "Five", "Six"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(8, 60, 150, 21),
         );
         let child_label = form.add_to(content, Label::new("Child").bounds(8, 90, 150, 13));

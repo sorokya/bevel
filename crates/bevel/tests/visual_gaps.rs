@@ -141,7 +141,7 @@ impl Application for TextColorsApp {
         grid.set_cell_color(2, 0, Some(TextColor::Rgb(Color::rgb(0xaa0033))));
         grid.set_cell_color(3, 0, Some(TextColor::Rgb(Color::rgb(0x996600))));
         grid.set_cell_color(4, 0, Some(TextColor::Role(ColorRole::ErrorText)));
-        grid.select(Some((4, 0)));
+        grid.set_selected(Some((4, 0)));
         let grid = form.add(grid);
         TextColorsApp { grid }
     }
@@ -256,7 +256,7 @@ impl Application for TreeDetailApp {
         tree.set_images(images);
         tree.set_node_image(child, second);
         tree.set_detail(bronze, "#4");
-        tree.select(Some(child));
+        tree.set_selected(Some(child));
         let tree = form.add(tree);
         TreeDetailApp { tree, root, child }
     }
@@ -405,7 +405,7 @@ fn tree_image_swap_and_list_replacement_keep_expansion_and_selection() {
     let rows = h.ui()[tree].visible_nodes();
     assert_eq!(rows.len(), 3);
     assert!(h.ui()[tree].is_expanded(root));
-    assert_eq!(h.ui()[tree].selection(), Some(child));
+    assert_eq!(h.ui()[tree].selected(), Some(child));
     assert_eq!(h.ui()[tree].detail(root), Some("#1"));
     assert_eq!(h.ui()[tree].caption(child), Some("Silver"));
 
@@ -416,13 +416,13 @@ fn tree_image_swap_and_list_replacement_keep_expansion_and_selection() {
     assert_eq!(h.ui()[tree].node_image(root), Some(fresh));
     assert_eq!(h.ui()[tree].node_image(child), Some(1));
     assert!(h.ui()[tree].is_expanded(root));
-    assert_eq!(h.ui()[tree].selection(), Some(child));
+    assert_eq!(h.ui()[tree].selected(), Some(child));
     assert_eq!(h.ui()[tree].visible_nodes(), rows);
 
     // Clearing a node image is silent too and keeps the tree intact.
     h.ui()[tree].set_node_image(root, None);
     assert_eq!(h.ui()[tree].node_image(root), None);
-    assert_eq!(h.ui()[tree].selection(), Some(child));
+    assert_eq!(h.ui()[tree].selected(), Some(child));
     assert_eq!(h.ui()[tree].visible_nodes(), rows);
 
     // The detail is part of the row's label rectangle: clicking past the caption but on the
@@ -430,7 +430,7 @@ fn tree_image_swap_and_list_replacement_keep_expansion_and_selection() {
     let rect = h.widget_rect(tree).unwrap();
     let detail_point = Point::new(rect.x + 2 + 70, rect.y + 2 + 8);
     h.click(detail_point);
-    assert_eq!(h.ui()[tree].selection(), Some(root));
+    assert_eq!(h.ui()[tree].selected(), Some(root));
 }
 
 #[cfg(any(feature = "theme-xp", feature = "theme-vista"))]

@@ -320,7 +320,7 @@ impl ServerExplorer {
         self.connections.push(connection);
         self.populate(ui);
         if let Some(node) = ui[self.tree].find(&format!("conn:{}", self.connections.len() - 1)) {
-            ui[self.tree].select(Some(node));
+            ui[self.tree].set_selected(Some(node));
         }
     }
 
@@ -529,7 +529,7 @@ impl DataLinkDialog {
             ComboBox::new()
                 .style(ComboStyle::DropDown)
                 .items(["BEVEL-DEV", "BEVEL-SRV1", "BEVEL-SRV2"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(10, 26, 260, 21),
         );
         let refresh = form.add_to(
@@ -604,7 +604,7 @@ impl DataLinkDialog {
             ComboBox::new()
                 .style(ComboStyle::DropDown)
                 .items(["BevelApp1", "BevelOrders", "BevelInventory"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(28, 214, 240, 21),
         );
         let attach_radio = form.add_to(
@@ -664,7 +664,7 @@ impl DataLinkDialog {
                 .bounds(10, 10, 370, 320),
         );
         // A fresh Data Link dialog opens on Connection, where the server and database are.
-        form.ui()[pages].set_active_page(1);
+        form.ui()[pages].set_selected_index(1);
         form.ui()[user].set_enabled(false);
         form.ui()[password].set_enabled(false);
         form.ui()[blank_password].set_enabled(false);
@@ -846,12 +846,12 @@ impl DataLinkDialog {
     pub fn handle(&mut self, action: DataLinkAction, ui: &mut Ui<Msg>) {
         match action {
             DataLinkAction::Tab(page) => {
-                ui[self.pages].set_active_page(page);
+                ui[self.pages].set_selected_index(page);
             }
             DataLinkAction::Provider(row) => {
                 if let Some(row) = row {
                     self.provider = row.min(PROVIDERS.len() - 1);
-                    ui[self.providers].select(Some(self.provider));
+                    ui[self.providers].set_selected(Some(self.provider));
                 }
             }
             DataLinkAction::Auth(windows) => {

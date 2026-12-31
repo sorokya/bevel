@@ -1253,7 +1253,7 @@ impl Setup {
             self.selected_feature = 0;
         }
         if let Some(node) = nodes.get(self.selected_feature).copied().flatten() {
-            ui[self.tree].select(Some(node));
+            ui[self.tree].set_selected(Some(node));
         }
     }
 

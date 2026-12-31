@@ -554,7 +554,7 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
                 }
             }
             list.set_items(items);
-            list.select(None);
+            list.set_selected(None);
         }
         self.selected = None;
     }
@@ -576,7 +576,7 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
             {
                 self.selected = Some(row);
                 if let Some(list) = ui.get(self.list) {
-                    list.select(Some(row));
+                    list.set_selected(Some(row));
                 }
             }
         }

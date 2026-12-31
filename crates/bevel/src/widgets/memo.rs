@@ -2786,7 +2786,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Selects chars `start..end`.
-    pub fn select(&mut self, start: usize, end: usize) {
+    pub fn set_selection(&mut self, start: usize, end: usize) {
         self.text.select(start, end);
         self.sticky = None;
         self.caret_dirty.set(true);

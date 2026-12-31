@@ -686,7 +686,7 @@ mod xp_snapshots {
     fn xp_edit_selection_and_focus() {
         let mut h = controls(1);
         let edit = h.app().edit;
-        h.ui()[edit].select(0, 4);
+        h.ui()[edit].set_selection(0, 4);
         h.focus_widget(edit);
         h.assert_snapshot("xp_edit_selection");
     }
@@ -764,14 +764,14 @@ mod xp_widgets {
             form.add(
                 ListBox::new()
                     .items((0..20).map(|i| format!("Item {i}")))
-                    .selected(1)
+                    .with_selected(1)
                     .bounds(8, 38, 140, 100),
             );
             let combo = form.add(
                 ComboBox::new()
                     .style(DropDownList)
                     .items((0..10).map(|i| format!("Item {i}")))
-                    .selected(1)
+                    .with_selected(1)
                     .bounds(156, 38, 110, 22),
             );
             form.add(
@@ -1629,7 +1629,7 @@ mod vista_snapshots {
     fn vista_edit_selection_and_focus() {
         let mut h = controls(1);
         let edit = h.app().edit;
-        h.ui()[edit].select(0, 4);
+        h.ui()[edit].set_selection(0, 4);
         h.focus_widget(edit);
         h.assert_snapshot("vista_edit_selection");
     }
@@ -1707,14 +1707,14 @@ mod vista_widgets {
             form.add(
                 ListBox::new()
                     .items((0..20).map(|i| format!("Item {i}")))
-                    .selected(1)
+                    .with_selected(1)
                     .bounds(8, 46, 140, 110),
             );
             let combo = form.add(
                 ComboBox::new()
                     .style(DropDownList)
                     .items((0..10).map(|i| format!("Item {i}")))
-                    .selected(1)
+                    .with_selected(1)
                     .bounds(156, 46, 110, 22),
             );
             form.add(

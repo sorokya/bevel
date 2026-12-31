@@ -25,7 +25,7 @@ the same distance as one notch. `top_row()` reports the first visible row in `Li
 let list = form.add(
     ListBox::new()
         .items(["Alpha", "Beta", "Gamma"])
-        .selected(0)
+        .with_selected(0)
         .bounds(8, 8, 200, 140)
         .on_change(Msg::Picked)
         .on_double_click(Msg::Opened),
@@ -75,7 +75,7 @@ While open, Up/Down/PageUp/PageDown/Home/End move the selection, Enter picks it,
 typing edits the filter, the pointer hovers and clicks rows, the wheel scrolls and a click
 outside cancels. `set_rows` and `set_row_image` update rows or delayed images while the list
 is open without losing the filter or selection. Every setter (`set_rows`, `set_row_image`,
-`select`, `set_filter`, `set_visible_rows`, `set_width`, `set_image_size`) is silent, and
+`set_selected`, `set_filter`, `set_visible_rows`, `set_width`, `set_image_size`) is silent, and
 `Ui::close_pick_list` closes the popup without sending `on_cancel`.
 
 ## ListView
@@ -100,11 +100,11 @@ ui[list].set_items([
     ListItem::new("readme.txt").image(0).subitem("1 KB").subitem("Text Document"),
     ListItem::new("photo.bmp").image(1).subitem("48 KB").subitem("Bitmap Image"),
 ]);
-ui[list].select(Some(0));
+ui[list].set_selected(Some(0));
 ```
 
 Styles are `Report` (default), `LargeIcon`, `SmallIcon` and `List`. `set_sort_indicator`
-shows the header arrow; `selected_rows` and `selection` report the selection. `select` scrolls
+shows the header arrow; `selected_rows` and `selected` report the selection. `set_selected` scrolls
 the row into view immediately, and `ensure_visible(row)` does the same without changing the
 selection; both are silent. Rows can also carry an image in a subitem column
 (`subitem_image`) and a bold caption (`bold`).
@@ -198,14 +198,14 @@ ui[grid].set_cells([
     vec!["readme.txt".into(), "1024".into()],
     vec!["photo.bmp".into(), "49152".into()],
 ]);
-ui[grid].select(Some((0, 0)));
+ui[grid].set_selected(Some((0, 0)));
 ui[grid].set_sort_indicator(Some((1, false)));
 ```
 
 `GridColumn` controls width, alignment and edit style (`GridEdit::Text`, `None`, `Check`,
 `Combo` or `App`; `.check()`, `.read_only()`, `.combo(...)`, `.app_edit()` and `.edit(...)`
 are the shortcuts). `set_cells` takes any iterator of rows (`Vec<String>` per row); `rows`,
-`cols`, `caret`, `selection` and `select` are the query/setter pair. `select` scrolls the cell
+`cols`, `caret`, `selection` and `set_selected` are the query/setter pair. `set_selected` scrolls the cell
 into view immediately (clamping past the end), and `ensure_visible((row, column))` scrolls a
 cell into view without changing the selection; both are silent. `on_select` receives
 `(row, column)`, `on_edit` `(row, column, text)` and `on_header_click` the column.

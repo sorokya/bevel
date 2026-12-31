@@ -610,7 +610,7 @@ impl Mail {
         ui[tree].expand(news);
         self.refresh_tree(ui);
         if let Some(node) = ui[tree].find(self.folder.key()) {
-            ui[tree].select(Some(node));
+            ui[tree].set_selected(Some(node));
         }
     }
 
@@ -763,7 +763,7 @@ impl Mail {
             .and_then(|id| self.visible.iter().position(|&row| row == id));
         ui[self.list].set_items(items);
         ui[self.list].set_sort_indicator(Some(self.sort));
-        ui[self.list].select(selected);
+        ui[self.list].set_selected(selected);
         if selected.is_none() && self.selected_id.is_some() {
             self.selected_id = None;
         }
@@ -775,13 +775,13 @@ impl Mail {
             if let Some(timer) = self.read_timer.take() {
                 ui.kill_timer(timer);
             }
-            ui[self.list].select(None);
+            ui[self.list].set_selected(None);
             self.update_header(ui, None);
             ui[self.preview].set_text("");
             return;
         };
         self.selected_id = Some(id);
-        ui[self.list].select(Some(row));
+        ui[self.list].set_selected(Some(row));
         self.update_header(ui, Some(id));
         if arm_timer {
             if let Some(timer) = self.read_timer.take() {
@@ -1097,7 +1097,7 @@ impl Mail {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["bevel UI Sans", "bevel XP Sans", "bevel Caption Sans"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(4, 3, 130, 21)
                 .on_change(|_| Msg::Ignore),
         );
@@ -1106,7 +1106,7 @@ impl Mail {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["8", "9", "10", "11", "12", "14"])
-                .selected(2)
+                .with_selected(2)
                 .bounds(138, 3, 52, 21)
                 .on_change(|_| Msg::Ignore),
         );
@@ -1541,7 +1541,7 @@ impl Mail {
         self.rebuild_list(ui);
         self.update_title(ui);
         self.update_status(ui);
-        ui[self.tree].select(None);
+        ui[self.tree].set_selected(None);
         self.selected_id = None;
         self.update_header(ui, None);
         ui[self.preview].set_text("");
@@ -1712,7 +1712,7 @@ impl Mail {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Main Identity"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(134, 6, 200, 21)
                 .on_change(|_| Msg::Ignore),
         );
@@ -1769,7 +1769,7 @@ impl Mail {
         let Some(book) = &self.address_book else {
             return;
         };
-        let Some(row) = ui[book.list].selection() else {
+        let Some(row) = ui[book.list].selected() else {
             return;
         };
         let Some(&index) = book.contacts.get(row) else {

@@ -384,7 +384,7 @@ fn opening_a_point_flips_above_near_the_bottom_and_programmatic_close_is_silent(
 
     // Setters are silent too.
     h.ui()[pick].set_rows(image_rows());
-    h.ui()[pick].select(Some(2));
+    h.ui()[pick].set_selected(Some(2));
     h.ui()[pick].set_filter("pot");
     assert_eq!(h.ui()[pick].selected(), Some(2));
     assert_eq!(h.ui()[pick].filter(), "pot");

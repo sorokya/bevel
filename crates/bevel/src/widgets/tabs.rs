@@ -495,7 +495,7 @@ impl<M: 'static> TabControl<M> {
     /// # use bevel::{TabControl, Ui};
     /// # fn build(ui: &mut Ui<()>) {
     /// let tabs = ui.form().add(TabControl::new().tabs(["One", "Two"]));
-    /// ui[tabs].set_tab_index(1);
+    /// ui[tabs].set_selected_index(1);
     /// # }
     /// ```
     pub fn new() -> Self {
@@ -521,12 +521,12 @@ impl<M: 'static> TabControl<M> {
     }
 
     /// The selected tab's index.
-    pub fn tab_index(&self) -> usize {
+    pub fn selected_index(&self) -> usize {
         self.strip.active
     }
 
     /// Selects a tab without sending a message.
-    pub fn set_tab_index(&mut self, index: usize) {
+    pub fn set_selected_index(&mut self, index: usize) {
         if index < self.strip.captions.len() {
             self.strip.active = index;
             self.strip.first = self.strip.first.min(index);
@@ -844,12 +844,12 @@ impl<M: 'static> PageControl<M> {
     }
 
     /// The index of the page shown (VCL's `ActivePageIndex`).
-    pub fn active_page(&self) -> usize {
+    pub fn selected_index(&self) -> usize {
         self.strip.active
     }
 
     /// Shows page `index`, without sending a message.
-    pub fn set_active_page(&mut self, index: usize) {
+    pub fn set_selected_index(&mut self, index: usize) {
         self.strip.active = index;
         self.strip.first = self.strip.first.min(index);
         self.pending = true;
