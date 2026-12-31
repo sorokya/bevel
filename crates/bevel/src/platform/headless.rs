@@ -579,11 +579,40 @@ impl<A: Application> Harness<A> {
     }
 
     /// Marks the harness window as active or inactive, as the window manager does when the
-    /// user switches windows. Only the caret and active-form rules look at it.
+    /// user switches windows. Only the caret and active-form rules look at it; the top form
+    /// also receives the focus-change notification used by the picker watchdog.
     pub fn set_window_focus(&mut self, focused: bool) {
+        let mut active_form = None;
         if let Some(host) = self.runner.hosts.get_mut(&self.window) {
             host.focused = focused;
+            if let HostKind::Desktop { z_order } = &host.kind {
+                active_form = z_order.last().copied();
+            }
         }
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        if let Some(form) = active_form {
+            if focused {
+                self.runner.ui.native_picker_focus_returned(form);
+            } else {
+                self.runner.ui.native_picker_focus_lost(form);
+            }
+        }
+        #[cfg(not(all(feature = "native-dialogs", not(target_arch = "wasm32"))))]
+        let _ = active_form;
+    }
+
+    /// Simulates the keyboard focus returning to `form` while a system picker is pending.
+    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    pub fn form_focus_returned(&mut self, form: FormId) {
+        self.runner.ui.native_picker_focus_returned(form);
+        self.settle();
+    }
+
+    /// Simulates `form` losing the keyboard focus while a system picker is pending.
+    #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    pub fn form_focus_lost(&mut self, form: FormId) {
+        self.runner.ui.native_picker_focus_lost(form);
+        self.settle();
     }
 
     /// Types `text` one character at a time, as key presses (Shift for capitals).

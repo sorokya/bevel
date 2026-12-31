@@ -627,6 +627,8 @@ impl<M: Send + 'static> Ui<M> {
     /// Closes a form. When the last form closes, the app exits.
     pub fn close(&mut self, form: FormId) {
         #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        self.picker_watch_closing(form);
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
         self.close_native_picker_for(form);
         if let Some(form) = self.forms.get_mut(form) {
             form.closed = true;
@@ -4024,6 +4026,8 @@ impl<M: Send + 'static> Ui<M> {
     pub(crate) fn fire_timers(&mut self, now: web_time::Instant) -> Option<web_time::Instant> {
         self.sync_dock_flyouts(false);
         self.fire_tooltip_timers(now);
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        self.fire_native_picker_watch(now);
         let menu = self.menu_timer(now);
         let due: Vec<WidgetId> = self
             .timers
@@ -4054,12 +4058,17 @@ impl<M: Send + 'static> Ui<M> {
             let close = m.closing.map(|closing| closing.when);
             open.into_iter().chain(close).min()
         });
+        #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+        let picker_watch = self.native_picker_watch_next();
+        #[cfg(not(all(feature = "native-dialogs", not(target_arch = "wasm32"))))]
+        let picker_watch: Option<web_time::Instant> = None;
         self.timers
             .iter()
             .map(|(when, _)| *when)
             .chain(menu)
             .chain(self.tooltip_next())
             .chain(self.app_timers.values().map(|timer| timer.next))
+            .chain(picker_watch)
             .min()
     }
 
