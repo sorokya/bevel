@@ -6,6 +6,13 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 
+/// Reads a file with `\n` line ends: Git on Windows may check text files out with `\r\n`.
+fn read(path: &str) -> String {
+    std::fs::read_to_string(root().join(path))
+        .unwrap_or_else(|error| panic!("{path}: {error}"))
+        .replace("\r\n", "\n")
+}
+
 fn first_rust_block(markdown: &str) -> &str {
     let start = markdown.find("```rust\n").expect("a rust code block") + "```rust\n".len();
     let rest = &markdown[start..];
@@ -15,18 +22,14 @@ fn first_rust_block(markdown: &str) -> &str {
 
 #[test]
 fn readme_hello_is_the_hello_example() {
-    let expected = include_str!("../../../../examples/hello/src/main.rs");
-    let readme = std::fs::read_to_string(root().join("README.md")).expect("README.md");
-    assert_eq!(first_rust_block(&readme), expected);
-    let crate_readme =
-        std::fs::read_to_string(root().join("crates/bevel/README.md")).expect("crate README");
-    assert_eq!(first_rust_block(&crate_readme), expected);
+    let expected = read("examples/hello/src/main.rs");
+    assert_eq!(first_rust_block(&read("README.md")), expected);
+    assert_eq!(first_rust_block(&read("crates/bevel/README.md")), expected);
 }
 
 #[test]
 fn crate_readme_uses_absolute_links_and_pictures() {
-    let readme =
-        std::fs::read_to_string(root().join("crates/bevel/README.md")).expect("crate README");
+    let readme = read("crates/bevel/README.md");
     let mut targets = Vec::new();
     let mut rest = readme.as_str();
     while let Some(start) = rest.find("](") {
