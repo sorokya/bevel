@@ -1,4 +1,4 @@
-//! Whole-window lookalike comparisons for the M4 review.
+//! Whole-window lookalike comparisons against the reference captures.
 //!
 //! This test is deliberately ignored: it is a measurement/review tool, not a regression
 //! test, and it reads Microsoft's reference screenshots from the untracked
@@ -1292,7 +1292,7 @@ fn setup_xp_vm(ui: &mut Ui<()>, scheme_name: &str, desktop: u32) {
 ///
 /// The scheme names match Windows 2000/XP: **Windows Standard** is the default classic look
 /// (d4d0c8 face, 0a246a→a6caf0 caption, 404040 dark shadow) and **Windows Classic** the
-/// older grey look (c0c0c0 face, 000080→1084d0 caption, black dark shadow).
+/// older gray look (c0c0c0 face, 000080→1084d0 caption, black dark shadow).
 fn setup_classic_vm(ui: &mut Ui<()>, scheme_name: &str) {
     ui.set_font(Font::from_bytes(UI_FONT).expect("valid font"));
     ui.set_theme(bevel::Theme::classic());
@@ -1369,7 +1369,7 @@ fn shield_icon(drawing: &mut Drawing, x: i32, y: i32) {
 }
 
 /// An original 16×16 caption icon for the classic Notepad lookalike: a white page with a
-/// blue border and grey text lines.
+/// blue border and gray text lines.
 fn notepad_icon() -> bevel::Image {
     icon_image(&[
         "................",
@@ -1457,7 +1457,7 @@ fn icon_image(rows: &[&str; 16]) -> bevel::Image {
 }
 
 /// An original stand-in for the capture's 3-D mouse picture, at the measured 93×100 box.
-/// The capture's tilted outline and its grey banding were measured row by row; the art is
+/// The capture's tilted outline and its gray banding were measured row by row; the art is
 /// built from fill rectangles, not sampled pixels.
 fn draw_mouse_picture(drawing: &mut Drawing) {
     let spans: &[(i32, i32, i32)] = &[
@@ -1823,7 +1823,7 @@ fn mouse_buttons_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons) {
         )
         .bounds(30, 83, 240, 45),
     );
-    // The empty picture stand-ins use fixed greys so they stay scheme-neutral; a themed
+    // The empty picture stand-ins use fixed grays so they stay scheme-neutral; a themed
     // edge would take the scheme's highlight (blue on Olive/Silver).
     let mut mouse_picture = Canvas::new().bounds(303, 50, 74, 97);
     mouse_picture.draw(|drawing: &mut Drawing| {
@@ -2166,7 +2166,7 @@ impl Application for XpPointerOptionsSilverVm {
 fn draw_xp_appearance_preview(drawing: &mut Drawing) {
     // Measured from xp/08-display-appearance.crop.png: a 354x189 sunken preview whose
     // desktop is (0,78,152), with an inactive lavender window, a Luna active window, the
-    // message-box sample and the right scroll bar. Colours and rectangles are measured;
+    // message-box sample and the right scroll bar. Colors and rectangles are measured;
     // the glyphs are bevel's own text.
     drawing.fill_rect(Rect::new(0, 0, 354, 189), Color::rgb(0xe8e5d8));
     drawing.fill_rect(Rect::new(1, 1, 352, 187), Color::rgb(0xaca899));
@@ -2311,14 +2311,14 @@ fn appearance_body(
     );
 }
 
-/// A classic-style appearance sample: the same sunken preview with grey sample windows and
+/// A classic-style appearance sample: the same sunken preview with gray sample windows and
 /// the Windows Standard scheme's navy caption (0a246a→a6caf0) over a #3a6ea5 desktop.
 /// Rectangles are measured from `08-display-appearance.crop.png`; the glyphs are bevel's.
 fn draw_classic_appearance_preview(drawing: &mut Drawing) {
     drawing.fill_rect(Rect::new(0, 0, 354, 189), Color::rgb(0xd4d0c8));
     drawing.frame_rect(Rect::new(1, 1, 352, 187), Color::rgb(0x404040));
     drawing.fill_rect(Rect::new(2, 2, 350, 185), Color::rgb(0x3a6ea5));
-    // Inactive window behind (14,10): grey 3-D frame and an 80→c0 caption gradient.
+    // Inactive window behind (14,10): gray 3-D frame and an 80→c0 caption gradient.
     drawing.fill_rect(Rect::new(14, 10, 306, 130), Color::rgb(0xd4d0c8));
     for i in 0..6 {
         let t = i as f32 / 5.0;
@@ -2360,7 +2360,7 @@ fn draw_classic_appearance_preview(drawing: &mut Drawing) {
     drawing.fill_rect(Rect::new(139, 112, 76, 21), Color::rgb(0xd4d0c8));
     drawing.frame_rect(Rect::new(139, 112, 76, 21), Color::rgb(0x000000));
     drawing.text(Point::new(168, 116), "OK", Color::rgb(0x000000));
-    // The active window's scroll bar on its right edge, classic grey track and thumb.
+    // The active window's scroll bar on its right edge, classic gray track and thumb.
     drawing.fill_rect(Rect::new(321, 69, 21, 98), Color::rgb(0xd4d0c8));
     for y in [69, 148] {
         drawing.fill_rect(Rect::new(322, y, 19, 19), Color::rgb(0xd4d0c8));
@@ -2670,7 +2670,7 @@ fn date_time_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons, pose:
     );
     // The real spin widget: its 63 px field plus the 16 px up-down buddy match the
     // capture's year field and spinner exactly (the text is left-aligned, the capture's
-    // centred).
+    // centered).
     form.add(
         SpinEdit::<()>::new()
             .range(0, 9999)
@@ -3442,7 +3442,7 @@ impl Application for VistaMessageBoxVm {
     fn init(ui: &mut Ui<()>) -> Self {
         setup_vista_vm(ui, 0x11807b);
         let mut form = message_box_form(ui, "HTML Application", 287, 229, 242, 169);
-        // The message body is a white sheet above the measured grey command strip.
+        // The message body is a white sheet above the measured gray command strip.
         form.add(
             Canvas::new()
                 .color(Color::rgb(0xffffff))
@@ -4135,7 +4135,7 @@ macro_rules! open_dialog_vm {
                         bevel::FileFilter::new("Text Documents (*.txt)", ["*.txt"]),
                         bevel::FileFilter::new("All Files (*.*)", ["*.*"]),
                     ]);
-                // The Open dialog is modal to the owner and centred on the desktop.
+                // The Open dialog is modal to the owner and centered on the desktop.
                 let _ = bevel::FileDialog::open(
                     ui,
                     owner,
@@ -4903,7 +4903,7 @@ fn lookalike_review() {
 fn _unused(_: Alignment, _: Anchors, _: FormId, _: Panel, _: PanelBevel, _: StatusPanel) {}
 
 // ---------------------------------------------------------------------------
-// Font dialog lookalike (M6 property editing)
+// Font dialog lookalike
 // ---------------------------------------------------------------------------
 
 struct FontLookalike;

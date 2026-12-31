@@ -69,7 +69,7 @@ detail text, rerun on every keystroke. For large or custom searches install
 `.on_filter(Msg::Filter)` and answer the `String` message by calling `ui[pick].set_rows(...)`
 with the already-filtered rows. Only the visible rows are painted, so tens of thousands of
 rows stay cheap (10,000 rows filter in a few milliseconds on the CPU; see
-[measurements.md](../../../docs/measurements.md)).
+[performance.md](../../performance.md)).
 
 While open, Up/Down/PageUp/PageDown/Home/End move the selection, Enter picks it, Esc cancels,
 typing edits the filter, the pointer hovers and clicks rows, the wheel scrolls and a click

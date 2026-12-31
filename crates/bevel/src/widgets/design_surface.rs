@@ -41,10 +41,10 @@
 //! - **Grid**: 8 px in both tools (C++Builder 5's `Designer | Grid size`, Delphi/C++Builder
 //!   documentation and the VS.NET 2002 designer's default). C++Builder's screenshots show a
 //!   single black pixel at every grid point, the first about 4 px inside the form client (the
-//!   archived GIF quantises it to a near-black `#1a0837`); the dots here use the scheme's
+//!   archived GIF quantizes it to a near-black `#1a0837`); the dots here use the scheme's
 //!   black `button_text` at 8 px intervals from a 4 px inset, so they stay visible on the
-//!   face-coloured client.
-//! - **Client colour**: a new form is `clBtnFace` in C++Builder and `Control` in VS.NET, not
+//!   face-colored client.
+//! - **Client color**: a new form is `clBtnFace` in C++Builder and `Control` in VS.NET, not
 //!   white. The surface therefore fills the client with the theme's `button_face` unless the
 //!   app sets [`DesignSurface::form_color`] (the Object Inspector's `Color`/`BackColor`).
 //! - **Handles**: C++Builder 5 draws eight small solid black squares around the selected
@@ -76,7 +76,7 @@
 //! For a form smaller than its pane, put the surface in
 //! [`ScrollBox::new().fill_viewport(true)`](crate::ScrollBox::fill_viewport) with
 //! `auto_size(true)`: the scroll box then stretches it to at least the viewport, so the
-//! workspace colour fills the pane and clicks on the empty workspace still reach the
+//! workspace color fills the pane and clicks on the empty workspace still reach the
 //! surface.
 //!
 //! Snapping is to the visible grid; Alt bypasses snapping (C++Builder and VS documentation).
@@ -861,20 +861,20 @@ impl<M: 'static> DesignSurface<M> {
         self.reflow_tray();
     }
 
-    /// The designed form's client colour (`TForm::Color` / `Control.BackColor`). `None`
-    /// keeps the active theme's face colour, which is what a new form uses: `clBtnFace`
+    /// The designed form's client color (`TForm::Color` / `Control.BackColor`). `None`
+    /// keeps the active theme's face color, which is what a new form uses: `clBtnFace`
     /// (`#d4d0c8` in Classic Standard), Luna Blue's `#ece9d8`, or Vista's face.
     pub fn form_color(mut self, color: Option<Color>) -> Self {
         self.form_color = color;
         self
     }
 
-    /// Sets the designed form's client colour, silently.
+    /// Sets the designed form's client color, silently.
     pub fn set_form_color(&mut self, color: Option<Color>) {
         self.form_color = color;
     }
 
-    /// The designed form's client colour: the app's choice, or the theme's face colour.
+    /// The designed form's client color: the app's choice, or the theme's face color.
     pub fn form_color_value(&self) -> Option<Color> {
         self.form_color
     }
@@ -996,7 +996,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// Chooses the largest whole-number zoom (1 to 8) that fits the whole designed content
-    /// in the surface's current size, and centres it. Returns the new zoom. Sends nothing.
+    /// in the surface's current size, and centers it. Returns the new zoom. Sends nothing.
     pub fn fit(&mut self) -> i32 {
         let size = self.base.size();
         let content = self.logical_content_size();
@@ -1027,7 +1027,7 @@ impl<M: 'static> DesignSurface<M> {
             .clamp(MIN_ZOOM, MAX_ZOOM)
     }
 
-    /// Scrolls the view so `item` is centred in the surface, without sending a message.
+    /// Scrolls the view so `item` is centered in the surface, without sending a message.
     /// Returns whether the item exists.
     pub fn scroll_to(&mut self, item: impl Into<DesignId>) -> bool {
         let id = item.into();
@@ -2732,7 +2732,7 @@ impl<M: 'static> DesignSurface<M> {
         }
     }
 
-    /// A small padlock centred on the north-west handle, drawn from primitives.
+    /// A small padlock centered on the north-west handle, drawn from primitives.
     fn paint_lock(&self, cx: &mut PaintCx<'_>, rect: Rect) {
         let black = cx.scheme.window_text;
         let white = cx.scheme.window;
@@ -2923,7 +2923,7 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
             arrows: true,
             tabs: true,
             chars: self.menu_focus,
-            // The surface handles Esc itself (cancelling a drag, leaving the Tab Order
+            // The surface handles Esc itself (canceling a drag, leaving the Tab Order
             // view) instead of a dialog's cancel button taking it, and keeps default-button
             // Enter suppressed. An idle Esc returns false from `key` so the form's `on_key`
             // handler can see it, while `all_keys` still keeps it from clicking Cancel.
@@ -3180,13 +3180,13 @@ impl<M: 'static> Widget<M> for DesignSurface<M> {}
 pub enum DesignAlignment {
     /// Match the primary's left edge.
     Left,
-    /// Match the primary's horizontal centre.
+    /// Match the primary's horizontal center.
     Center,
     /// Match the primary's right edge.
     Right,
     /// Match the primary's top edge.
     Top,
-    /// Match the primary's vertical centre.
+    /// Match the primary's vertical center.
     Middle,
     /// Match the primary's bottom edge.
     Bottom,
@@ -3349,7 +3349,7 @@ pub fn align_left(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<Des
     align_items(items, selection, DesignAlignment::Left)
 }
 
-/// Align selected items' horizontal centres with the primary item.
+/// Align selected items' horizontal centers with the primary item.
 pub fn align_center(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
     align_items(items, selection, DesignAlignment::Center)
 }
@@ -3364,7 +3364,7 @@ pub fn align_top(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<Desi
     align_items(items, selection, DesignAlignment::Top)
 }
 
-/// Align selected items' vertical centres with the primary item.
+/// Align selected items' vertical centers with the primary item.
 pub fn align_middle(items: &[(DesignId, Rect)], selection: &[DesignId]) -> Vec<DesignChange> {
     align_items(items, selection, DesignAlignment::Middle)
 }

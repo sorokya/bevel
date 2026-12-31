@@ -953,7 +953,7 @@ palette and uploads one texture. There is no per-widget colour computation.
 ## Switching cost
 
 Theme loading decodes the embedded atlas and prepares the role map; scheme changes only
-recolour. Both are measured in `docs/measurements.md`, and the examples' snapshots cover
+recolour. Both are measured in `docs/performance.md`, and the examples' snapshots cover
 Classic, XP and Vista.
 
 See also [[theme-data|Classic, XP and Vista]], [[schemes|Colour schemes]] and
@@ -1380,7 +1380,7 @@ topic file, name or logo is copied; the shape of the window is the only referenc
 
 Printing is a message box rather than a print-out, the topics are a fixed built-in set rather
 than a compiled `.chm` file, and the Options menu's Internet Options item is disabled. The
-viewer keeps no settings on disk. `GAPS.md` beside the example lists these limits in detail.
+viewer keeps no settings on disk. The example's README lists these limits in detail.
 
 Use the Contents pane, the index or the search box, or press Alt+Left to go back in history.
 ",

@@ -10,7 +10,7 @@
 //! The tool composites each part at 4×4 samples per atlas pixel, downsamples to coverage and
 //! writes `atlas.png` (neutral luminance in RGB, coverage in alpha) and `atlas.roles.png`
 //! (one-based role A in R, role B in G, blend in B). Recoloring then replaces the neutral
-//! luminance with `lerp(role A, role B, blend) × luminance / 255` (M4 item 5).
+//! luminance with `lerp(role A, role B, blend) × luminance / 255`.
 //!
 //! Everything is deterministic: parts render in sorted name order, no timestamps or system
 //! fonts are read, and the PNG encoder is configured explicitly. `--check` regenerates the
@@ -35,7 +35,7 @@ const THEMES: [&str; 2] = ["xp", "vista"];
 /// One atlas pixel's neutral luminance, coverage, and two-role blend.
 #[derive(Debug, Clone, Copy, Default)]
 struct Pixel {
-    /// Neutral grey value (0–255) multiplied by the palette color when recolored.
+    /// Neutral gray value (0–255) multiplied by the palette color when recolored.
     luminance: u8,
     /// Coverage (0–255). The neutral RGB is not premultiplied.
     alpha: u8,
@@ -201,7 +201,7 @@ struct GradientStop {
 }
 
 /// A gradient direction. `Diagonal` runs top-left to bottom-right; `Radial` runs from the
-/// rectangle's centre to its corners.
+/// rectangle's center to its corners.
 #[derive(Debug, Clone, Copy, Deserialize)]
 enum Direction {
     Vertical,
@@ -247,7 +247,7 @@ enum Primitive {
         fill: Option<Fill>,
         #[serde(default, deserialize_with = "optional")]
         border: Option<Border>,
-        /// Rasterize the corner mask at pixel centres (1-bit, no coverage blending), as
+        /// Rasterize the corner mask at pixel centers (1-bit, no coverage blending), as
         /// Windows XP's caption corners are drawn.
         #[serde(default)]
         hard: bool,
@@ -1237,7 +1237,7 @@ fn gradient(
     if !rect.contains(p) {
         return None;
     }
-    // Quantize to the output pixel centre: gradients in the atlas are 1-pixel bands, so
+    // Quantize to the output pixel center: gradients in the atlas are 1-pixel bands, so
     // per-row measured stops reproduce those rows exactly instead of being averaged across
     // the four supersamples inside one pixel.
     let px = p.x.floor() + 0.5;

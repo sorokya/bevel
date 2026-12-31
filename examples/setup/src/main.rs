@@ -4,7 +4,7 @@
 //! Information, Setup Type, Custom Setup, Ready to Install, Installing and Finish. The layout
 //! follows the Windows Installer wizards of 2000–2002 (a 58 px white banner on interior pages,
 //! a 164 px left graphic on Welcome and Finish, and a 75×23 button row), but the artwork,
-//! licence text, product name and every glyph are original.
+//! license text, product name and every glyph are original.
 //!
 //! The wizard has no menu bar, so the theme cycle is a hidden Ctrl+Shift+T accelerator (and a
 //! command-line or URL option); see the README.
@@ -1696,7 +1696,7 @@ const INSTALL_FILES: [&str; 8] = [
     r"C:\Program Files\Bevel Setup\docs\licence.txt",
 ];
 
-/// The first line of every licence section is bold and blue, and the title is too.
+/// The first line of every license section is bold and blue, and the title is too.
 fn license_highlighter(line: &str, spans: &mut Vec<Span>) {
     let heading = line.starts_with("BEVEL SETUP")
         || line

@@ -196,7 +196,7 @@ fn format_date(parts: DateParts, format: &str) -> String {
     out
 }
 
-/// Messages are user actions only; programmatic setters stay silent (M1 decision).
+/// Messages are user actions only; programmatic setters stay silent (DESIGN.md §3).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Msg {
     Tool(Tool),
@@ -1550,7 +1550,7 @@ impl Application for WriteApp {
                 .panel(StatusPanel::new("For Help, press F1").spring())
                 // The lock indicators, as Bevel Write's 2002 model shows them: NUM, CAPS
                 // and SCRL come on with the lock. The browser reports them exactly; on the
-                // desktop bevel tracks the lock keys (see the M6 notes).
+                // desktop bevel tracks the lock keys (see docs/themes.md).
                 .panel(StatusPanel::new("").width(46))
                 .panel(StatusPanel::new("").width(46))
                 .panel(StatusPanel::new("").width(46)),

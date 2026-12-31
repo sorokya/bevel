@@ -1,4 +1,4 @@
-// XP Luna drawing recipe (M4 item 4a). Every part's atlas rectangle and 9-slice
+// XP Luna drawing recipe. Every part's atlas rectangle and 9-slice
 // margins live in theme.ron; this file only draws inside those rectangles, in
 // part-local coordinates. Primitives are painted in order, supersampled 4x4 and
 // downsampled to 8-bit coverage by tools/atlas-gen.
@@ -1611,7 +1611,7 @@ Gradient(
             ),
         ],
         // Inactive caption buttons. Luna draws the plates in the inactive caption's own
-        // light periwinkle/olive/grey palette; the close keeps a muted red. Measured on the
+        // light periwinkle/olive/gray palette; the close keeps a muted red. Measured on the
         // inactive preview window in 40-display-properties-active.png: the min/max plates
         // run bdccf0 into 5580ec and the close plate b29aa8 into af7589.
         "Window.MinimizeButton.Inactive": [
@@ -2598,7 +2598,7 @@ RoundedRect(
         // y131..231): the track is a light cream-to-white horizontal gradient with a
         // one-pixel #eeede5 edge on both sides and no horizontal rules; the 17x17
         // TrueSize arrow buttons carry the same 13x13 glossy face as the combo button
-        // inside a one-pixel white inset, and the 9x6 dark-blue chevron is centred.
+        // inside a one-pixel white inset, and the 9x6 dark-blue chevron is centered.
         "ScrollBar.Track.VertNormal": [
             Gradient(
                 rect: (x: 0, y: 0, width: 17, height: 17),
@@ -3635,7 +3635,7 @@ RoundedRect(
         ],
         "Tab.TabItem.Normal": [
             // The first tab has no left halo; later tabs carry a one-pixel light
-            // halo inside their left edge so adjacent tabs read grey / halo / grey.
+            // halo inside their left edge so adjacent tabs read gray / halo / gray.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
                 radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
@@ -3671,7 +3671,7 @@ RoundedRect(
         ],
         "Tab.TabItem.Hot": [
             // The first tab has no left halo; later tabs carry a one-pixel light
-            // halo inside their left edge so adjacent tabs read grey / halo / grey.
+            // halo inside their left edge so adjacent tabs read gray / halo / gray.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
                 radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
@@ -3702,7 +3702,7 @@ RoundedRect(
             ),
         ],
         "Tab.TabItem.Selected": [
-            // Selected: rounded orange top, flat page face and grey side/bottom borders.
+            // Selected: rounded orange top, flat page face and gray side/bottom borders.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
                 radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
@@ -3736,7 +3736,7 @@ RoundedRect(
         ],
         "Tab.TabItemFirst.Normal": [
             // The first tab has no left halo; later tabs carry a one-pixel light
-            // halo inside their left edge so adjacent tabs read grey / halo / grey.
+            // halo inside their left edge so adjacent tabs read gray / halo / gray.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
                 radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
@@ -3767,7 +3767,7 @@ RoundedRect(
         ],
         "Tab.TabItemFirst.Hot": [
             // The first tab has no left halo; later tabs carry a one-pixel light
-            // halo inside their left edge so adjacent tabs read grey / halo / grey.
+            // halo inside their left edge so adjacent tabs read gray / halo / gray.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
                 radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
@@ -3793,7 +3793,7 @@ RoundedRect(
             ),
         ],
         "Tab.TabItemFirst.Selected": [
-            // Selected: rounded orange top, flat page face and grey side/bottom borders.
+            // Selected: rounded orange top, flat page face and gray side/bottom borders.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
                 radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
@@ -3827,7 +3827,7 @@ RoundedRect(
         ],
         "Tab.TabItemLast.Normal": [
             // The first tab has no left halo; later tabs carry a one-pixel light
-            // halo inside their left edge so adjacent tabs read grey / halo / grey.
+            // halo inside their left edge so adjacent tabs read gray / halo / gray.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
                 radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
@@ -3863,7 +3863,7 @@ RoundedRect(
         ],
         "Tab.TabItemLast.Hot": [
             // The first tab has no left halo; later tabs carry a one-pixel light
-            // halo inside their left edge so adjacent tabs read grey / halo / grey.
+            // halo inside their left edge so adjacent tabs read gray / halo / gray.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
                 radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
@@ -3894,7 +3894,7 @@ RoundedRect(
             ),
         ],
         "Tab.TabItemLast.Selected": [
-            // Selected: rounded orange top, flat page face and grey side/bottom borders.
+            // Selected: rounded orange top, flat page face and gray side/bottom borders.
             RoundedRect(
                 rect: (x: 0, y: 0, width: 24, height: 21),
                 radius: (top_left: 2, top_right: 2, bottom_right: 0, bottom_left: 0),
@@ -5159,7 +5159,7 @@ Gradient(
                 fill: Solid((role: "progress_chunk_bottom")),
             ),
         ],
-        // M5: the small Luna tool-window caption. Derived from the main caption's
+        // The small Luna tool-window caption. Derived from the main caption's
         // measured rows, compacted to the 17 px SM_CYSMCAPTION; no XP VM capture shows a
         // floating tool window, so this is Derived, not seen.
         "Window.SmallCaption.Active": [
@@ -5773,7 +5773,7 @@ Gradient(
             ),
         ],
         // MonthCalendar (measured in 24-date-and-time). The field's top/left edge is two
-        // pixels (outer grey, dark inner); its bottom/right edge is one light pixel.
+        // pixels (outer gray, dark inner); its bottom/right edge is one light pixel.
         "MonthCalendar.Field.Normal": [
             RoundedRect(
                 rect: (x: 0, y: 0, width: 16, height: 16),

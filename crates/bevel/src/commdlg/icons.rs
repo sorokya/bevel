@@ -1,6 +1,6 @@
 //! bevel's own common-dialog glyphs: folders, pages, drives and the places bar.
 //!
-//! Everything here is drawn from rectangles, triangles and discs in the 16-colour palette,
+//! Everything here is drawn from rectangles, triangles and discs in the 16-color palette,
 //! like the message-box icons: no Microsoft bitmaps are copied. The same 16×16 pictures are
 //! scaled by two for the 32×32 places bar.
 
@@ -208,7 +208,7 @@ fn documents_canvas() -> Canvas {
     c
 }
 
-/// A left arrow for Back (disabled: grey, as the first folder has no history).
+/// A left arrow for Back (disabled: gray, as the first folder has no history).
 fn back_canvas() -> Canvas {
     let mut c = Canvas::new();
     c.rect(3, 7, 9, 2, GRAY);

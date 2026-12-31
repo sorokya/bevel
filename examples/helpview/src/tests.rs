@@ -34,7 +34,7 @@ fn node_for(h: &Harness<HelpViewer>, id: &str) -> bevel::NodeId {
     h.app().nodes[index]
 }
 
-/// A point in the centre of a toolbar button, from its uniform 56 px layout.
+/// A point in the center of a toolbar button, from its uniform 56 px layout.
 fn tool_point(h: &mut Harness<HelpViewer>, index: usize) -> Point {
     let (nav, hide, show) = (h.app().nav, h.app().toolbar_hide, h.app().toolbar_show);
     let bar = if h.ui()[nav].is_visible() { hide } else { show };

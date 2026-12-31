@@ -219,7 +219,7 @@ pub struct ThemeMetrics {
     pub group_box_line_offset: i32,
     /// One plus the vertical nudge for a group box's caption when the line runs through
     /// its text cell. The default 1 keeps the caption at the control's top edge; XP's
-    /// caption sits one pixel higher, centred on the frame line (0).
+    /// caption sits one pixel higher, centered on the frame line (0).
     #[serde(default = "default_group_box_caption_offset")]
     pub group_box_caption_offset: i32,
     /// How far a themed push button's art is inflated beyond its layout rectangle, in
@@ -335,7 +335,7 @@ pub struct ThemeMetrics {
     /// Space before a right-aligned header caption's right edge.
     #[serde(default = "default_header_text_right")]
     pub header_text_right: i32,
-    /// Whether a sorted header draws its 7×4 arrow at the top centre of the column, above
+    /// Whether a sorted header draws its 7×4 arrow at the top center of the column, above
     /// the caption (Vista), instead of to the right of the caption (Classic and XP).
     #[serde(default)]
     pub header_sort_arrow_top_center: bool,
@@ -411,7 +411,7 @@ pub struct ThemeMetrics {
     /// Whether the weekday header uses two letters (`Su Mo Tu`, Vista) or one (`S M T`).
     #[serde(default)]
     pub calendar_header_two_letters: bool,
-    /// Whether the month grid shows days of the neighbouring months in grey (Vista) or
+    /// Whether the month grid shows days of the neighboring months in gray (Vista) or
     /// leaves their cells blank (Classic and XP).
     #[serde(default)]
     pub calendar_show_adjacent: bool,
@@ -751,7 +751,7 @@ const fn default_dialog_content_to_buttons() -> i32 {
     17
 }
 
-/// One text face a theme uses: a family name, a point size at 96 DPI and its colour role.
+/// One text face a theme uses: a family name, a point size at 96 DPI and its color role.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FontRole {
@@ -761,8 +761,8 @@ pub struct FontRole {
     pub point_size: i32,
     /// Whether the face is bold (weight 700).
     pub bold: bool,
-    /// The colour role this text uses, resolved against the active scheme. Absent keeps the
-    /// widget's own colour (usually the Classic scheme's `button_text`).
+    /// The color role this text uses, resolved against the active scheme. Absent keeps the
+    /// widget's own color (usually the Classic scheme's `button_text`).
     #[serde(default, deserialize_with = "optional_string")]
     pub color: Option<String>,
     /// Whether captions draw a 1 px down-right drop shadow (XP); Vista does not.
@@ -822,10 +822,10 @@ impl Default for FontRoles {
     }
 }
 
-/// A part's text colour: an explicit `#rrggbb` or a named scheme role.
+/// A part's text color: an explicit `#rrggbb` or a named scheme role.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PartText {
-    /// A literal colour from the manifest.
+    /// A literal color from the manifest.
     Color(Color),
     /// A role name resolved through the active scheme.
     Role(String),
@@ -879,8 +879,8 @@ impl ThemePart {
         self.content
     }
 
-    /// The colour role this part's text uses, if its `text` names one instead of a literal
-    /// colour. Resolve it with [`Theme::part_text_color`].
+    /// The color role this part's text uses, if its `text` names one instead of a literal
+    /// color. Resolve it with [`Theme::part_text_color`].
     pub fn text_role(&self) -> Option<&str> {
         match &self.text {
             Some(PartText::Role(role)) => Some(role),
@@ -888,7 +888,7 @@ impl ThemePart {
         }
     }
 
-    /// The literal text colour for this state, if the manifest gives `#rrggbb` instead of a
+    /// The literal text color for this state, if the manifest gives `#rrggbb` instead of a
     /// role name. Role-based text is resolved through the active scheme instead.
     pub fn text_color(&self) -> Option<Color> {
         match self.text {
@@ -913,11 +913,11 @@ impl ThemePart {
 /// How a theme part may be sized when a widget draws it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 pub(crate) enum PartSizing {
-    /// Corners stay fixed and edges/centre stretch (9-slice), or a margin-less part stretches
+    /// Corners stay fixed and edges/center stretch (9-slice), or a margin-less part stretches
     /// as one quad.
     #[default]
     Stretch,
-    /// A glyph: draw it at its native size, centred and clipped, never scaled.
+    /// A glyph: draw it at its native size, centered and clipped, never scaled.
     TrueSize,
 }
 
@@ -1054,7 +1054,7 @@ pub struct Theme {
     schemes: Vec<Scheme>,
     default_scheme: usize,
     atlas: Option<Image>,
-    /// Validated role map, used to recolor the atlas (M4 item 5).
+    /// Validated role map, used to recolor the atlas.
     role_map: Option<RoleMap>,
     /// Recolored atlases, most recently used last, keyed by the resolved role palette (the
     /// colors actually used after fallback). Bounded so live scheme editing cannot grow it
@@ -1175,8 +1175,8 @@ impl Theme {
         }
     }
 
-    /// The colour role a text role names, resolved from `scheme`, or `None` when the role
-    /// names no colour.
+    /// The color role a text role names, resolved from `scheme`, or `None` when the role
+    /// names no color.
     pub(crate) fn text_color(&self, role: crate::text::TextRole, scheme: &Scheme) -> Option<Color> {
         let name = self.fonts.get(role).color.as_deref()?;
         scheme
@@ -1192,9 +1192,9 @@ impl Theme {
         self.fonts.caption.shadow
     }
 
-    /// The colour a role names in `scheme`, resolved through the default scheme, or `None`
+    /// The color a role names in `scheme`, resolved through the default scheme, or `None`
     /// when neither has it. Painting uses this for two-stop gradients (the XP tab page)
-    /// whose colours the atlas cannot stretch; it never warns, so a theme without the role
+    /// whose colors the atlas cannot stretch; it never warns, so a theme without the role
     /// simply keeps its flat face.
     pub(crate) fn scheme_role(&self, scheme: &Scheme, name: &str) -> Option<Color> {
         scheme
@@ -1204,8 +1204,8 @@ impl Theme {
             .or_else(|| self.default_scheme().roles.get(name).copied())
     }
 
-    /// The colour `part`'s text resolves to in `scheme`: its literal colour, or the scheme
-    /// role it names (through the default scheme, then the matching Classic system colour).
+    /// The color `part`'s text resolves to in `scheme`: its literal color, or the scheme
+    /// role it names (through the default scheme, then the matching Classic system color).
     pub fn part_text_color(&self, part: &ThemePart, scheme: &Scheme) -> Option<Color> {
         match part.text.as_ref()? {
             PartText::Color(color) => Some(*color),
@@ -1649,7 +1649,7 @@ impl Default for Theme {
     }
 }
 
-/// Whether `name` is one of the Classic [`Scheme`] colour names (or an alias) that a theme
+/// Whether `name` is one of the Classic [`Scheme`] color names (or an alias) that a theme
 /// role may reference without listing it in its manifest `roles`.
 fn is_classic_role_name(name: &str) -> bool {
     matches!(
@@ -1702,7 +1702,7 @@ fn is_classic_role_name(name: &str) -> bool {
 /// The Classic system color a role falls back to when no scheme names it.
 ///
 /// Role names are theme-defined, so this maps the names that also exist in [`Scheme`] and a
-/// few common aliases. Anything unrecognized uses `button_face`, the neutral control grey.
+/// few common aliases. Anything unrecognized uses `button_face`, the neutral control gray.
 fn classic_role_color(name: &str, scheme: &Scheme) -> Color {
     match name {
         "caption" | "active_caption" => scheme.active_caption,
@@ -2002,7 +2002,7 @@ struct ThemeManifest {
     default_scheme: String,
     #[serde(default)]
     roles: Vec<String>,
-    /// Named colours outside the atlas role map (part text roles and code-drawn chrome);
+    /// Named colors outside the atlas role map (part text roles and code-drawn chrome);
     /// schemes may fill them too, without using one of the 255 role-map slots.
     #[serde(default)]
     extra_roles: Vec<String>,
@@ -2279,7 +2279,7 @@ mod tests {
     #[test]
     fn the_single_close_name_falls_back_to_the_close_button() {
         // Vista's fixed-dialog part has no XP counterpart, so XP resolves the newer name
-        // to its own CloseButton part (M4 item 9a).
+        // to its own CloseButton part.
         let text = manifest().replace(
             "\"Button.PushButton.Hot\": (",
             "\"Window.CloseButton.Normal\": (\n                    rect: (x: 0, y: 2, width: 2, height: 2),\n                ),\n                \"Button.PushButton.Hot\": (",

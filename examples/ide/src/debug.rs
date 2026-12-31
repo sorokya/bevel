@@ -2,7 +2,7 @@
 //! locals and call stack a 2002 debugger would show, plus the breakpoint list and run state.
 //!
 //! This is a simulation, not an interpreter. It exists so the debug windows, the gutter marks,
-//! the line colours, the keys and the toolbar states are driven by a real, shared model and
+//! the line colors, the keys and the toolbar states are driven by a real, shared model and
 //! update as the user steps. The script lines are zero-based indices into `CPP_SOURCE`.
 
 use bevel::{Color, Image, MarkId};
@@ -608,7 +608,7 @@ pub fn file_name(source: u8) -> &'static str {
     if source == 1 { "Unit1.h" } else { "Unit1.cpp" }
 }
 
-/// The C++Builder-style breakpoint row: red behind white text. The colours are original
+/// The C++Builder-style breakpoint row: red behind white text. The colors are original
 /// values chosen to read like the 2002 editor, not sampled from a screenshot.
 pub const BREAK_BG: Color = Color::rgb(0x99_00_00);
 pub const BREAK_FG: Color = Color::rgb(0xff_ff_ff);

@@ -1,4 +1,4 @@
-//! M0 research spike (docs/milestones/M0.md item 10): can a popup (menu, dropdown) extend
+//! Research spike: can a popup (menu, dropdown) extend
 //! outside its parent window on every platform?
 //!
 //! A 320×200 window shows a dark "button" near its bottom edge. Clicking it opens a 200×150

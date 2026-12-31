@@ -1,4 +1,4 @@
-//! M1 behavior through `bevel::testing::Harness`: containers, keyboard navigation,
+//! Core behavior through `bevel::testing::Harness`: containers, keyboard navigation,
 //! accelerators, default and cancel buttons, check boxes, radio buttons and the edit box.
 
 #![cfg(not(target_arch = "wasm32"))]

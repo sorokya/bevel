@@ -541,7 +541,7 @@ pub fn tree_images() -> ImageList {
     list
 }
 
-/// The 16×16 caption icon: a white page with three coloured report bands.
+/// The 16×16 caption icon: a white page with three colored report bands.
 pub fn app_icon() -> Image {
     let mut b = Bitmap::new(16, 16);
     b.fill(2, 1, 12, 14, WHITE);

@@ -104,7 +104,7 @@ fn finder_drag_updates_the_fields_live() {
         rect.x + FINDER_BOX.x + FINDER_BOX.width / 2,
         rect.y + FINDER_BOX.y + FINDER_BOX.height / 2,
     );
-    // The centre of the Lumen Editor frame in the inline preview.
+    // The center of the Lumen Editor frame in the inline preview.
     let preview = map_preview(bevel::Rect::new(64, 48, 700, 520));
     let editor = Point::new(
         rect.x + preview.x + preview.width / 2,
@@ -270,7 +270,7 @@ fn messages_log_uses_the_window_colour_and_scrolls_both_ways() {
     assert!(!h.ui()[memo].word_wrap_on());
     assert!(h.ui()[memo].has_window_background());
 
-    // The empty text area is the scheme's window colour in every theme.
+    // The empty text area is the scheme's window color in every theme.
     h.ui()[memo].set_text("");
     for theme in [ThemeChoice::Classic, ThemeChoice::Xp, ThemeChoice::Vista] {
         h.send(Msg::Theme(theme));

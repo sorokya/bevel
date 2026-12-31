@@ -3,7 +3,7 @@
 //! run state.
 //!
 //! This is a simulation, not an interpreter. It exists so the debug windows, the gutter marks,
-//! the line colours, the keys, the debug toolbar and the caption are driven by a real model
+//! the line colors, the keys, the debug toolbar and the caption are driven by a real model
 //! and update as the user steps. Script lines are zero-based indices into `CODE_SOURCE`.
 
 use bevel::{Color, Image, MarkId};
@@ -477,7 +477,7 @@ fn canonical(name: &str) -> String {
 
 /// The demo's managed objects and their Data, Methods and Properties. The workbench's script
 /// shows the same objects as locals once `InitializeComponent` has created them; a local with
-/// the matching path replaces the catalogue's default value.
+/// the matching path replaces the catalog's default value.
 fn objects() -> Vec<eval::ObjectInfo> {
     use eval::{Member, ObjectInfo, Value};
 
@@ -671,7 +671,7 @@ fn objects() -> Vec<eval::ObjectInfo> {
 }
 
 /// The VS2002 breakpoint row: a dark maroon band with white text. The values are original
-/// colours chosen to read like the 2002 editor, not sampled from a screenshot.
+/// colors chosen to read like the 2002 editor, not sampled from a screenshot.
 pub const BREAK_BG: Color = Color::rgb(0x80_00_00);
 pub const BREAK_FG: Color = Color::rgb(0xff_ff_ff);
 pub const EXEC_BG: Color = Color::rgb(0xff_ff_80);

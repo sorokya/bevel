@@ -1,6 +1,6 @@
-//! Bevel Data Desk: a 2002-era table browser built from the M6 data grid.
+//! Bevel Data Desk: a 2002-era table browser built from the `Grid` widget.
 //!
-//! An alias tree on the left lists a made-up catalogue (Customers, Orders, Parts, a few
+//! An alias tree on the left lists a made-up catalog (Customers, Orders, Parts, a few
 //! thousand generated rows); the main area shows the table in a `Grid` with a DB-grid
 //! indicator column, a DBNavigator-style toolbar whose buttons follow the browse/edit/insert
 //! mode, field properties in a `PropertyGrid`, a status bar with the record count, and a SQL

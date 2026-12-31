@@ -54,10 +54,10 @@ const IMAGE_GAP: i32 = 6;
 /// Where a tooltip's picture sits relative to its text lines.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum TooltipImagePosition {
-    /// Above the text lines, centred. This is the default.
+    /// Above the text lines, centered. This is the default.
     #[default]
     Above,
-    /// Left of the text lines, vertically centred.
+    /// Left of the text lines, vertically centered.
     Left,
 }
 

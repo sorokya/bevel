@@ -6,28 +6,23 @@ reference material lives in the repository, not in this book:
 - [DESIGN.md](../../../DESIGN.md) — the architecture and the rules: the message model
   (§3), API conventions (§3.5), layout (§4), platforms (§5), rendering and the redraw
   policy (§6), themes (§7), HiDPI (§8), fonts (§9), input (§10), accessibility (§11), and
-  the roadmap (§17).
+  the status (§17).
 - [docs/behavior.md](../../behavior.md) — the behaviour parity catalogue: the rule book for
   keyboard, mouse and focus behaviour, with each rule's ID, Win32/VCL source, status
   (`pass`, `fixed`, `gap`) and the harness test that checks it. The rules are the acceptance
   criteria for behaviour parity; a difference from a real control is fixed or listed as a
   gap, never left to taste.
-- [docs/parity.md](../../parity.md) — the appearance parity matrix: what has been measured
-  from the reference captures, what is derived from measured neighbours or the scheme
-  palette, and what is still missing, widget by widget and state by state across Classic,
-  XP, Vista and 2×. Art is always redrawn from original primitives, never copied.
+- [docs/themes.md](../../themes.md) — the theme reference measurements and the appearance
+  parity matrix: what has been measured from the reference captures, what is derived from
+  measured neighbors or the scheme palette, and what is still missing, widget by widget and
+  state by state across Classic, XP, Vista and 2×. Art is always redrawn from original
+  primitives, never copied.
 - [docs/api-review.md](../../../docs/api-review.md) — the public API consistency survey
   behind DESIGN.md §3.5, with the rename batches.
-- [docs/milestones/](../../milestones/) — what each milestone built, its "Done when"
-  criteria, decisions and measured behaviour. The `Notes from the work` sections record
-  details the reference screenshots do not show ("Derived, not seen").
-  [M6.md](../../milestones/M6.md) tracks the remaining polish.
 - [docs/testing.md](../../testing.md) — the full test matrix: in-process harness, Linux
   desktops in Docker, Chromium, and remote Windows/macOS runs.
-- [docs/measurements.md](../../measurements.md) — startup, idle memory and CPU, artifact
+- [docs/performance.md](../../performance.md) — startup, idle memory and CPU, artifact
   sizes, and the measuring commands.
-- [docs/milestones/M4-measurements.md](../../milestones/M4-measurements.md) — the theme
-  fidelity numbers and how to reproduce them.
 
 ## Fidelity harnesses
 

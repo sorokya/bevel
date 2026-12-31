@@ -1,5 +1,5 @@
-//! The behaviour-parity catalogue: one test per rule in `docs/behavior.md`, named after the
-//! rule's ID. Each test states the Win32/VCL behaviour it pins down; a failing test is a
+//! The behavior-parity catalog: one test per rule in `docs/behavior.md`, named after the
+//! rule's ID. Each test states the Win32/VCL behavior it pins down; a failing test is a
 //! real difference from the common controls, not a style preference.
 
 #![cfg(not(target_arch = "wasm32"))]
@@ -1338,7 +1338,7 @@ fn ed_008_menu_commands_act_on_the_edit() {
 }
 
 /// ED-008 (opening): Shift+F10 and the Apps key open the menu at the caret, not at the
-/// pointer or the widget's centre.
+/// pointer or the widget's center.
 #[test]
 fn ed_008_keyboard_opens_at_the_caret() {
     let mut h = dialog();

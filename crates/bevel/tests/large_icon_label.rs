@@ -1,5 +1,5 @@
 //! A selected large-icon label stays inside its own cell instead of
-//! overwriting its neighbours.
+//! overwriting its neighbors.
 
 #![cfg(not(target_arch = "wasm32"))]
 

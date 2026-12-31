@@ -1,6 +1,6 @@
 //! The scroll bar part every scrolling widget embeds (Win32's `WS_VSCROLL`/`WS_HSCROLL` bars
 //! and `SBS_VERT`/`SBS_HORZ` controls). Geometry and colors are measured on Windows 98 and
-//! 2000; timings and the thumb's snap-back zone come from Wine (docs/milestones/M2.md).
+//! 2000; timings and the thumb's snap-back zone come from Wine.
 
 use std::time::Duration;
 

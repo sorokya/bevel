@@ -20,7 +20,7 @@ fn harness() -> Harness<Workbench> {
     Harness::new(WINDOW.0 as u32 + 20, WINDOW.1 as u32 + 20).expect("a GPU adapter")
 }
 
-/// A point in the designer at the centre of component `index`.
+/// A point in the designer at the center of component `index`.
 fn design_point(h: &mut Harness<Workbench>, index: usize) -> Point {
     let handle = h.app().surface;
     let surface = h.widget_rect(handle).expect("the designer is laid out");
@@ -1037,7 +1037,7 @@ fn options_tree_switches_pages_and_swatches_the_selected_element() {
     let dialog = h.app().options.as_ref().unwrap();
     assert_eq!(dialog.page(), super::options::Page::Fonts);
 
-    // Keyword is the third row; a grey foreground and bold affect the pending state and
+    // Keyword is the third row; a gray foreground and bold affect the pending state and
     // the live sample.
     h.send(Msg::Options(super::options::OptionsAction::Element(Some(
         2,
@@ -1776,7 +1776,7 @@ fn the_menu_strip_creates_renames_and_generates_code() {
     let content = h.ui()[surface].form_client_origin();
     let frame = h.ui()[surface].form_client_rect();
     assert_eq!(content.y - frame.y, h.ui().menu_bar_height());
-    // The grey-bordered "Type Here" box starts the first top-level item.
+    // The gray-bordered "Type Here" box starts the first top-level item.
     let point = menu_point(&mut h, 34, 9);
     h.click(point);
     assert!(

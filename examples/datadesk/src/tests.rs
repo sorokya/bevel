@@ -1,5 +1,5 @@
 //! The Data Desk driven through the harness: the record count, navigating by the toolbar,
-//! inserting, posting, cancelling, editing, sorting from a header click, the SQL page's
+//! inserting, posting, canceling, editing, sorting from a header click, the SQL page's
 //! filter and order, and a snapshot per theme.
 
 use bevel::{Key, Modifiers, Point, PropertyId, Scheme, Value, testing::Harness};
@@ -36,9 +36,9 @@ fn glyph_pixels(rows: &[&str]) -> Vec<(usize, usize)> {
     pixels
 }
 
-/// The colours of the field inspector's text band: field names in window text (black in
+/// The colors of the field inspector's text band: field names in window text (black in
 /// Classic/XP, Vista's `#333333` text), values in the CB5 inspector's navy (Vista tints it to
-/// `#333399`), and the two metadata rows in the scheme's grey.
+/// `#333399`), and the two metadata rows in the scheme's gray.
 fn inspector_colours(h: &mut Harness<DataDesk>) -> (usize, usize, usize) {
     let image = h.render();
     let props = h.app().props;
@@ -278,7 +278,7 @@ fn insert_post_and_cancel() {
     let last = h.app().data.rows(Table::Customers).last().unwrap();
     assert_eq!(last[1], "Acme Ltd");
 
-    // A second insert, cancelled, leaves the table as it was.
+    // A second insert, canceled, leaves the table as it was.
     h.send(Msg::Nav(Nav::Insert));
     assert_eq!(h.ui()[grid].rows(), before + 2);
     h.send(Msg::Nav(Nav::Cancel));

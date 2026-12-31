@@ -1,6 +1,6 @@
 //! Bevel Studio's Tools → Environment Options dialog, Editor page: the C++Builder-era
 //! editor setup with a Display tab (face, size, gutter, right margin) and a Colors tab
-//! (element list, 16-colour foreground/background grid, weight flags and a live sample).
+//! (element list, 16-color foreground/background grid, weight flags and a live sample).
 //!
 //! The dialog edits a copy of [`EditorOptionsState`]; the app applies it to the real code
 //! Memos and their highlighter only after OK.
@@ -34,7 +34,7 @@ pub const ELEMENTS: [(&str, Element); 7] = [
     ("Plain text", Element::Plain),
 ];
 
-/// The 16-colour VGA/Windows palette the editor's colour grid shows. Original colour values,
+/// The 16-color VGA/Windows palette the editor's color grid shows. Original color values,
 /// not a copied palette bitmap.
 pub const PALETTE: [Color; 16] = [
     Color::rgb(0x000000),
@@ -471,7 +471,7 @@ impl EnvironmentOptionsDialog {
         self.refresh_colors(ui);
     }
 
-    /// Redraws the swatch grid and re-colours the live sample from the pending state.
+    /// Redraws the swatch grid and re-colors the live sample from the pending state.
     fn refresh_colors(&mut self, ui: &mut Ui<Msg>) {
         let state = self.state.clone();
         let selected = self.selected;
@@ -545,7 +545,7 @@ fn position(color: &Color) -> usize {
         .unwrap_or(usize::MAX)
 }
 
-/// Maps a pointer inside the swatch grid to a foreground or background colour index.
+/// Maps a pointer inside the swatch grid to a foreground or background color index.
 fn grid_action(point: bevel::Point) -> EditorOptionsAction {
     let column = ((point.x - 2).div_euclid(15)).clamp(0, 15) as usize;
     let row = ((point.y - 2).div_euclid(20)).clamp(0, 1) as usize;
@@ -557,7 +557,7 @@ fn grid_action(point: bevel::Point) -> EditorOptionsAction {
     }
 }
 
-/// Builds the highlighter the editor panes use, from the given element colours.
+/// Builds the highlighter the editor panes use, from the given element colors.
 pub fn highlighter(state: &EditorOptionsState) -> Highlighter {
     let state = state.clone();
     Box::new(move |line: &str, spans: &mut Vec<Span>| {

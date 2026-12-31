@@ -727,7 +727,7 @@ impl<M: 'static> ToolBar<M> {
             .map(|(_, width)| *width)
             .sum();
         // Only a band owns the overflow chevron. An ordinary toolbar keeps the pre-band
-        // behaviour: buttons past its width are simply clipped.
+        // behavior: buttons past its width are simply clipped.
         if total <= available || self.band_id.is_none() {
             let mut x = start;
             for (index, (button, w)) in self.buttons.iter().zip(&widths).enumerate() {

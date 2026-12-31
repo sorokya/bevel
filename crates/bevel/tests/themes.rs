@@ -557,7 +557,7 @@ mod xp_snapshots {
         h.pointer_up();
 
         // The same hot and pressed poses in the other two Luna schemes: the pressed face is
-        // the scheme's own button face darkened, not the shared Classic grey.
+        // the scheme's own button face darkened, not the shared Classic gray.
         for (scheme, name) in [("Luna Olive Green", "olive"), ("Luna Silver", "silver")] {
             let mut h = controls(1);
             use_scheme(&mut h, scheme);
@@ -979,7 +979,7 @@ mod xp_widgets {
         (normal, hot)
     }
 
-    /// XP's hot drop button is drawn in the scheme's own hot colours. Before the roles
+    /// XP's hot drop button is drawn in the scheme's own hot colors. Before the roles
     /// were split per scheme it stayed Luna Blue in Olive Green and Silver, which is what
     /// the live app showed when the pointer entered the button.
     #[test]
@@ -1014,7 +1014,7 @@ mod xp_widgets {
             "the olive hot button lightens: {olive_normal:?} -> {olive_hot:?}"
         );
 
-        // Silver is neutral grey, not blue.
+        // Silver is neutral gray, not blue.
         assert!(
             silver_hot[0].abs_diff(silver_hot[2]) <= 20,
             "silver hot is neutral: {silver_hot:?}"
@@ -1123,7 +1123,7 @@ mod xp_widgets {
     }
 
     /// The three Luna schemes draw the same menu bar in `menu` and the same popup, but the
-    /// selected items use each scheme's own colour: #316ac5 Blue, #93a070 Olive and
+    /// selected items use each scheme's own color: #316ac5 Blue, #93a070 Olive and
     /// #bbb7c7 Silver (measured on the Notepad File menus, 02/11/17).
     #[test]
     fn xp_menus_in_every_scheme() {
@@ -2268,7 +2268,7 @@ mod small_frames {
         use_fonts(ui);
         ui.set_theme(theme);
         let mut scheme = ui.theme().expect("theme").default_scheme().clone();
-        // A colour no frame or caption uses, so a transparent rounded corner is unmistakable.
+        // A color no frame or caption uses, so a transparent rounded corner is unmistakable.
         scheme.desktop = Color::rgb(0xff00ff);
         ui.set_scheme(scheme);
     }
@@ -2418,7 +2418,7 @@ mod frame_geometry {
         use_fonts(ui);
         ui.set_theme(theme);
         let mut scheme = ui.theme().expect("theme").default_scheme().clone();
-        // A colour no frame or caption uses, so a transparent pixel is unmistakable.
+        // A color no frame or caption uses, so a transparent pixel is unmistakable.
         scheme.desktop = Color::rgb(0xff00ff);
         ui.set_scheme(scheme);
     }
@@ -2550,7 +2550,7 @@ mod frame_geometry {
     }
 
     /// Walks both vertical side edges and checks that the two outline columns (the outer
-    /// rim and the edge just inside it) never show the frame's face colour. The bottom
+    /// rim and the edge just inside it) never show the frame's face color. The bottom
     /// border band is skipped because its inner column is face by design.
     fn assert_side_outline_has_no_face(
         image: &bevel::testing::Image,
@@ -2583,7 +2583,7 @@ mod frame_geometry {
         }
     }
 
-    /// The Vista caption's last row used to paint its face-coloured bottom line across the
+    /// The Vista caption's last row used to paint its face-colored bottom line across the
     /// whole window, notching the frame's dark rim at both sides. The measured VM seam keeps
     /// the rim and the column inside it continuous through the caption, so both outline
     /// columns are checked for every theme, every caption size and at 2×.
@@ -2700,7 +2700,7 @@ mod frame_geometry {
                 "scale {scale}: the bottom-right corner is square"
             );
             // The side bands continue into the bottom corner: the first bottom row's last
-            // four columns still carry the side colours instead of a bottom line running to
+            // four columns still carry the side colors instead of a bottom line running to
             // the window's edge.
             let side_y = (outer.height - 6) * s;
             let corner_y = (outer.height - 5) * s;
@@ -2947,7 +2947,7 @@ mod frame_geometry {
             image.pixel((min.x + 2) as u32, (min.y + 2) as u32),
             caption_at(min.y + 2)
         );
-        // The white minimise bar is present inside the plate.
+        // The white minimize bar is present inside the plate.
         let glyph = (min.x + 14) as u32;
         assert_ne!(
             image.pixel(glyph, (min.y + 8) as u32),
@@ -3010,7 +3010,7 @@ mod frame_geometry {
         h.pointer_up();
     }
 
-    /// The measured close X is 11x9 with 3 px strokes; its white/grey core is 37 pixels
+    /// The measured close X is 11x9 with 3 px strokes; its white/gray core is 37 pixels
     /// in every state (41/42/43/48). The rendered glyph must stay within 10% of that.
     #[test]
     fn vista_close_glyph_core_matches_the_measured_count() {

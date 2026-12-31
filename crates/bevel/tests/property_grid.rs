@@ -442,7 +442,7 @@ fn colour_rows_pick_from_named_colours() {
     h.render();
     click_drop_button(&mut h, 7);
     assert!(h.ui()[grid].is_drop_down());
-    // The list opens scrolled to show the current colour (Red, tenth of sixteen), so the
+    // The list opens scrolled to show the current color (Red, tenth of sixteen), so the
     // fifth visible row is Blue.
     click_drop_item(&mut h, 7, 4); // Blue
     assert_eq!(
@@ -780,7 +780,7 @@ fn the_description_pane_can_be_hidden() {
 }
 
 // ---------------------------------------------------------------------------
-// Picture, named colour, multiline, changed/Reset and multi-selection rows
+// Picture, named color, multiline, changed/Reset and multi-selection rows
 
 const PICTURE: PropertyId = PropertyId::new(20);
 const CUSTOM_COLOR: PropertyId = PropertyId::new(21);
@@ -895,7 +895,7 @@ fn named_colour_rows_show_their_name_and_offer_other() {
         "Dialog"
     );
     let rect = h.widget_rect(grid).unwrap();
-    // Select the colour row (it is the second row, after the 48 px picture row).
+    // Select the color row (it is the second row, after the 48 px picture row).
     let base = h.ui().text_size("Ag", false).height + 3;
     let y = rect.y + 2 + 48 + base / 2;
     h.click(Point::new(rect.x + 20, y));
@@ -924,7 +924,7 @@ fn a_selected_named_colour_row_does_not_clip_its_text() {
     let rect = h.widget_rect(grid).unwrap();
     let base = h.ui().text_size("Ag", false).height + 3;
     let y = rect.y + 2 + 48 + base / 2;
-    // Select the colour row so it paints with the sunken value editor.
+    // Select the color row so it paints with the sunken value editor.
     h.click(Point::new(rect.x + 20, y));
     assert_eq!(h.ui()[grid].selected(), Some(CUSTOM_COLOR));
     let text_span = |h: &mut Harness<ExtraApp>, row_y: i32, color: bevel::Color| {
@@ -947,7 +947,7 @@ fn a_selected_named_colour_row_does_not_clip_its_text() {
     };
     let selected_color = h.ui().scheme().window_text;
     let selected = text_span(&mut h, y - base / 2, selected_color);
-    // Select another row; the colour row paints unselected (plain text).
+    // Select another row; the color row paints unselected (plain text).
     h.ui()[grid].select(ORDINARY);
     assert_eq!(h.ui()[grid].selected(), Some(ORDINARY));
     let unselected_color = h.ui().scheme().value_text;

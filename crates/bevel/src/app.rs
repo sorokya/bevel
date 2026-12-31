@@ -195,7 +195,7 @@ pub struct Ui<M> {
     pub(crate) menu_button_hover: Option<(FormId, usize)>,
     /// Where a dragged splitter would go, in its form's client coordinates.
     pub(crate) drag_bar: Option<(FormId, Rect)>,
-    /// Esc cancelled the splitter drag in progress.
+    /// Esc canceled the splitter drag in progress.
     pub(crate) drag_cancelled: bool,
     /// The app's timers (`set_timer`).
     pub(crate) app_timers: SlotMap<TimerId, AppTimer<M>>,
@@ -1028,7 +1028,7 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
-    /// The colour the theme's `role` names in the active scheme, or `classic` when the role
+    /// The color the theme's `role` names in the active scheme, or `classic` when the role
     /// names none.
     pub fn text_color(&self, role: crate::TextRole, classic: Color) -> Color {
         self.theme
@@ -1271,7 +1271,7 @@ impl<M: Send + 'static> Ui<M> {
     /// opt-in [`CommandBarStyle::Flat`] gives the 2001–2002 flat command-bar look to every
     /// form's menu bar, every popup menu and every [`ToolBar`](crate::ToolBar): a flat menu
     /// bar with an attached open title, a near-white popup with an icon gutter and a hot
-    /// highlight, flat toolbar buttons and a dotted gripper. Colours are derived from the
+    /// highlight, flat toolbar buttons and a dotted gripper. Colors are derived from the
     /// active [`Scheme`], so it follows Classic schemes and the XP/Vista themes.
     ///
     /// Menu items show their icon when the app also supplies a shared image list with
@@ -1398,7 +1398,7 @@ impl<M: Send + 'static> Ui<M> {
     /// Removes a widget and its children. Their handles become stale: [`Ui::get`] returns
     /// `None` for them and indexing with `ui[handle]` panics, as for any removed widget.
     ///
-    /// Popups, menus, timers and drags owned by the subtree are closed or cancelled, a
+    /// Popups, menus, timers and drags owned by the subtree are closed or canceled, a
     /// removed dock panel is taken out of its host and floating window, and the keyboard
     /// focus moves to the form's next tab stop (or clears when none is left).
     pub fn remove<W: Widget<M>>(&mut self, handle: Handle<W>) {
@@ -5066,7 +5066,7 @@ mod tests {
     fn a_default_font_that_is_the_theme_family_is_not_a_warning() {
         // Classic's roles name "MS Sans Serif"; an app whose fallback face is that same
         // family is using the requested face, not a fallback, so switching to Classic must
-        // not log "no font supplied" (M4 item 16).
+        // not log "no font supplied".
         const CLASSIC: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
         let mut ui = Ui::<()>::new(None);
         ui.set_font(Font::from_bytes(CLASSIC).expect("the Classic strike"));

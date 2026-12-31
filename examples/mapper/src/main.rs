@@ -1,4 +1,4 @@
-//! An original tile-map-editor-style demo of M3: the map is drawn by the app's own wgpu
+//! An original tile-map-editor-style custom-rendering demo: the map is drawn by the app's own wgpu
 //! pipeline in a `Viewport`; the tile palette and the overview are `Canvas`es; File >
 //! Generate builds a new map in the background (a thread on desktop, a timer in the
 //! browser) behind a progress dialog; File > Open Sample loads a map with `ui.spawn`; View >
@@ -882,7 +882,7 @@ impl Mapper {
         let _ = ui;
     }
 
-    /// The dialog was cancelled (or closed): stop generating.
+    /// The dialog was canceled (or closed): stop generating.
     fn cancel_generation(&mut self, ui: &mut Ui<Msg>) {
         let Some(generation) = self.generation.take() else {
             return;

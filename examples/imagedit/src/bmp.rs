@@ -5,7 +5,7 @@
 //! bevel's common file dialogs move file contents as `String`. The example stores the BMP
 //! bytes one character per byte (Latin-1) and converts back on read; every byte 0..=255 is a
 //! valid scalar value, so the round trip is exact. A real app with a byte-oriented provider
-//! would skip this step (see GAPS.md).
+//! would skip this step.
 
 use bevel::Color;
 

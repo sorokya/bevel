@@ -276,7 +276,7 @@ fn playwright_dir() -> Result<PathBuf> {
 }
 
 /// `cargo xtask measure --web`: startup, memory and idle cost of the browser build in
-/// Chromium (tests/web/measure.spec.ts), for docs/measurements.md. `examples` are served at
+/// Chromium (tests/web/measure.spec.ts), for docs/performance.md. `examples` are served at
 /// `/` (hello) and `/<name>/` (the others) by the Playwright config's web server.
 pub fn web_measure(runs: usize, examples: &[&str]) -> Result {
     let dir = playwright_dir()?;

@@ -1402,7 +1402,7 @@ impl<M: 'static> ListView<M> {
                         let end = area.right() - 4;
                         if start < end {
                             let line = Rect::new(start, y + row - 3, end - start, 1);
-                            // XP's measured rule fades out to the window colour.
+                            // XP's measured rule fades out to the window color.
                             cx.list().fill_gradient_h(line, rule, s.window);
                         }
                     }
@@ -1434,7 +1434,7 @@ impl<M: 'static> ListView<M> {
             );
             // Vista Explorer highlights the whole first-column cell (and has a hot
             // row); XP highlights the icon and label and has no hot row. The theme's
-            // `ListView.Item.Hot` part marks the Vista behaviour.
+            // `ListView.Item.Hot` part marks the Vista behavior.
             let vista_cell = !self.row_select && cx.part_named("ListView.Item.Hot").is_some();
             let themed = cx.part_named("ListView.Item.Selected").is_some();
             let cell = if self.row_select {
@@ -1505,7 +1505,7 @@ impl<M: 'static> ListView<M> {
                     None
                 };
                 let icon_room = subitem_icon.map_or(0, |(size, _)| size.width + 2);
-                // An empty cell keeps the old centred icon; a cell with text puts the icon
+                // An empty cell keeps the old centered icon; a cell with text puts the icon
                 // at the content edge before the text. In a column too narrow for the icon,
                 // reduce the left padding so the icon keeps every pixel it can show.
                 let empty_text = text.is_empty();

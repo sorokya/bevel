@@ -12,7 +12,7 @@ pub struct Color {
 }
 
 impl Color {
-    /// A colour from its four channels.
+    /// A color from its four channels.
     pub const fn new(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self { r, g, b, a }
     }
@@ -58,8 +58,8 @@ impl Color {
     }
 }
 
-/// Converts an RGB colour to hue (degrees, `0..360`), saturation and lightness (both
-/// `0..1`). The colour dialogs and their `Color|Solid` preview use this; rounding is to the
+/// Converts an RGB color to hue (degrees, `0..360`), saturation and lightness (both
+/// `0..1`). The color dialogs and their `Color|Solid` preview use this; rounding is to the
 /// nearest 8-bit channel, so `hsl_to_color(&color_to_hsl(c))` may move a channel by one.
 pub fn color_to_hsl(color: Color) -> (f32, f32, f32) {
     let r = f32::from(color.r) / 255.0;
@@ -87,7 +87,7 @@ pub fn color_to_hsl(color: Color) -> (f32, f32, f32) {
     (h * 60.0, s, l)
 }
 
-/// Converts hue (degrees), saturation and lightness (`0..1`) to an RGB colour, clamping the
+/// Converts hue (degrees), saturation and lightness (`0..1`) to an RGB color, clamping the
 /// inputs. The inverse of [`color_to_hsl`].
 pub fn hsl_to_color(hue: f32, saturation: f32, lightness: f32) -> Color {
     let h = hue.rem_euclid(360.0) / 60.0;
@@ -125,7 +125,7 @@ impl<'de> serde::Deserialize<'de> for Color {
     }
 }
 
-/// A named colour role in the active [`Scheme`](crate::theme::classic::Scheme).
+/// A named color role in the active [`Scheme`](crate::theme::classic::Scheme).
 ///
 /// Widgets use [`TextColor::Role`] to follow the active theme and scheme, for example
 /// [`ColorRole::ErrorText`] for validation messages.
@@ -146,7 +146,7 @@ pub enum ColorRole {
 }
 
 impl ColorRole {
-    /// The colour this role names in `scheme`.
+    /// The color this role names in `scheme`.
     pub(crate) fn color(self, scheme: &crate::theme::classic::Scheme) -> Color {
         match self {
             ColorRole::ButtonText => scheme.button_text,
@@ -159,10 +159,10 @@ impl ColorRole {
     }
 }
 
-/// The colour a widget draws its text in: a role in the active colour scheme, or an explicit
-/// RGB colour.
+/// The color a widget draws its text in: a role in the active color scheme, or an explicit
+/// RGB color.
 ///
-/// `TextColor` values are accepted by the text-colour builders and setters on
+/// `TextColor` values are accepted by the text-color builders and setters on
 /// [`Label`](crate::Label), [`LinkLabel`](crate::LinkLabel) and [`Grid`](crate::Grid) cells. A [`Color`] and a
 /// [`ColorRole`] convert into `TextColor` with `From`, so `label.text_color(Color::rgb(...))`
 /// and `label.text_color(ColorRole::ErrorText)` both work.
@@ -170,12 +170,12 @@ impl ColorRole {
 pub enum TextColor {
     /// A named role resolved from the active scheme.
     Role(ColorRole),
-    /// An explicit sRGB colour.
+    /// An explicit sRGB color.
     Rgb(Color),
 }
 
 impl TextColor {
-    /// Resolves this colour against `scheme`.
+    /// Resolves this color against `scheme`.
     pub(crate) fn resolve(self, scheme: &crate::theme::classic::Scheme) -> Color {
         match self {
             TextColor::Role(role) => role.color(scheme),
@@ -185,7 +185,7 @@ impl TextColor {
 }
 
 impl From<Color> for TextColor {
-    /// Wraps an explicit colour as [`TextColor::Rgb`].
+    /// Wraps an explicit color as [`TextColor::Rgb`].
     fn from(color: Color) -> Self {
         TextColor::Rgb(color)
     }

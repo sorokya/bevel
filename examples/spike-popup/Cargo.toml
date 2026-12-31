@@ -4,7 +4,7 @@ version = "0.0.0"
 edition.workspace = true
 license.workspace = true
 publish = false
-description = "M0 research spike: a popup window that extends outside its parent (menus, dropdowns)"
+description = "Research spike: a popup window that extends outside its parent (menus, dropdowns)"
 
 [lints]
 workspace = true

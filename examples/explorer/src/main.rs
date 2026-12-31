@@ -1,4 +1,4 @@
-//! An original file-browser-style demo of the M2 widgets: a menu bar with submenus,
+//! An original file-browser-style demo of bevel's app widgets: a menu bar with submenus,
 //! shortcuts and check marks, a toolbar with images and a drop-down button, an address
 //! combo box, a folder tree beside a report-mode list view with a splitter between them, a
 //! status bar, a context menu, message boxes, a Properties dialog and an Options dialog with

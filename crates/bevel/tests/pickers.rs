@@ -1,4 +1,4 @@
-//! PickList, LinkLabel and images on Label/Button: behaviour, messages, theming and snapshots.
+//! PickList, LinkLabel and images on Label/Button: behavior, messages, theming and snapshots.
 
 #![cfg(not(target_arch = "wasm32"))]
 

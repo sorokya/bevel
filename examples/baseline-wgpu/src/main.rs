@@ -1,4 +1,4 @@
-//! Measurement baseline (docs/measurements.md): the least a winit + wgpu app can do. Opens a
+//! Measurement baseline (docs/performance.md): the least a winit + wgpu app can do. Opens a
 //! 300×200 window, clears it to teal with the same device settings bevel uses, and prints when
 //! the first frame was presented.
 

@@ -113,7 +113,7 @@ impl<M> WidgetImpl<M> for Splitter {
             ("Splitter.Vert.Normal", "Splitter.GripVert.Normal")
         };
         if cx.nine_slice_named(name, rect) {
-            // The grip is a TrueSize glyph centred on the stretched bar.
+            // The grip is a TrueSize glyph centered on the stretched bar.
             if self.show_grip {
                 cx.nine_slice_named(grip, rect);
             }

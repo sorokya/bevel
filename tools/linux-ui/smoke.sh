@@ -93,13 +93,13 @@ wait_for() {
     fail "timed out waiting for: $*"
 }
 
-# The `#rrggbb` colour of pixel (x, y) in a PNG, from ImageMagick.
+# The `#rrggbb` color of pixel (x, y) in a PNG, from ImageMagick.
 pixel_hex() {
     convert "$1" -crop "1x1+$2+$3" +repage -depth 8 txt:- 2>/dev/null \
         | sed -n 's/.*#\([0-9A-Fa-f]\{6\}\).*/\1/p' | head -n 1
 }
 
-# Fails unless the pixel at (x, y) in `$1` is the `#rrggbb` colour `$4`.
+# Fails unless the pixel at (x, y) in `$1` is the `#rrggbb` color `$4`.
 expect_pixel() {
     local png=$1 x=$2 y=$3 want=$4 what=$5 got
     got=$(pixel_hex "$png" "$x" "$y")
@@ -107,7 +107,7 @@ expect_pixel() {
         || fail "$what: pixel at $x,$y is #${got:-?}, expected #$want"
 }
 
-# Fails if the pixel at (x, y) in `$1` is the `#rrggbb` colour `$4`.
+# Fails if the pixel at (x, y) in `$1` is the `#rrggbb` color `$4`.
 expect_not_pixel() {
     local png=$1 x=$2 y=$3 avoid=$4 what=$5 got
     got=$(pixel_hex "$png" "$x" "$y")
@@ -360,7 +360,7 @@ x11() {
     rm -f "$out/wm-ready"
     openbox --startup "touch $out/wm-ready" >"$out/openbox.log" 2>&1 &
     wait_for test -f "$out/wm-ready"
-    # A known desktop colour, so the transparent caption corners can be told from black.
+    # A known desktop color, so the transparent caption corners can be told from black.
     # Set it after openbox starts: openbox replaces the root background with its own.
     xsetroot -solid '#008080'
 
@@ -453,7 +453,7 @@ x11() {
     float=$(find_window '^Object Inspector$')
     echo "x11: floating a dock pane opened a native tool window"
     import -window root "$out/x11-ide-floating.png"
-    # Drag its title bar over the main window's centre: the caption drag maps across
+    # Drag its title bar over the main window's center: the caption drag maps across
     # windows and the release re-docks the pane.
     eval "$(xdotool getwindowgeometry --shell "$float")"
     float_x=$X

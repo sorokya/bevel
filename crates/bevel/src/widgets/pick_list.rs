@@ -31,7 +31,7 @@ const DEFAULT_ROWS: usize = 8;
 pub struct PickRow {
     /// The primary text, also searched by the built-in substring filter.
     pub text: String,
-    /// Optional detail text shown right-aligned in the row's grey column and searched too.
+    /// Optional detail text shown right-aligned in the row's gray column and searched too.
     pub detail: Option<String>,
     /// Optional picture drawn in the row's image slot at its own size (normally 16×16, or
     /// 32×32 when the list's image size is 32).

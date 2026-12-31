@@ -1001,7 +1001,7 @@ impl<M: 'static> WidgetImpl<M> for Edit<M> {
             (inner, self.text_origin, (inner.width - 2 * MARGIN).max(1))
         };
         // A short box (such as a property-grid row) can have less content height
-        // than a full line of the taller dark-scheme fonts: centre the line and
+        // than a full line of the taller dark-scheme fonts: center the line and
         // clip to the border's interior instead of cutting the glyphs.
         let (offset, clip) = if inner.height < height {
             let dy = (inner.height - height).div_euclid(2);

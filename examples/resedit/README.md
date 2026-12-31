@@ -41,7 +41,7 @@ View → Theme switches Classic, XP and Vista; start in another theme with `--th
   panels; the menu model regenerates the script below it.
 - **The version editor**: a two-column Key / Value grid for FILEVERSION, ProductName and the
   rest of the version block.
-- **The icon editor**: a 32 × 32 pixel canvas over a 16-colour original palette, with a pixel
+- **The icon editor**: a 32 × 32 pixel canvas over a 16-color original palette, with a pixel
   grid, painted with the left button.
 - **Saving and symbols**: File → Save writes a deterministic resource-script text through the
   standard Save As dialog and the in-memory file system; View → Resource Symbols lists every
@@ -74,4 +74,3 @@ string insertion/deletion and edits, accelerator edits with a captured key combi
 resource-script dump, and Classic/XP/Vista snapshots of the dialog editor plus the string table.
 `cargo xtask web-test` runs the browser spec.
 
-See `GAPS.md` for what the demo cannot express yet.

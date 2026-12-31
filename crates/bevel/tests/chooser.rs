@@ -1,4 +1,4 @@
-//! The chooser-facing API and runtime theme/scheme switching without stale colours.
+//! The chooser-facing API and runtime theme/scheme switching without stale colors.
 
 #![cfg(not(target_arch = "wasm32"))]
 

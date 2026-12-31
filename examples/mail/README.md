@@ -26,7 +26,7 @@ cargo run -p mail -- --theme=xp
   sort arrows, bold unread rows with a closed envelope and plain read rows with an open one.
   News groups show threads with a `+`/`-` before the root subject; double-clicking the root
   collapses or expands the replies.
-- **Preview**: the From/To/Subject band on a light-grey strip over a read-only, word-wrapped
+- **Preview**: the From/To/Subject band on a light-gray strip over a read-only, word-wrapped
   `Memo`. Selecting an unread message arms a 5-second read timer; when it fires the row turns
   plain, the envelope opens, and the tree, folder bar and status bar counts drop.
 - **Compose**: a separate "New Message" form with its own Send/Cut/Copy/Paste/Undo/Check/
@@ -73,7 +73,7 @@ loads the strikes from `assets/fonts/`: `bevel-xp-sans.bvf`, `bevel-ui-sans.bvf`
 `bevel-vista-sans.bvf` and `bevel-caption-sans.bvf`. Native builds search `$BEVEL_FONTS`, the
 current directory's `assets/fonts/`, the workspace's `assets/fonts/` and the executable's
 `assets/fonts`/`fonts`; the browser embeds the same strikes. A missing family falls back to
-the embedded face. **Distribution:** shipping the app means shipping the strikes' licences
+the embedded face. **Distribution:** shipping the app means shipping the strikes' licenses
 (Apache-2.0 for the XP face, OFL-1.1 for the UI, Vista and caption faces); see
 `assets/fonts/README.md`.
 

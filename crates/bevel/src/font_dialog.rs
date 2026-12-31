@@ -60,7 +60,7 @@ impl FontFamily {
 }
 
 /// What the Font dialog returns: the face, its point size, the effects the app asked for and
-/// the sample's colour.
+/// the sample's color.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FontChoice {
     /// The chosen family.
@@ -73,7 +73,7 @@ pub struct FontChoice {
     pub underline: bool,
     /// Whether Strikeout is checked.
     pub strikeout: bool,
-    /// The sample's colour.
+    /// The sample's color.
     pub color: Color,
 }
 
@@ -101,7 +101,7 @@ impl FontChoice {
     }
 }
 
-/// The dialog's bitmap-free colour list (the sixteen VGA colours the inspectors use).
+/// The dialog's bitmap-free color list (the sixteen VGA colors the inspectors use).
 const COLORS: [Color; 16] = [
     Color::rgb(0x000000),
     Color::rgb(0x800000),

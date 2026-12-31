@@ -6,7 +6,7 @@
 //! dialog, and the design-time and run-time grids and navigators. Everything is built from
 //! bevel's public widgets: `Grid` is the DBGrid, a flat `ToolBar` is the ten-button
 //! navigator, `Edit`/`Label` stand in for TDBEdit/TDBText. No product art, name or string is
-//! copied; measurements and the Derived details are in `docs/milestones/M6.md`.
+//! copied; measurements and the Derived details are in `docs/themes.md`.
 
 use bevel::{
     Align, Alignment as TextAlign, Bevel, Button, Color, Column, DockHost, DockPanel, DockSide,
@@ -1242,7 +1242,7 @@ pub fn data_module_items(images: &ImageList) -> Vec<bevel::DesignItem<Msg>> {
     .collect()
 }
 
-/// The data module's white form colour.
+/// The data module's white form color.
 pub fn data_module_color() -> bevel::Color {
     bevel::Color::rgb(0xffffff)
 }

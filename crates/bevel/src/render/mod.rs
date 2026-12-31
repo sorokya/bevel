@@ -83,7 +83,7 @@ impl RenderSurface {
     }
 
     /// Whether outside-frame pixels are transparent. The frame clear uses alpha 0 only then;
-    /// otherwise it fills them with the window's border colour.
+    /// otherwise it fills them with the window's border color.
     pub(crate) fn transparent(&self) -> bool {
         self.transparent
     }
@@ -101,7 +101,7 @@ pub(crate) enum FrameResult {
 
 /// The wgpu backends to try, in order. wgpu initializes every backend an instance includes
 /// when the instance is created, which costs startup time (about 270 ms on a Windows laptop with
-/// Vulkan, DX12 and GL drivers, docs/measurements.md), so try the platform's native API alone
+/// Vulkan, DX12 and GL drivers, docs/performance.md), so try the platform's native API alone
 /// first and the rest only if it finds no adapter. `WGPU_BACKEND` overrides this.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn backend_attempts() -> Vec<wgpu::Backends> {
@@ -413,7 +413,7 @@ impl Gpu {
     /// Uploads `image` as the active theme's atlas, replacing (and so freeing) the previous
     /// theme texture and bind group.
     ///
-    /// The image is the recolored atlas for the active scheme (M4 item 5); the platform layer
+    /// The image is the recolored atlas for the active scheme; the platform layer
     /// only calls this when the theme texture changed, so idle frames upload nothing. The
     /// texture has the same format, sampler and bind group layout as the glyph atlas, so the
     /// pipeline and WebGL2 bindings are unchanged: only the bound texture differs.
@@ -561,7 +561,7 @@ impl Gpu {
     /// Configures a surface. `transparent` prefers premultiplied alpha (then postmultiplied)
     /// when the compositor offers it, so pixels outside a rounded frame stay transparent;
     /// platforms without an alpha mode fall back to opaque and the frame clear fills those
-    /// pixels with the border colour.
+    /// pixels with the border color.
     fn configure_surface(
         &self,
         surface: wgpu::Surface<'static>,

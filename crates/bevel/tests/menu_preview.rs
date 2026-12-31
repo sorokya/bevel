@@ -53,7 +53,7 @@ fn the_selected_item_uses_the_runtime_highlight_and_left_indent() {
         "the selected row is filled with the menu highlight"
     );
 
-    // The first white caption pixel is at the runtime text indent, not centred.
+    // The first white caption pixel is at the runtime text indent, not centered.
     let text_x = rect.x + metrics.menu_popup_border + metrics.menu_check_column;
     let image = h.render();
     let first = (text_x.saturating_sub(2)..text_x + 60)

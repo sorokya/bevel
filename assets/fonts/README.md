@@ -44,7 +44,7 @@ chosen hint mode's shapes; `--metrics same` (the default) uses the drawing scale
 scales it afterwards, both before the strike is stored; `1.0`/`1.0` is the identity and keeps
 the original hinted output byte-for-byte. The Vista faces use `--hint none --gamma 0.783
 --darken 0.86`; the rationale and the fitted values are in their sections below and in
-`docs/milestones/M4.md`.
+`docs/themes.md`.
 
 `--ppem 11,22` overrides the `pt × 96 × scale / 72` pixels-per-em calculation, one value per
 `--scales` entry. It exists so a 2× strike can be exactly twice the 1× ppem: 8 pt at 96 DPI is
@@ -145,7 +145,7 @@ at 1× (11 px) and 2× (22 px). Vista draws this text with ClearType, so the str
 the capture's six-level per-channel ramp in grayscale: unhinted outlines (ClearType hints to a
 3× horizontal grid, which keeps stems at fractional positions) with a fitted gamma/contrast
 curve. The horizontal subpixel filter itself is not modelled; the grayscale curve is described
-below and in `docs/milestones/M4.md`. Captions and menus do not use this face: Vista draws
+below and in `docs/themes.md`. Captions and menus do not use this face: Vista draws
 them in Segoe UI 9 pt, which `bevel-ui-sans.bvf` supplies.
 
 - **License:** Apache License 2.0. See
