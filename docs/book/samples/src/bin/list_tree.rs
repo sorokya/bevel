@@ -1,10 +1,14 @@
 //! A tree of categories beside a filtered report list with a context menu.
 
 use bevel::{
-    Align, Anchors, Application, Column, Edit, FormId, Handle, Label, LinkLabel, ListItem,
-    ListView, ListViewStyle, Menu, MenuItem, Panel, Point, Splitter, StatusBar, StatusPanel,
-    TreeNode, TreeView, Ui,
+    Align, Application, Bevel, Column, Edit, FormId, Handle, Image, ImageList, Label, LinkLabel,
+    ListItem, ListView, ListViewStyle, Menu, MenuItem, Panel, Point, Splitter, StatusBar,
+    StatusPanel, TreeNode, TreeView, Ui,
 };
+
+const WIDTH: i32 = 620;
+const HEIGHT: i32 = 320;
+const MARGIN: i32 = 11;
 
 #[derive(Clone)]
 pub enum Msg {
@@ -35,12 +39,57 @@ pub struct App {
     status: Handle<StatusBar<Msg>>,
 }
 
-fn client_point(
-    ui: &Ui<Msg>,
-    form: FormId,
-    list: Handle<ListView<Msg>>,
-    point: bevel::Point,
-) -> bevel::Point {
+fn put(pixels: &mut [u8], x: i32, y: i32, color: [u8; 4]) {
+    if (0..16).contains(&x) && (0..16).contains(&y) {
+        let at = ((y * 16 + x) * 4) as usize;
+        pixels[at..at + 4].copy_from_slice(&color);
+    }
+}
+
+fn icon(kind: &str) -> Image {
+    let mut pixels = vec![0u8; 16 * 16 * 4];
+    match kind {
+        "folder" => {
+            for x in 2..8 {
+                put(&mut pixels, x, 4, [0xb8, 0x90, 0x30, 0xff]);
+            }
+            for y in 5..13 {
+                for x in 1..14 {
+                    put(&mut pixels, x, y, [0xf0, 0xd0, 0x60, 0xff]);
+                }
+                put(&mut pixels, 1, y, [0x80, 0x60, 0x20, 0xff]);
+                put(&mut pixels, 13, y, [0x80, 0x60, 0x20, 0xff]);
+            }
+            for x in 1..14 {
+                put(&mut pixels, x, 13, [0x80, 0x60, 0x20, 0xff]);
+            }
+        }
+        _ => {
+            for y in 2..14 {
+                for x in 4..12 {
+                    put(&mut pixels, x, y, [0xe8, 0xf0, 0xff, 0xff]);
+                }
+            }
+            for y in 2..14 {
+                put(&mut pixels, 4, y, [0x28, 0x48, 0x88, 0xff]);
+                put(&mut pixels, 5, y, [0x28, 0x48, 0x88, 0xff]);
+                put(&mut pixels, 12, y, [0x40, 0x40, 0x40, 0xff]);
+            }
+            for x in 4..12 {
+                put(&mut pixels, x, 2, [0x40, 0x40, 0x40, 0xff]);
+                put(&mut pixels, x, 13, [0x40, 0x40, 0x40, 0xff]);
+            }
+            for y in [5, 8, 11] {
+                for x in 7..10 {
+                    put(&mut pixels, x, y, [0x90, 0x90, 0x90, 0xff]);
+                }
+            }
+        }
+    }
+    Image::from_rgba(16, 16, pixels).expect("a 16×16 icon")
+}
+
+fn client_point(ui: &Ui<Msg>, form: FormId, list: Handle<ListView<Msg>>, point: Point) -> Point {
     let widget = ui
         .widget_rect(list)
         .map(|rect| rect.origin())
@@ -73,6 +122,7 @@ impl App {
         let rows = self.shown.iter().map(|&index| {
             let entry = &self.entries[index];
             ListItem::new(&entry.title)
+                .image(1)
                 .subitem(&entry.author)
                 .subitem(entry.category)
                 .subitem(if entry.read { "Read" } else { "Unread" })
@@ -86,67 +136,125 @@ impl Application for App {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        let mut form = ui.form().caption("Library").size(740, 460);
+        let mut form = ui.form().caption("Library").client_size(WIDTH, HEIGHT);
         let form_id = form.id();
+        let mut images = ImageList::new(16, 16);
+        let folder = images.push(icon("folder"));
+        let _book = images.push(icon("book"));
 
-        let tree = form.add(
-            TreeView::new()
+        let status = form.add(
+            StatusBar::new()
+                .align(Align::Bottom)
+                .panel(StatusPanel::new("0 books shown").spring()),
+        );
+        let body = form.add(Panel::new().align(Align::Client).bevel_outer(Bevel::None));
+        for spacer in [
+            Panel::new()
+                .align(Align::Top)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, 0, MARGIN),
+            Panel::new()
+                .align(Align::Bottom)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, 0, MARGIN),
+            Panel::new()
                 .align(Align::Left)
-                .bounds(0, 0, 190, 0)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, MARGIN, 0),
+            Panel::new()
+                .align(Align::Right)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, MARGIN, 0),
+        ] {
+            form.add_to(body, spacer);
+        }
+
+        let tree = form.add_to(
+            body,
+            TreeView::new()
+                .with_images(images.clone())
+                .align(Align::Left)
+                .bounds(0, 0, 180, 0)
                 .on_change(Msg::Category),
         );
-        let root = form.ui()[tree].add_root(TreeNode::new("Categories").key("all"));
+        let root = form.ui()[tree].add_root(TreeNode::new("Categories").key("all").image(folder));
         let mut category_map = Vec::new();
         for category in ["Fiction", "Nature", "Travel"] {
             let node = form.ui()[tree]
-                .add_child(root, TreeNode::new(category).key(category))
+                .add_child(root, TreeNode::new(category).key(category).image(folder))
                 .expect("the root accepts children");
             category_map.push((node, category));
         }
         form.ui()[tree].expand(root);
         form.ui()[tree].set_selected(Some(root));
 
-        form.add(Splitter::new());
-
-        let right = form.add(
-            Panel::new()
-                .align(Align::Client)
-                .bevel_outer(bevel::Bevel::None),
+        form.add_to(body, Splitter::new());
+        let right = form.add_to(
+            body,
+            Panel::new().align(Align::Client).bevel_outer(Bevel::None),
         );
-        form.add_to(right, Label::new("Filter:").bounds(8, 12, 40, 14));
         form.add_to(
             right,
+            Panel::new()
+                .align(Align::Left)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, 8, 0),
+        );
+        let content = form.add_to(
+            right,
+            Panel::new().align(Align::Client).bevel_outer(Bevel::None),
+        );
+        let filter = form.add_to(
+            content,
+            Panel::new()
+                .align(Align::Top)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, 0, 21),
+        );
+        form.add_to(filter, Label::new("Filter:").bounds(0, 4, 44, 14));
+        form.add_to(
+            filter,
             Edit::new("")
                 .with_placeholder("Title or author")
-                .anchors(Anchors::LEFT | Anchors::RIGHT | Anchors::TOP)
-                .bounds(52, 8, 380, 21)
+                .anchors(bevel::Anchors::LEFT | bevel::Anchors::RIGHT)
+                .bounds(48, 0, 359, 21)
                 .on_change(Msg::Filter),
         );
+        form.add_to(
+            content,
+            Panel::new()
+                .align(Align::Top)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, 0, 8),
+        );
+        form.add_to(
+            content,
+            LinkLabel::new("About the library")
+                .always_underline(true)
+                .align(Align::Bottom)
+                .bounds(0, 0, 0, 16),
+        );
+        form.add_to(
+            content,
+            Panel::new()
+                .align(Align::Bottom)
+                .bevel_outer(Bevel::None)
+                .bounds(0, 0, 0, 6),
+        );
         let list = form.add_to(
-            right,
+            content,
             ListView::new()
                 .with_style(ListViewStyle::Report)
+                .small_images(images)
                 .row_select(true)
-                .column(Column::new("Title").with_width(190))
-                .column(Column::new("Author").with_width(120))
-                .column(Column::new("Category").with_width(80))
-                .column(Column::new("Status").with_width(60))
+                .column(Column::new("Title").with_width(160))
+                .column(Column::new("Author").with_width(105))
+                .column(Column::new("Category").with_width(75))
+                .column(Column::new("Status").with_width(56))
                 .on_change(Msg::Selected)
                 .on_activate(Msg::Open)
                 .on_context_menu(Msg::ContextMenu)
-                .bounds(8, 38, 480, 300)
-                .anchors(Anchors::ALL),
-        );
-        form.add_to(
-            right,
-            LinkLabel::new("About the library")
-                .always_underline(true)
-                .bounds(8, 346, 140, 16),
-        );
-        let status = form.add(
-            StatusBar::new()
-                .align(bevel::Align::Bottom)
-                .panel(StatusPanel::new("0 books shown").spring()),
+                .align(Align::Client),
         );
 
         let entries = vec![

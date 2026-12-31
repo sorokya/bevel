@@ -4,6 +4,10 @@ use bevel::{
     Application, Canvas, Color, EdgeStyle, Handle, MouseButton, MouseKind, Point, Rect, Ui,
 };
 
+const WIDTH: i32 = 512;
+const HEIGHT: i32 = 302;
+const MARGIN: i32 = 11;
+
 #[derive(Clone)]
 pub enum Msg {
     Click(Point),
@@ -16,19 +20,19 @@ pub struct App {
 
 fn paint(canvas: &mut Canvas<Msg>, points: &[Point]) {
     canvas.draw(|d| {
-        d.fill_rect(Rect::new(0, 0, 480, 280), Color::rgb(0xffffff));
-        for x in (0..480).step_by(40) {
+        d.fill_rect(Rect::new(0, 0, 490, 280), Color::rgb(0xffffff));
+        for x in (0..490).step_by(40) {
             d.line(Point::new(x, 0), Point::new(x, 280), Color::rgb(0xdddddd));
         }
         for y in (0..280).step_by(40) {
-            d.line(Point::new(0, y), Point::new(480, y), Color::rgb(0xdddddd));
+            d.line(Point::new(0, y), Point::new(490, y), Color::rgb(0xdddddd));
         }
         d.fill_rect(Rect::new(40, 180, 60, 80), Color::rgb(0x4a7eb8));
         d.fill_rect(Rect::new(120, 120, 60, 140), Color::rgb(0x5a9e6a));
         d.fill_rect(Rect::new(200, 70, 60, 190), Color::rgb(0xc07840));
         d.line(
             Point::new(20, 250),
-            Point::new(460, 30),
+            Point::new(470, 30),
             Color::rgb(0x802020),
         );
         for point in points {
@@ -37,10 +41,10 @@ fn paint(canvas: &mut Canvas<Msg>, points: &[Point]) {
                 Color::rgb(0xd02020),
             );
         }
-        d.edge(Rect::new(0, 0, 480, 280), EdgeStyle::Sunken);
+        d.edge(Rect::new(0, 0, 490, 280), EdgeStyle::Sunken);
         d.bold_text(Point::new(12, 10), "Weekly totals", Color::rgb(0x202020));
         d.text(
-            Point::new(340, 256),
+            Point::new(345, 256),
             "Click to add a marker",
             Color::rgb(0x606060),
         );
@@ -51,11 +55,11 @@ impl Application for App {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        let mut form = ui.form().caption("Chart").size(520, 340);
+        let mut form = ui.form().caption("Chart").client_size(WIDTH, HEIGHT);
         let canvas = form.add(
             Canvas::new()
                 .color(Color::rgb(0xffffff))
-                .bounds(12, 12, 480, 280)
+                .bounds(MARGIN, MARGIN, WIDTH - 2 * MARGIN, HEIGHT - 2 * MARGIN)
                 .on_mouse(|event| match event.kind {
                     MouseKind::Down(MouseButton::Left) => Some(Msg::Click(event.position)),
                     _ => None,

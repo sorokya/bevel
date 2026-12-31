@@ -1,9 +1,13 @@
 //! Built-in strings and date locale.
 
 use bevel::{
-    Align, Application, Date, DateOrder, DateTimePicker, DtpStyle, Label, Locale, MonthCalendar,
-    Strings, Ui, Weekday,
+    Application, Date, DateOrder, DateTimePicker, DtpStyle, Label, Locale, MonthCalendar, Strings,
+    Time, Ui, Weekday,
 };
+
+const WIDTH: i32 = 410;
+const HEIGHT: i32 = 218;
+const MARGIN: i32 = 11;
 
 #[derive(Clone)]
 pub enum Msg {
@@ -30,30 +34,36 @@ impl Application for App {
                 .date_separator("."),
         );
 
-        let mut form = ui.form().caption("Translation and locale").size(480, 340);
+        let mut form = ui
+            .form()
+            .caption("Translation and locale")
+            .client_size(WIDTH, HEIGHT);
         form.add(
-            Label::new("Month and weekday names come from Strings; the grid and short date come from Locale.")
-                .word_wrap(true)
-                .align(Align::Top)
-                .bounds(0, 0, 0, 34),
+            Label::new(
+                "Month and weekday names come from Strings; the grid and short date come from Locale.",
+            )
+            .word_wrap(true)
+            .bounds(MARGIN, MARGIN, WIDTH - 2 * MARGIN, 30),
         );
         form.add(
             MonthCalendar::new()
                 .with_date(Date::new(2026, 1, 15))
                 .today(Date::new(2026, 1, 15))
-                .bounds(12, 44, 230, 190)
+                .bounds(MARGIN, 47, 220, 160)
                 .on_change(Msg::Date),
         );
+        let column_x = 245;
+        let column_width = WIDTH - MARGIN - column_x;
         form.add(
             DateTimePicker::new(DtpStyle::ShortDate)
                 .with_date(Some(Date::new(2026, 1, 15)))
-                .bounds(256, 44, 170, 21)
+                .bounds(column_x, 51, column_width, 21)
                 .on_change(Msg::When),
         );
         form.add(
             DateTimePicker::new(DtpStyle::Time)
-                .with_time(Some(bevel::Time::new(18, 5, 0)))
-                .bounds(256, 76, 170, 21)
+                .with_time(Some(Time::new(18, 5, 0)))
+                .bounds(column_x, 79, column_width, 21)
                 .on_change(Msg::When),
         );
         App

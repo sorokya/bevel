@@ -2,6 +2,12 @@
 
 use bevel::{Application, Button, CheckBox, CheckState, Image, RadioButton, Ui};
 
+const WIDTH: i32 = 263;
+const HEIGHT: i32 = 183;
+const MARGIN: i32 = 11;
+const BUTTON_WIDTH: i32 = 75;
+const BUTTON_HEIGHT: i32 = 23;
+
 #[derive(Clone)]
 pub enum Msg {
     Ok,
@@ -12,21 +18,33 @@ pub enum Msg {
     Large,
 }
 
-fn icon() -> Image {
-    let mut pixels = Vec::with_capacity(16 * 16 * 4);
-    for y in 0..16 {
-        for x in 0..16 {
-            let edge = x == 0 || y == 0 || x == 15 || y == 15;
-            pixels.extend_from_slice(if edge {
-                &[0x20, 0x40, 0x80, 0xff]
-            } else if (x / 4 + y / 4) % 2 == 0 {
-                &[0x90, 0xc0, 0xf0, 0xff]
-            } else {
-                &[0xe0, 0xee, 0xff, 0xff]
-            });
+fn save_icon() -> Image {
+    let mut pixels = vec![0u8; 16 * 16 * 4];
+    let mut put = |x: i32, y: i32, color: [u8; 4]| {
+        if (0..16).contains(&x) && (0..16).contains(&y) {
+            let at = ((y * 16 + x) * 4) as usize;
+            pixels[at..at + 4].copy_from_slice(&color);
+        }
+    };
+    for y in 2..14 {
+        for x in 2..14 {
+            put(x, y, [0x28, 0x50, 0x98, 0xff]);
         }
     }
-    Image::from_rgba(16, 16, pixels).expect("a 16×16 icon")
+    for y in 5..12 {
+        for x in 4..12 {
+            put(x, y, [0xe8, 0xf0, 0xff, 0xff]);
+        }
+    }
+    for x in 4..12 {
+        put(x, 5, [0x20, 0x20, 0x20, 0xff]);
+        put(x, 11, [0x20, 0x20, 0x20, 0xff]);
+    }
+    for y in 7..10 {
+        put(7, y, [0x20, 0x80, 0x30, 0xff]);
+        put(8, y, [0x20, 0x80, 0x30, 0xff]);
+    }
+    Image::from_rgba(16, 16, pixels).expect("a 16×16 save icon")
 }
 
 pub struct App;
@@ -35,81 +53,83 @@ impl Application for App {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        let mut form = ui.form().caption("Buttons").size(440, 300);
+        let mut form = ui.form().caption("Buttons").client_size(WIDTH, HEIGHT);
 
+        let right = WIDTH - MARGIN - BUTTON_WIDTH;
         form.add(
             Button::new("&OK")
                 .default(true)
-                .bounds(12, 12, 90, 25)
+                .bounds(MARGIN, 11, BUTTON_WIDTH, BUTTON_HEIGHT)
                 .on_click(Msg::Ok),
         );
         form.add(
             Button::new("&Save")
-                .image(icon())
-                .bounds(112, 12, 110, 25)
+                .image(save_icon())
+                .bounds(MARGIN + 83, 11, BUTTON_WIDTH, BUTTON_HEIGHT)
                 .on_click(Msg::Save),
         );
         form.add(
             Button::new("Cancel")
                 .cancel(true)
                 .enabled(false)
-                .bounds(232, 12, 90, 25)
+                .bounds(right, 11, BUTTON_WIDTH, BUTTON_HEIGHT)
                 .on_click(Msg::Ok),
         );
         form.add(
             Button::new("&Bold")
                 .toggle(true)
                 .checked(true)
-                .bounds(12, 52, 90, 25)
+                .bounds(MARGIN, 40, BUTTON_WIDTH, BUTTON_HEIGHT)
                 .on_toggle(Msg::Bold),
         );
         form.add(
             Button::new("&Italic")
                 .toggle(true)
-                .bounds(112, 52, 90, 25)
+                .bounds(MARGIN + 83, 40, BUTTON_WIDTH, BUTTON_HEIGHT)
                 .on_toggle(Msg::Italic),
         );
 
         form.add(
             CheckBox::new("&Show grid")
                 .checked(true)
-                .bounds(12, 96, 180, 19)
+                .bounds(MARGIN, 75, 118, 19)
                 .on_change(Msg::Italic),
         );
         form.add(
             CheckBox::new("&Wrap lines")
-                .bounds(12, 122, 180, 19)
+                .bounds(MARGIN, 101, 118, 19)
                 .on_change(Msg::Italic),
         );
         form.add(
             CheckBox::new("&Mixed")
                 .allow_grayed(true)
                 .state(CheckState::Grayed)
-                .bounds(12, 148, 180, 19)
+                .bounds(MARGIN, 127, 118, 19)
                 .on_change(Msg::Italic),
         );
         form.add(
             CheckBox::new("&Locked")
                 .checked(true)
                 .enabled(false)
-                .bounds(12, 174, 180, 19),
+                .bounds(MARGIN, 153, 118, 19),
         );
 
+        let radio_x = 143;
         form.add(
             RadioButton::new("&Small")
                 .checked(true)
-                .bounds(240, 96, 160, 19)
+                .bounds(radio_x, 75, 109, 19)
                 .on_select(Msg::Small),
         );
         form.add(
             RadioButton::new("&Large")
-                .bounds(240, 122, 160, 19)
+                .bounds(radio_x, 101, 109, 19)
                 .on_select(Msg::Large),
         );
         form.add(
             RadioButton::new("&Custom")
                 .enabled(false)
-                .bounds(240, 148, 160, 19)
+                .bounds(radio_x, 127, 109, 19)
                 .on_select(Msg::Large),
         );
 

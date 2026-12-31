@@ -5,6 +5,10 @@ use bevel::{
     Time, Ui,
 };
 
+const WIDTH: i32 = 420;
+const HEIGHT: i32 = 202;
+const MARGIN: i32 = 11;
+
 #[derive(Clone)]
 pub enum Msg {
     Date(Date),
@@ -18,17 +22,18 @@ fn picture() -> Image {
         for x in 0..width {
             let dx = x - 32;
             let dy = y - 32;
-            let circle = dx * dx + dy * dy < 24 * 24;
-            let stripe = (x + y) / 8 % 2 == 0;
-            pixels.extend_from_slice(if circle {
-                if stripe {
-                    &[0x30, 0x70, 0xc0, 0xff]
-                } else {
-                    &[0xe8, 0xf0, 0xff, 0xff]
-                }
+            let sun = (dx - 10) * (dx - 10) + (dy + 12) * (dy + 12) < 9 * 9;
+            let hill = y > 34 + (x - 20) / 5 && y > 38 - (x - 40) / 4;
+            let color = if sun {
+                [0xf0, 0xc0, 0x30, 0xff]
+            } else if hill {
+                [0x40, 0x90, 0x60, 0xff]
+            } else if y < 40 {
+                [0x88, 0xb8, 0xf0, 0xff]
             } else {
-                &[0xd4, 0xd0, 0xc8, 0xff]
-            });
+                [0x40, 0x78, 0xc0, 0xff]
+            };
+            pixels.extend_from_slice(&color);
         }
     }
     Image::from_rgba(width as u32, height as u32, pixels).expect("a 64×64 picture")
@@ -40,31 +45,36 @@ impl Application for App {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        let mut form = ui.form().caption("Dates and pictures").size(460, 340);
+        let mut form = ui
+            .form()
+            .caption("Dates and pictures")
+            .client_size(WIDTH, HEIGHT);
 
         form.add(
             MonthCalendar::new()
                 .with_date(Date::new(2026, 12, 31))
                 .today(Date::new(2026, 12, 31))
-                .bounds(12, 12, 220, 180)
+                .bounds(MARGIN, MARGIN, 220, 180)
                 .on_change(Msg::Date),
         );
+        let column_x = 246;
+        let column_width = WIDTH - MARGIN - column_x;
         form.add(
             DateTimePicker::new(DtpStyle::ShortDate)
                 .with_date(Some(Date::new(2026, 12, 31)))
-                .bounds(250, 16, 160, 21)
+                .bounds(column_x, MARGIN, column_width, 21)
                 .on_change(Msg::When),
         );
         form.add(
             DateTimePicker::new(DtpStyle::Time)
                 .with_time(Some(Time::new(9, 30, 0)))
-                .bounds(250, 46, 160, 21)
+                .bounds(column_x, 39, column_width, 21)
                 .on_change(Msg::When),
         );
         form.add(
             ImageView::new(picture())
                 .center(true)
-                .bounds(250, 92, 96, 96),
+                .bounds(column_x, 72, column_width, 96),
         );
 
         App

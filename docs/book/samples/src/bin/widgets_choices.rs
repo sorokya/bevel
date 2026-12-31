@@ -5,6 +5,10 @@ use bevel::{
     Ui,
 };
 
+const WIDTH: i32 = 440;
+const HEIGHT: i32 = 202;
+const MARGIN: i32 = 11;
+
 #[derive(Clone)]
 pub enum Msg {
     Picked(Option<usize>),
@@ -22,21 +26,27 @@ impl Application for App {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        let mut form = ui.form().caption("Choices and ranges").size(520, 360);
+        let mut form = ui
+            .form()
+            .caption("Choices and ranges")
+            .client_size(WIDTH, HEIGHT);
 
         form.add(
             ListBox::new()
                 .items(["Alpha", "Beta", "Gamma", "Delta"])
                 .with_selected(1)
-                .bounds(12, 12, 180, 126)
+                .bounds(MARGIN, MARGIN, 170, 112)
                 .on_change(Msg::Picked),
         );
+        let middle = 193;
+        let scroll_x = WIDTH - MARGIN - 17;
+        let combo_width = scroll_x - 8 - middle;
         let combo = form.add(
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Small", "Medium", "Large"])
                 .with_selected(1)
-                .bounds(212, 12, 180, 21)
+                .bounds(middle, MARGIN, combo_width, 21)
                 .on_change(Msg::Size),
         );
         form.add(
@@ -44,7 +54,7 @@ impl Application for App {
                 .style(ComboStyle::DropDown)
                 .items(["Chapter 1", "Chapter 2", "Chapter 3"])
                 .with_selected(0)
-                .bounds(212, 44, 180, 21)
+                .bounds(middle, 40, combo_width, 21)
                 .on_change(Msg::Size),
         );
         form.add(
@@ -52,29 +62,29 @@ impl Application for App {
                 .range(0, 100)
                 .with_value(25)
                 .step(5)
-                .bounds(212, 76, 90, 21)
+                .bounds(middle, 69, 90, 21)
                 .on_change(Msg::Count),
+        );
+        form.add(
+            ScrollBar::vertical()
+                .range(100, 20)
+                .with_position(30)
+                .bounds(scroll_x, MARGIN, 17, 112)
+                .on_change(Msg::Scroll),
         );
 
         form.add(
             TrackBar::horizontal()
                 .with_range(0, 100)
                 .with_position(60)
-                .bounds(12, 168, 280, 32)
+                .bounds(MARGIN, 131, WIDTH - 2 * MARGIN, 30)
                 .on_change(Msg::Level),
         );
         form.add(
             ProgressBar::horizontal()
                 .with_range(0, 100)
                 .with_position(60)
-                .bounds(12, 212, 280, 20),
-        );
-        form.add(
-            ScrollBar::vertical()
-                .range(100, 20)
-                .with_position(30)
-                .bounds(430, 12, 17, 120)
-                .on_change(Msg::Scroll),
+                .bounds(MARGIN, 173, WIDTH - 2 * MARGIN, 18),
         );
 
         App { combo }

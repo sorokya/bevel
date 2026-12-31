@@ -2,6 +2,12 @@
 
 use bevel::{Application, Button, Edit, Handle, Label, RadioButton, Ui, WidgetId};
 
+const WIDTH: i32 = 440;
+const HEIGHT: i32 = 219;
+const MARGIN: i32 = 11;
+const BUTTON_WIDTH: i32 = 75;
+const BUTTON_HEIGHT: i32 = 23;
+
 #[derive(Clone)]
 pub enum Msg {
     Focus(Option<WidgetId>, Option<WidgetId>),
@@ -24,7 +30,7 @@ impl Application for App {
         let mut form = ui
             .form()
             .caption("Keyboard")
-            .size(480, 300)
+            .client_size(WIDTH, HEIGHT)
             .on_focus_change(Msg::Focus)
             .on_key(|event| match event.key {
                 bevel::Key::Escape => Some(Msg::Escape),
@@ -34,46 +40,50 @@ impl Application for App {
         let filter = form.add(
             Edit::new("")
                 .with_placeholder("Type to filter (Esc clears)")
-                .bounds(12, 12, 260, 21)
+                .bounds(MARGIN, MARGIN, WIDTH - 2 * MARGIN, 21)
                 .on_escape(Msg::Clear),
         );
-        let name = form.add(Edit::new("Reader").bounds(105, 46, 250, 21));
+        let edit_x = 100;
+        let edit_width = WIDTH - MARGIN - edit_x;
+        let name = form.add(Edit::new("Reader").bounds(edit_x, 44, edit_width, 21));
         let comment = form.add(
             Edit::new("")
                 .with_placeholder("Comment")
-                .bounds(105, 76, 250, 21),
+                .bounds(edit_x, 72, edit_width, 21),
         );
-        form.add(Label::new("Name:").bounds(12, 50, 80, 14));
-        form.add(Label::new("Comment:").bounds(12, 80, 80, 14));
+        form.add(Label::new("Name:").bounds(MARGIN, 48, 80, 14));
+        form.add(Label::new("Comment:").bounds(MARGIN, 76, 80, 14));
 
         form.add(
             RadioButton::new("&Small")
                 .checked(true)
-                .bounds(12, 118, 90, 19),
+                .bounds(MARGIN, 106, 90, 19),
         );
-        form.add(RadioButton::new("&Medium").bounds(108, 118, 90, 19));
+        form.add(RadioButton::new("&Medium").bounds(116, 106, 90, 19));
         form.add(
             RadioButton::new("&Large")
                 .start_group(true)
-                .bounds(204, 118, 90, 19),
+                .bounds(221, 106, 90, 19),
         );
-        form.add(RadioButton::new("&Huge").bounds(300, 118, 90, 19));
+        form.add(RadioButton::new("&Huge").bounds(326, 106, 90, 19));
 
         let help = form.add(
             Label::new("Focus help appears here.")
                 .word_wrap(true)
-                .bounds(12, 160, 420, 36),
+                .bounds(MARGIN, 136, WIDTH - 2 * MARGIN, 36),
         );
+        let cancel_x = WIDTH - MARGIN - BUTTON_WIDTH;
+        let ok_x = cancel_x - 8 - BUTTON_WIDTH;
         form.add(
             Button::new("&OK")
                 .default(true)
-                .bounds(266, 220, 80, 25)
+                .bounds(ok_x, 185, BUTTON_WIDTH, BUTTON_HEIGHT)
                 .on_click(Msg::Accept),
         );
         form.add(
             Button::new("Cancel")
                 .cancel(true)
-                .bounds(354, 220, 80, 25)
+                .bounds(cancel_x, 185, BUTTON_WIDTH, BUTTON_HEIGHT)
                 .on_click(Msg::Escape),
         );
 

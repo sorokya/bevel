@@ -5,6 +5,12 @@ use bevel::{
     Ui,
 };
 
+const WIDTH: i32 = 460;
+const HEIGHT: i32 = 195;
+const MARGIN: i32 = 11;
+const BUTTON_WIDTH: i32 = 75;
+const BUTTON_HEIGHT: i32 = 23;
+
 #[derive(Clone, Copy)]
 pub enum ThemeChoice {
     Classic,
@@ -35,26 +41,32 @@ impl Application for App {
                 .item(bevel::MenuItem::new("&XP").on_click(Msg::Theme(ThemeChoice::Xp)))
                 .item(bevel::MenuItem::new("&Vista").on_click(Msg::Theme(ThemeChoice::Vista))),
         );
-        let mut form = ui.form().caption("Theme").size(500, 320).menu(menu);
+        let mut form = ui
+            .form()
+            .caption("Theme")
+            .client_size(WIDTH, HEIGHT)
+            .menu(menu);
         form.add(
             Label::new("Theme preview")
                 .bold(true)
-                .bounds(12, 12, 160, 16),
+                .bounds(MARGIN, MARGIN, 160, 16),
         );
-        form.add(Edit::new("Editable text").bounds(12, 36, 220, 21));
-        form.add(Button::new("&OK").bounds(260, 34, 84, 25));
-        form.add(Button::new("Cancel").bounds(352, 34, 84, 25));
+        form.add(Edit::new("Editable text").bounds(MARGIN, 32, 220, 21));
+        let cancel_x = WIDTH - MARGIN - BUTTON_WIDTH;
+        let ok_x = cancel_x - 8 - BUTTON_WIDTH;
+        form.add(Button::new("&OK").bounds(ok_x, 31, BUTTON_WIDTH, BUTTON_HEIGHT));
+        form.add(Button::new("Cancel").bounds(cancel_x, 31, BUTTON_WIDTH, BUTTON_HEIGHT));
         form.add(
             CheckBox::new("&Show details")
                 .checked(true)
-                .bounds(12, 72, 180, 19),
+                .bounds(MARGIN, 64, 180, 19),
         );
         form.add(
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Small", "Medium", "Large"])
                 .with_selected(1)
-                .bounds(260, 72, 120, 21),
+                .bounds(WIDTH - MARGIN - 160, 62, 160, 21),
         );
         form.add(
             ListBox::new()
@@ -64,13 +76,13 @@ impl Application for App {
                     "A Field Guide to Birds",
                 ])
                 .with_selected(0)
-                .bounds(12, 104, 220, 96),
+                .bounds(MARGIN, 90, WIDTH - 2 * MARGIN, 68),
         );
         form.add(
             ProgressBar::horizontal()
                 .with_range(0, 100)
                 .with_position(65)
-                .bounds(12, 220, 300, 20),
+                .bounds(MARGIN, 166, WIDTH - 2 * MARGIN, 18),
         );
         App
     }

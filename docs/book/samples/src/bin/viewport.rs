@@ -2,6 +2,9 @@
 
 use bevel::{Application, Size, Ui, Viewport, ViewportCx, ViewportRenderer, wgpu};
 
+const WIDTH: i32 = 420;
+const HEIGHT: i32 = 300;
+
 #[derive(Clone)]
 pub enum Msg {
     Resized(Size),
@@ -99,7 +102,7 @@ impl Application for App {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        let mut form = ui.form().caption("Viewport").size(460, 340);
+        let mut form = ui.form().caption("Viewport").client_size(WIDTH, HEIGHT);
         form.add(
             Viewport::new(Triangle { pipeline: None })
                 .align(bevel::Align::Client)

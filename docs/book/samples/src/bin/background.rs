@@ -4,6 +4,12 @@ use std::time::Duration;
 
 use bevel::{Application, Button, Handle, Label, ProgressBar, Task, TimerId, Ui};
 
+const WIDTH: i32 = 300;
+const HEIGHT: i32 = 95;
+const MARGIN: i32 = 11;
+const BUTTON_WIDTH: i32 = 75;
+const BUTTON_HEIGHT: i32 = 23;
+
 #[derive(Clone)]
 pub enum Msg {
     Start,
@@ -24,29 +30,33 @@ impl Application for App {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        let mut form = ui.form().caption("Background work").size(440, 200);
+        let mut form = ui
+            .form()
+            .caption("Background work")
+            .client_size(WIDTH, HEIGHT);
         form.add(
             Button::new("&Start")
                 .default(true)
-                .bounds(12, 12, 90, 25)
+                .bounds(MARGIN, MARGIN, BUTTON_WIDTH, BUTTON_HEIGHT)
                 .on_click(Msg::Start),
         );
         form.add(
             Button::new("S&top")
-                .bounds(110, 12, 90, 25)
+                .bounds(
+                    MARGIN + BUTTON_WIDTH + 8,
+                    MARGIN,
+                    BUTTON_WIDTH,
+                    BUTTON_HEIGHT,
+                )
                 .on_click(Msg::Stop),
         );
         let bar = form.add(
             ProgressBar::horizontal()
                 .with_range(0, 100)
                 .with_position(0)
-                .bounds(12, 54, 380, 20),
+                .bounds(MARGIN, 42, WIDTH - 2 * MARGIN, 18),
         );
-        let status = form.add(
-            Label::new("Ready.")
-                .alignment(bevel::Alignment::Left)
-                .bounds(12, 86, 380, 16),
-        );
+        let status = form.add(Label::new("Ready.").bounds(MARGIN, 68, WIDTH - 2 * MARGIN, 16));
         App {
             status,
             bar,
