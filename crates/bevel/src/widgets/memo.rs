@@ -4948,17 +4948,19 @@ impl<M: 'static> WidgetImpl<M> for Memo<M> {
         if self.frame.get() != before {
             self.caret_dirty.set(true);
         }
-        let frame = self.frame.get();
         let layout = self.sync_scrolls(cx.text.font, cx.ui_style());
+        // Settle the scroll position before anything is painted from it, so the mark
+        // margin, gutter and text all agree in this frame.
+        if self.caret_dirty.get() {
+            self.ensure_caret_visible(&layout, cx.text.font, cx.ui_style());
+            self.caret_dirty.set(false);
+        }
+        let frame = self.frame.get();
         if let Some(marks) = frame.marks {
             self.paint_mark_margin(cx, &layout, marks);
         }
         if let Some(gutter) = frame.gutter {
             self.paint_gutter(cx, &layout, gutter);
-        }
-        if self.caret_dirty.get() {
-            self.ensure_caret_visible(&layout, cx.text.font, cx.ui_style());
-            self.caret_dirty.set(false);
         }
         self.paint_text(cx, &layout);
 
