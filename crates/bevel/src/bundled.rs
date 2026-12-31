@@ -96,6 +96,27 @@ pub(crate) fn provides(theme: Option<&Theme>, family: &str) -> bool {
     }
 }
 
+/// Every bundled face linked into this build, for the font chooser. The order puts the
+/// Classic UI face first so a dialog whose initial family is not listed selects it.
+pub(crate) fn families() -> Vec<(&'static str, &'static Font)> {
+    let mut faces = vec![
+        ("bevel Classic Sans", classic_sans()),
+        ("bevel Mono", mono_1bit()),
+    ];
+    #[cfg(feature = "theme-xp")]
+    {
+        faces.push(("bevel XP Sans", xp_sans()));
+        faces.push(("bevel Caption Sans", caption_sans()));
+    }
+    #[cfg(feature = "theme-vista")]
+    {
+        faces.push(("bevel Vista UI Sans", vista_sans()));
+        faces.push(("bevel UI Sans", ui_sans()));
+        faces.push(("bevel Mono Smooth", mono_smooth()));
+    }
+    faces
+}
+
 /// The bundled fixed-width face for the active theme: the smooth Vista strike for Vista,
 /// the 1-bit strike for Classic and XP.
 pub(crate) fn mono(theme: Option<&Theme>) -> &'static Font {
