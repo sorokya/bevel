@@ -862,16 +862,23 @@ only to describe what a face stands in for, never as branding.
   outlines with a fitted grayscale curve (`--hint none --gamma 0.783 --darken 0.86`).
 - **The free Classic face (2026-12-31):** `bevel-classic-sans.bvf` is Liberation Sans 2.1.5
   rasterized at 8 pt, 1-bit, 1×/2× (WGL4, regular and bold, 13 px cell, 10 px ascent, cap 8,
-  x-height 6), with its 1× regular glyphs hand-patched from
-  `crates/bevel-fonts/fonts/bevel-classic-sans.patch` (printable ASCII, Latin-1 and Polish
-  letters; fixed 1/0 bearings; see `assets/fonts/README.md`). Its 1× bold glyphs are derived
-  by `fontgen` from the finished regular strike (OR with one-column-right shift, advance + 1),
-  with only M, W, @ and # widened to keep holes open (plus separated bold umlaut dots, tilde
-  waves and quotation marks); ½ ¼ ¾ © ® keep their rasterized forms. Candidates from Droid Sans, Liberation Sans and Selawik were rendered in a
-  Classic dialog beside the Wine face; Liberation matched the compact MS Sans Serif dialog
-  texture, has all 650 WGL4 glyphs and avoids the reserved name "Liberation". The Wine
-  `wine-ms-sans-serif.bvf` remains in `assets/fonts/` for existing examples, EO Studio and
-  snapshots that name it; its provenance is in `assets/fonts/README.md`.
+  x-height 6), with its 1× regular primarily hand-patched from
+  `crates/bevel-fonts/fonts/bevel-classic-sans.patch` (227 hand-drawn regular glyphs covering
+  printable ASCII, Latin-1, Polish, the extended punctuation/fractions and the K/W/S/x
+  accented/Cyrillic relatives, plus metric-only lines for rasterized glyphs). The 1× regular advances equal the metric-compatible Wine MS
+  Sans Serif face for all 217 shared characters with one-column bearings (left 0 or 1, right
+  the rest; zero-gap pairs only where Wine has them), and non-Wine letters follow the same
+  rule; see `assets/fonts/README.md`. Its 1× bold glyphs are derived by `fontgen` from the
+  finished regular strike (OR with one-column-right shift, advance + 1), with separated bold
+  umlaut dots, 1px tilde waves and two-mark quotation marks; K, W, S and x keep compact
+  round-4 shapes inside their Wine advances and their accented/Cyrillic relatives follow
+  them. The 2× strikes keep their rasterized smooth outlines with metric-only advances as close as possible to twice the 1×
+  face without touching letters. Candidates from Droid Sans, Liberation Sans and Selawik
+  were rendered in a Classic dialog beside the Wine face; Liberation matched the compact MS
+  Sans Serif dialog texture, has all 650 WGL4 glyphs and avoids the reserved name
+  "Liberation". The Wine `wine-ms-sans-serif.bvf` remains in `assets/fonts/` for existing
+  examples, EO Studio and snapshots that name it; its provenance is in
+  `assets/fonts/README.md`.
 
 **Licensing and distribution (updated 2026-12-31 for `bevel-fonts`):** the converted free
 faces live in `crates/bevel-fonts/fonts/` with their license texts, provenance, input and
@@ -895,11 +902,14 @@ Text editing: caret, selection, clipboard, undo for single-line `Edit` and multi
 
 `Memo` stores LF (`\n`) and accepts CRLF/lone-CR input, normalizing it; `text()` and copied
 text use LF, and `lines()` walks the lines. It follows VCL's `TMemo` defaults (word wrap on,
-no scroll bars, `WantReturns` on, `WantTabs` off), keeps its caret when focus arrives, and
-uses display-line Up/Down/Page motions (with a sticky column) when wrapped. Tab stops are
-eight space widths (eight cells in a fixed-width face). `Memo::line_pitch` can replace the
-face's cell height when a document's captured leading is tighter (Notepad's 13 px line in
-bevel Mono's 15 px cell); the IDE keeps the face's line. User scroll actions send `on_scroll()`
+no scroll bars, `WantReturns` on, `WantTabs` off) and uses the UI font by default, as a
+`TMemo` uses its form's font; `.monospace(true)` (`is_monospace()`/`set_monospace()`) opts
+into the bundled fixed-width face at 10 pt when the app sets no font, and an explicit widget
+font still wins. It keeps its caret when focus arrives, and uses display-line
+Up/Down/Page motions (with a sticky column) when wrapped. Tab stops are eight space widths
+(eight cells in a fixed-width face). `Memo::line_pitch` can replace the face's cell height
+when a document's captured leading is tighter (Notepad's 13 px line in bevel Mono's 15 px
+cell); the IDE keeps the face's line. User scroll actions send `on_scroll()`
 after the position is updated, and `first_visible_line`/`line_height`/`visible_lines` let a
 gutter follow it; user caret moves send `on_caret(caret)` (programmatic setters send
 nothing), and `caret_rect_at` gives an app the caret's line rectangle.

@@ -78,10 +78,12 @@ with its `name` and `is_dark()`.
 
 By default (`bundled-fonts`) bevel embeds the free faces of the compiled-in themes from the
 [`bevel-fonts`](../../../crates/bevel-fonts/README.md) crate. An app that sets no font draws
-text in Classic, XP and Vista and follows runtime theme switches. Only faces of compiled-in
-themes are linked, so a Classic-only app does not embed XP or Vista data. Without
-`bundled-fonts`, no data is embedded; without a font set, bevel logs how to supply one and
-draws no text.
+text in Classic, XP and Vista and follows runtime theme switches. A `Memo` uses the UI face by
+default; `.monospace(true)` (`is_monospace()` / `set_monospace()`) selects the bundled
+fixed-width face at 10 pt when no app font is set, and an explicit widget font wins over both.
+Only faces of compiled-in themes are linked, so a Classic-only app does not embed XP or Vista
+data. Without `bundled-fonts`, no data is embedded; without a font set, bevel logs how to
+supply one and draws no text.
 
 Calling `Ui::set_font` or `Ui::set_theme_font` makes the app's own faces the font source and
 turns off mixing in bundled defaults. The free faces are also available as constants:

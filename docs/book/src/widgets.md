@@ -13,7 +13,6 @@ Every widget has the shared builders: `.bounds(x, y, w, h)`, `.anchors(...)`,
 `.font_size(u16)`, `.cursor_shape(Cursor)`, `.with_hint(text)`, `.with_tooltip(Tooltip)`,
 `.with_accessible_name(name)` and `.with_accessible_description(text)`.
 
-## Labels, links and text
 
 <img src="images/widgets-text.png" width="488" alt="Text widgets: plain, bold, error-colored, gray and image labels, a link label, an edit field with a placeholder, read-only and password fields, and a memo inside a group box.">
 
@@ -42,8 +41,9 @@ include `text()`, `set_text(...)`, `selected_text()`, `set_selection(start, end)
 `word_wrap(false)` when editing code. `with_scroll_bars(ScrollBars::Vertical | Horizontal |
 Both)`, `line_numbers(true)`, `read_only(true)`, `tab_stops(n)`, `want_tab(bool)`,
 `want_return(bool)`, `on_change`, `on_scroll`, `on_caret`, `on_key` and `on_files_dropped` are
-available. A memo defaults to the monospace face and a 10 pt document size; set `.font(font)`
-and `.font_size(10)` on the widget when you need a specific strike.
+available. A memo uses the UI font by default, like a VCL `TMemo` on a form; `.monospace(true)`
+(`is_monospace()` / `set_monospace()`) chooses the bundled fixed-width face at 10 pt for code,
+logs or disassembly, and an explicit widget font (`.font(font)` / `.font_size(10)`) still wins.
 
 For code editors, `Memo` also has optional syntax highlighting and code insight:
 

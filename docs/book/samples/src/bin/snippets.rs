@@ -373,6 +373,7 @@ mod memo_advanced {
 
     fn editor() -> Memo<()> {
         Memo::new("// Script\nmove_to(target)\n")
+            .monospace(true)
             .line_numbers(true)
             .highlighter(highlight)
             .completion_style(CompletionStyle::CodeInsight)
