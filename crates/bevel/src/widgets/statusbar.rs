@@ -118,7 +118,7 @@ impl StatusPanel {
         self
     }
 
-    /// Draws the panel as a hyperlink (link colour and underline) that reacts to the
+    /// Draws the panel as a hyperlink (link color and underline) that reacts to the
     /// pointer. Pair it with [`StatusBar::on_panel_click`] to receive the click.
     pub fn link(mut self, link: bool) -> Self {
         self.link = link;
@@ -334,7 +334,7 @@ impl<M> StatusBar<M> {
             return rects;
         }
         let gap = metrics.status_gap;
-        // A last fixed panel keeps the old "stretch to the end" behaviour only when no
+        // A last fixed panel keeps the old "stretch to the end" behavior only when no
         // panel asks to be a spring. Once springs are used, a fixed last panel stays fixed
         // so a right-hand group can sit at its measured widths (VS.NET's Ln/Col/INS).
         let explicit_spring = visible
@@ -415,7 +415,7 @@ impl<M> StatusBar<M> {
             Alignment::Right => rect.right() - inset - size.width,
         };
         // Classic status bars draw their text at a fixed offset below the bar's top, not
-        // centred in the panel: the 20 px WordPad bar and the 22 px regedit bar both put
+        // centered in the panel: the 20 px WordPad bar and the 22 px regedit bar both put
         // the ink 8 pixels down.
         let y = if centered {
             rect.y + (rect.height - size.height) / 2

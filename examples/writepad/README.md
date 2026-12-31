@@ -17,19 +17,19 @@ View → Theme switches Classic, XP and Vista; start in another theme with `--th
 - **The window**: File, Edit, View, Insert, Format and Help menus; a flat standard toolbar
   (New, Open, Save, Print, Print Preview, Find, Cut, Copy, Paste, Undo, Date/Time) with
   original 16×16 glyphs, tooltips, 8 px separators and no gripper; a format bar with a font
-  list, a size list and a script list, Bold/Italic/Underline toggles, a colour menu,
-  Left/Centre/Right alignment and Bullets; a ruler; the page and a status bar ("For Help,
+  list, a size list and a script list, Bold/Italic/Underline toggles, a color menu,
+  Left/Center/Right alignment and Bullets; a ruler; the page and a status bar ("For Help,
   press F1", NUM/CAPS/SCRL lock panes and the theme's size grip). The lock panes come from
   `Ui::lock_keys`: exact in the browser, inferred from lock-key presses on the desktop (see
-  the M6 notes).
+  [docs/themes.md](../../docs/themes.md)).
 - **Measurements**: the toolbar and format bar are 28 px rows joined by full-width 2 px
   etched lines, toolbar cells are 23 px with 8 px separators, the font/size/script lists are
   160/50/120 px wide and 21 px high, the ruler is 19 px high with a white 12 px strip, 96 px
   inches and 12 px eighth ticks, and the status bar is 20 px. Ruler 0 sits 19 px into the
   window, exactly on the text's left edge; the page begins 5 px below the ruler in a 2 px
-  sunken frame whose top/left colours are the capture's #aca899 and #716f64.
+  sunken frame whose top/left colors are the capture's #aca899 and #716f64.
 - **The editor**: paragraphs with alignment, left/right/first-line indents, bullets and tab
-  stops, and runs with a face, point size, bold, italic, underline and colour. Typing,
+  stops, and runs with a face, point size, bold, italic, underline and color. Typing,
   selection (mouse drag, double-click a word, Shift+arrows), Backspace/Delete, Enter, Tab,
   Ctrl+B/I/U, Ctrl+L/E/R, Ctrl+A/C/X/V/Z and Ctrl+Home/End all work. Typing keeps its own
   style when the caret is between runs, and the format bar follows the caret.
@@ -37,8 +37,8 @@ View → Theme switches Classic, XP and Vista; start in another theme with `--th
   inch numbers, draggable first-line, left and right indent markers, and tab-stop marks. Clicking the ruler adds an eighth-inch tab stop;
   dragging a marker changes the current paragraph. Layout is cached per page width and
   redrawn only when the document, selection, size or theme changes.
-- **The sample memo**: original text with a Caption Sans heading, a centred italic line,
-  mixed bold/italic/underlined/coloured runs, a bulleted list, an XP Sans subheading and a
+- **The sample memo**: original text with a Caption Sans heading, a centered italic line,
+  mixed bold/italic/underlined/colored runs, a bulleted list, an XP Sans subheading and a
   mono run.
 - **Dialogs**: Format → Font uses bevel's common Font dialog; Paragraph edits indents and
   alignment; Tabs has a stop list with Set/Clear/Clear All; Date and Time lists eight
@@ -58,7 +58,7 @@ View → Theme switches Classic, XP and Vista; start in another theme with `--th
 | Ctrl+X / Ctrl+C / Ctrl+V | Cut / Copy / Paste (the demo's own clipboard) |
 | Ctrl+A | Select all |
 | Ctrl+B / Ctrl+I / Ctrl+U | Bold / Italic / Underline |
-| Ctrl+L / Ctrl+E / Ctrl+R | Left / Centre / Right alignment |
+| Ctrl+L / Ctrl+E / Ctrl+R | Left / Center / Right alignment |
 | Ctrl+F / F3 / Ctrl+H | Find / Find Next / Replace |
 | Ctrl+Home / Ctrl+End | Start / end of the document |
 | Shift+arrows, double-click | Extend the selection, select a word |
@@ -79,7 +79,7 @@ strikes from `crates/bevel-fonts/fonts/`: `bevel-ui-sans.bvf` (the default face)
 current directory's `crates/bevel-fonts/fonts/`, the workspace's `crates/bevel-fonts/fonts/` and the executable's
 `crates/bevel-fonts/fonts`/`fonts`; the browser embeds the same strikes. A missing family falls back to
 the embedded UI face. **Distribution:** shipping the app means shipping the strikes'
-licences (Apache-2.0 for the XP face, OFL-1.1 for the UI, caption and mono faces); see
+licenses (Apache-2.0 for the XP face, OFL-1.1 for the UI, caption and mono faces); see
 `assets/fonts/README.md`.
 
 ## The editor module

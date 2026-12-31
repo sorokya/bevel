@@ -86,4 +86,3 @@ bar, Hide/Show, favorites, the Print message, and Classic/XP/Vista snapshots plu
 view with its highlight. `cargo xtask web-test` runs the browser spec, which clicks a Contents
 book, the opening page, the first link and Back.
 
-See `GAPS.md` for what the demo deliberately leaves out.

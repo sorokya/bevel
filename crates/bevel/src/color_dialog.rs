@@ -4,7 +4,7 @@
 //! holding one [`ColorDialog`] widget: a 48-swatch basic palette, 16 custom swatches,
 //! "Define Custom Colors >>" to reveal the hue/saturation spectrum and luminance bar, a
 //! Color|Solid preview, and Hue/Sat/Lum/Red/Green/Blue [`SpinEdit`] fields. The spectrum and
-//! bar are computed gradients in paint code, never a copied bitmap. The 48 basic colours are
+//! bar are computed gradients in paint code, never a copied bitmap. The 48 basic colors are
 //! the documented Windows palette (the same list GIMP ships as "Windows Color Dialog Box").
 //!
 //! Geometry is derived from the Windows 2000/XP full dialog: 8×6 basic cells, 8×2 custom
@@ -26,7 +26,7 @@ use crate::{
     widgets::SpinEdit,
 };
 
-/// The 48 basic colours, in the order Windows lays them out (8 per row, 6 rows).
+/// The 48 basic colors, in the order Windows lays them out (8 per row, 6 rows).
 const BASIC: [Color; 48] = [
     Color::rgb(0xff8080),
     Color::rgb(0xffff80),
@@ -222,12 +222,12 @@ impl<M: 'static> ColorDialog<M> {
         self
     }
 
-    /// The dialog's current colour.
+    /// The dialog's current color.
     pub fn color(&self) -> Color {
         self.current
     }
 
-    /// Sets the current colour, its HSL/RGB fields and its selected swatch. Silent.
+    /// Sets the current color, its HSL/RGB fields and its selected swatch. Silent.
     pub fn set_color(&mut self, color: Color) {
         self.set_current(color, true);
     }
@@ -242,12 +242,12 @@ impl<M: 'static> ColorDialog<M> {
         self.expanded = expanded;
     }
 
-    /// The sixteen custom colours shown in the dialog.
+    /// The sixteen custom colors shown in the dialog.
     pub fn custom_colors(&self) -> &[Color; 16] {
         &self.custom
     }
 
-    /// Replaces the sixteen custom colours.
+    /// Replaces the sixteen custom colors.
     pub fn set_custom_colors(&mut self, colors: [Color; 16]) {
         self.custom = colors;
     }
@@ -325,7 +325,7 @@ impl<M: 'static> ColorDialog<M> {
         let y = (point.y - spectrum.y).clamp(0, spectrum.height - 1);
         self.hue = (x as f32 / spectrum.width.max(1) as f32 * 240.0).round() as i32;
         self.sat = 240 - (y as f32 / spectrum.height.max(1) as f32 * 240.0).round() as i32;
-        // A black starting colour leaves the bar at zero; picking from the field first gives
+        // A black starting color leaves the bar at zero; picking from the field first gives
         // it a visible mid luminance, as the real dialog's field is usable from black.
         if self.lum == 0 {
             self.lum = 120;

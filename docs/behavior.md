@@ -1,9 +1,9 @@
-# Behaviour parity catalogue
+# Behavior parity catalog
 
-This is the rule book for bevel's keyboard, mouse and focus behaviour. It states what the
+This is the rule book for bevel's keyboard, mouse and focus behavior. It states what the
 real Win32 common controls and VCL do, names the message or style each rule comes from, notes
 where bevel stands, and points at the test that checks it. The rules are the acceptance
-criteria for "behaviour parity": a difference from a real control is either fixed here or
+criteria for "behavior parity": a difference from a real control is either fixed here or
 listed as a gap, not left to taste.
 
 The tests are in [`crates/bevel/tests/behavior.rs`](../crates/bevel/tests/behavior.rs), named
@@ -14,20 +14,20 @@ several tests under the same ID (ED-006 and ED-008). Simulated input goes throug
 Status meanings:
 
 - **pass** — bevel already behaved this way; the test pins it down.
-- **fixed** — bevel differed and the code was changed for this catalogue.
-- **gap** — the fix is larger than a behaviour correction; an `#[ignore = "gap: ..."]` test
-  describes the expected behaviour and the rule is in [Gaps](#gaps).
+- **fixed** — bevel differed and the code was changed for this catalog.
+- **gap** — the fix is larger than a behavior correction; an `#[ignore = "gap: ..."]` test
+  describes the expected behavior and the rule is in [Gaps](#gaps).
 
 Counts: **45 pass**, **14 fixed**, **0 gaps**.
 
 Sources use the Win32 name where one exists (`IsDialogMessage`, `WM_UPDATEUISTATE`,
 `BS_AUTORADIOBUTTON`, `TrackPopupMenu`, and so on) and the VCL property or event otherwise
 (`TButton.Default`, `TMemo`, `TabOrder`). "Measured" and "derived" details behind the numbers
-are recorded in the milestone notes; this file is about observable behaviour.
+are recorded in [docs/themes.md](themes.md); this file is about observable behavior.
 
 ## Dialog navigation
 
-| ID | Rule (Win32/VCL behaviour) | Source | Status | Test |
+| ID | Rule (Win32/VCL behavior) | Source | Status | Test |
 |---|---|---|---|---|
 | KB-001 | Tab moves the focus to the next control in tab order; past the last stop it wraps to the first. Disabled and hidden controls are not stops. | `IsDialogMessage` handles `WM_KEYDOWN` `VK_TAB`; `WS_TABSTOP`/`WS_GROUP` tabbing; VCL `TabStop`/`TabOrder` | pass | `kb_001_tab_forward_walks_the_tab_order_and_wraps` |
 | KB-002 | Shift+Tab moves to the previous stop, wrapping backwards the same way. | `IsDialogMessage` with `VK_TAB` and Shift; VCL `TabOrder` | pass | `kb_002_shift_tab_walks_backwards_and_wraps` |
@@ -45,7 +45,7 @@ are recorded in the milestone notes; this file is about observable behaviour.
 
 ## Buttons
 
-| ID | Rule (Win32/VCL behaviour) | Source | Status | Test |
+| ID | Rule (Win32/VCL behavior) | Source | Status | Test |
 |---|---|---|---|---|
 | BT-001 | Space pushes a focused button down on key-down and clicks it on key-up; a repeat while held doesn't click. | `WM_KEYDOWN`/`WM_KEYUP` `VK_SPACE`, `BM_SETSTATE`; VCL `TButton` | pass | `bt_001_space_pushes_on_down_and_clicks_on_up` |
 | BT-002 | Enter clicks a focused button immediately on key-down, without waiting for the key-up. | `IsDialogMessage` `VK_RETURN` sends `BM_CLICK`; VCL `TButton.Default` | pass | `bt_002_enter_clicks_immediately_on_key_down` |
@@ -58,9 +58,9 @@ are recorded in the milestone notes; this file is about observable behaviour.
 
 Windows 2000 introduced the per-window UI state that hides focus rectangles and accelerator
 underlines until the keyboard is used (`WM_UPDATEUISTATE`, `WM_CHANGEUISTATE`,
-`UISF_HIDEFOCUS`, `UISF_HIDEACCEL`). The default look targets that behaviour.
+`UISF_HIDEFOCUS`, `UISF_HIDEACCEL`). The default look targets that behavior.
 
-| ID | Rule (Win32/VCL behaviour) | Source | Status | Test |
+| ID | Rule (Win32/VCL behavior) | Source | Status | Test |
 |---|---|---|---|---|
 | FC-001 | Focus rectangles are hidden while the form opens and after the user works with the mouse; Tab or an arrow key shows them. | `WM_UPDATEUISTATE` `UISF_HIDEFOCUS`; `WM_CHANGEUISTATE` from the dialog manager | fixed | `fc_001_mouse_clicks_hide_the_focus_rectangles` |
 | FC-002 | Pressing Alt shows the mnemonic underlines. | `WM_UPDATEUISTATE` clears `UISF_HIDEACCEL`; `WM_SYSKEYDOWN` `VK_MENU` | pass | `fc_002_alt_shows_the_mnemonic_underlines` |
@@ -68,7 +68,7 @@ underlines until the keyboard is used (`WM_UPDATEUISTATE`, `WM_CHANGEUISTATE`,
 
 ## Edits
 
-| ID | Rule (Win32/VCL behaviour) | Source | Status | Test |
+| ID | Rule (Win32/VCL behavior) | Source | Status | Test |
 |---|---|---|---|---|
 | ED-001 | Ctrl+Left moves to the start of the previous word and Ctrl+Right to the start of the next one; Shift extends the selection. | `WM_KEYDOWN` with `VK_LEFT`/`VK_RIGHT` and Ctrl, `EM_GETSEL`/`EM_SETSEL`; VCL `TMemo`/`TEdit` | pass | `ed_001_ctrl_arrows_move_by_words` |
 | ED-002 | Shift with a movement key extends the selection instead of collapsing it; the anchor stays put. | `WM_KEYDOWN` with Shift, `EM_SETSEL` | pass | `ed_002_shift_extends_the_selection` |
@@ -81,7 +81,7 @@ underlines until the keyboard is used (`WM_UPDATEUISTATE`, `WM_CHANGEUISTATE`,
 
 ## Lists, trees and combos
 
-| ID | Rule (Win32/VCL behaviour) | Source | Status | Test |
+| ID | Rule (Win32/VCL behavior) | Source | Status | Test |
 |---|---|---|---|---|
 | LS-001 | Typing a letter in a list selects the next row starting with it, wrapping; letters typed within the timeout extend the prefix, so "bl" picks Blueberry after Banana. A pause starts a new search after the current row. | List box `WM_CHAR` incremental search (`LB_...`); the list view documents its interval as one second; VCL `TListBox` | fixed | `ls_001_type_ahead_builds_a_prefix_and_times_out` |
 | LS-002 | Home selects the first row and End the last one. | `WM_KEYDOWN` `VK_HOME`/`VK_END`, `LB_SETCURSEL` | pass | `ls_002_home_and_end_select_the_ends` |
@@ -96,7 +96,7 @@ underlines until the keyboard is used (`WM_UPDATEUISTATE`, `WM_CHANGEUISTATE`,
 
 ## Menus
 
-| ID | Rule (Win32/VCL behaviour) | Source | Status | Test |
+| ID | Rule (Win32/VCL behavior) | Source | Status | Test |
 |---|---|---|---|---|
 | MN-001 | Alt or F10 highlights the menu bar; Down opens the highlighted item's menu. | `WM_SYSKEYDOWN` `VK_MENU`/`VK_F10`, the menu loop | pass | `mn_001_alt_or_f10_enters_the_menu_bar` |
 | MN-002 | Alt pressed and released alone toggles the menu bar's highlight on and off. | `WM_SYSKEYUP` `VK_MENU`; the menu loop's `VK_MENU` handling | pass | `mn_002_alt_alone_toggles_the_menu_bar` |
@@ -116,7 +116,7 @@ underlines until the keyboard is used (`WM_UPDATEUISTATE`, `WM_CHANGEUISTATE`,
 
 ## Mouse
 
-| ID | Rule (Win32/VCL behaviour) | Source | Status | Test |
+| ID | Rule (Win32/VCL behavior) | Source | Status | Test |
 |---|---|---|---|---|
 | MO-001 | A widget that starts a drag keeps the pointer until the button is released, so a scroll bar's thumb and a track bar's slider follow it outside their bounds. | `SetCapture`/`ReleaseCapture` on `WM_LBUTTONDOWN`/`WM_LBUTTONUP`; VCL `OnMouseDown` capture | pass | `mo_001_drags_keep_the_mouse_captured` |
 | MO-002 | A held scroll-bar arrow repeats after an initial delay (200 ms), then at the repeat rate (50 ms). | The scroll bar's auto-repeat `WM_TIMER`; Wine's `SCROLL_...` timings | pass | `mo_002_scroll_arrow_auto_repeat_timing` |
@@ -125,7 +125,7 @@ underlines until the keyboard is used (`WM_UPDATEUISTATE`, `WM_CHANGEUISTATE`,
 
 ## Gaps
 
-None. ED-008 (the system edit context menu) closed the catalogue's last gap; its tests are
+None. ED-008 (the system edit context menu) closed the catalog's last gap; its tests are
 listed in the Edits table.
 
 ## Notes on the fixes
@@ -148,7 +148,7 @@ listed in the Edits table.
   with the system EDIT menu and act on its commands through `menu_command`, so no app
   message is needed. A widget menu set with `Ui::set_widget_context_menu` replaces it, and a
   form-level `on_context_menu` still takes precedence, as before. Right clicks open at the
-  pointer; the Apps key and Shift+F10 use the caret (or the widget's centre without one).
+  pointer; the Apps key and Shift+F10 use the caret (or the widget's center without one).
   Paste is enabled from a clipboard read made just before the menu opens; the web's
   asynchronous clipboard leaves it enabled and a paste from an empty clipboard does nothing.
 - **Duplicate mnemonics (MN-008, MN-009).** Controls sharing a click mnemonic cycle the
@@ -160,12 +160,12 @@ listed in the Edits table.
   A later letter starts a new search after the current row. The rows are searched from the
   stored start so a growing prefix can move backwards to a better match.
 - **Esc in a combo (LS-009).** `ComboBox` remembers the field's text when the list opens and
-  restores it on a cancelled close, as well as the selection.
+  restores it on a canceled close, as well as the selection.
 - **Esc order (KB-013).** `Ui::key_event` no longer intercepts plain Esc before the focused
   widget. The widget's `key` runs (so `Edit::on_escape`, `Memo::on_key`, an open combo and
   the grid/tree editors see it), then the form's `on_key`, and only if neither handles it
   does `VK_ESCAPE` click the form's cancel button; widgets whose `Wants::all_keys` opts out
-  still keep the old no-cancel behaviour. Menus, drags and ancestor `dialog_key` handlers
+  still keep the old no-cancel behavior. Menus, drags and ancestor `dialog_key` handlers
   still see Esc first.
 - **Accelerator priority (MN-015).** `FormBuilder::accelerators_first(true)` offers the
   form's menu shortcuts and `on_key` handler before a focused text control (`Edit`, `Memo`,
@@ -174,7 +174,7 @@ listed in the Edits table.
   stay with the control. With the flag off, the existing order is unchanged, and with it on
   an unmatched Ctrl+Z still reaches the control's local undo.
 - **Deterministic browser screenshots.** `Ui::set_caret_blink(false)` keeps the caret visible
-  instead of blinking; the notebook web example honours a `?noblink` query so its Playwright
+  instead of blinking; the notebook web example honors a `?noblink` query so its Playwright
   snapshots cannot catch the caret in either half of the blink.
 
 ## macOS
@@ -199,9 +199,9 @@ listed in the Edits table.
   short. One second is used for every list-like control.
 - The double-click rectangle is treated as 4 px on each axis, so a second press up to 2 px
   away on an axis is a double click. This matches `SM_CXDOUBLECLK` = 4, the width of the
-  rectangle centred on the first click.
-- Windows XP's single-line Ctrl+A behaviour comes from the documented keyboard interface
-  (multiline only) and Vista's from the EDIT control's later select-all support; the catalogue
+  rectangle centered on the first click.
+- Windows XP's single-line Ctrl+A behavior comes from the documented keyboard interface
+  (multiline only) and Vista's from the EDIT control's later select-all support; the catalog
   does not boot a VM to re-measure it.
 - On macOS the editing shortcuts follow the platform: Command+A selects all even in a
   single-line edit, and Option+letter types instead of acting as a mnemonic in a text box

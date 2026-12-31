@@ -1,6 +1,6 @@
 # Explorer
 
-A file-browser demo built from the M2 app widgets: menus, a toolbar with images, an address
+A file-browser demo built from the app widgets: menus, a toolbar with images, an address
 combo box, a folder tree, a report-mode list view, a splitter, a status bar, context menus,
 message boxes, a Properties dialog and an Options dialog with pages and a scroll box. The
 files are imaginary, so the same demo runs everywhere, including the browser.

@@ -24,7 +24,7 @@ The menus, two toolbars, dock hosts, Solution Explorer, Class View, Properties w
 Task List, Find Results 1, status bar, splitters and the code page are real bevel widgets. The
 left panes live in a `DockHost` and start **auto-hidden** (the two vertical edge strips);
 hover one for its flyout. The right column is a second `DockHost`: Solution Explorer and Class
-View share its top group, Properties is its bottom group. The centre documents (Start Page,
+View share its top group, Properties is its bottom group. The center documents (Start Page,
 Form1.cs [Design], Form1.cs) and the bottom tool tabs are in the first host. Drag a caption or
 tab to re-dock a pane, drop one outside a host to float it, pin a pane to collapse it, use
 View to reopen a closed pane, and Window → Reset Layout to restore the default arrangement. F6
@@ -70,7 +70,7 @@ create and add commands, and Window → Reset Layout resets the bands with the p
   line-number gutter, 10 pt bevel Mono (Courier New
   metrics), and a C# token pass: keywords blue, comments green, strings dark red (VS2002's
   defaults, marked **Derived** below). Member lists on `.` use the VS.NET-style 16×16 kind
-  glyphs and grey type column, `(` shows parameter info (three `MessageBox.Show` overloads),
+  glyphs and gray type column, `(` shows parameter info (three `MessageBox.Show` overloads),
   and `Memo::on_caret` keeps the Ln/Col/Ch status in step with the keyboard and mouse.
 - **Solution Explorer** is a model-driven `TreeView` (`src/solution.rs`). Its toolbar really
   views code/designer, refreshes, toggles Show All Files and shows file properties; selecting
@@ -96,7 +96,7 @@ create and add commands, and Window → Reset Layout resets the bands with the p
   timer. The scanner is the shared `examples/shared/outline.rs`.
 - **Object Browser** is a document opened by View → Other Windows → Object Browser
   (Ctrl+Alt+J): a Browse combo (Active Project/Selected Components), the BevelApp1, System
-  and System.Windows.Forms assemblies with a hand-written catalogue of types, a member
+  and System.Windows.Forms assemblies with a hand-written catalog of types, a member
   ListView, and a description pane whose signature line is bold above an indented summary.
   **Find Symbol** (Edit → Find Symbol, Alt+F12) has Find what, Look in, Match case and whole
   word, and lists its matches in the Find Symbol Results bottom tool window.
@@ -149,12 +149,12 @@ create and add commands, and Window → Reset Layout resets the bands with the p
   +/- box, and its Value cell edits the variable. Hovering an identifier while broken shows a
   `name = value` data tip. The stopped
   row is yellow with black text and a yellow arrow over the maroon dot. Output gains the
-  `'BevelApp1.exe': Loaded …` and breakpoint lines. The status bar keeps its normal colours.
+  `'BevelApp1.exe': Loaded …` and breakpoint lines. The status bar keeps its normal colors.
   **Debug → Windows** adds the low-level views: Disassembly (Alt+8) is a document tab with an
   Address combo, black source lines on the theme's white window background,
   `00401A3C  push ebp` rows, a yellow current-statement arrow and maroon breakpoint dots;
   Registers (Alt+5) is wrapped `EAX = … EBX = …` text with
-  changed values red on the window colour; Memory (Alt+6) → Memory 1 has an Address combo,
+  changed values red on the window color; Memory (Alt+6) → Memory 1 has an Address combo,
   `0x…  48 65 6c 6c 6f …`
   rows and a Columns context menu (8/16/32). All three start closed and read the shared
   deterministic `examples/shared/cpu.rs` snapshot per script step.
@@ -183,7 +183,7 @@ create and add commands, and Window → Reset Layout resets the bands with the p
   the live "Project will be created at …" line and a More/Less section. OK really adds a
   project node with its default files to Solution Explorer and opens the main file as a
   document; New File opens the chosen file kind. The measurements and derived details are in
-  [docs/milestones/M6.md](../../docs/milestones/M6.md).
+  [docs/themes.md](../../docs/themes.md).
 
 - **Tools → Options…** is the VS.NET 2002 category-tree dialog: Environment (General,
   Documents, Dynamic Help, Fonts and Colors, Help, International Settings, Keyboard, Projects
@@ -193,13 +193,12 @@ create and add commands, and Window → Reset Layout resets the bands with the p
   tabbed/MDI, status bar and recent-files settings; Show settings for, the fixed-width-marked
   font and size, Display items, Item foreground/background with Custom… opening the Color
   dialog, Bold and a live sample; line numbers, word wrap, tab/indent size and spaces/tabs;
-  and the grid size plus snap-to-grid. OK applies the status bar, code face/colours, gutter,
+  and the grid size plus snap-to-grid. OK applies the status bar, code face/colors, gutter,
   word wrap, tab stops and designer grid/snap; every other leaf is a titled placeholder, and
   Cancel discards.
 
-`GAPS.md` lists everything the real environment does that this demo cannot, with an API
-suggestion for each, and separates the gaps this example closed in bevel from the ones it only
-documents.
+The demo stops at a scripted build and debugger, a small line-based C# outline scanner and
+fixed sample data; `README.md` describes what it does.
 
 ## Flat command bars
 
@@ -212,12 +211,12 @@ popup gets the icon gutter and pale hot row. Menu icons come from one shared `Im
 build, debug and help items reuse the example's original 16×16 glyphs. No product icons or
 names are used.
 
-The look is original drawing derived from the active colour scheme, not copied pixels. The
+The look is original drawing derived from the active color scheme, not copied pixels. The
 main VS.NET 2002 reference is a 1:1 File-menu capture on a Classic desktop; the Excel 2002
 (Office XP) capture shows the same flat bars and dotted grips on Luna. Measurements and the
-exact colour formulas are in `docs/milestones/M6.md`; the short version is a 1 px dark frame,
+exact color formulas are in `docs/themes.md`; the short version is a 1 px dark frame,
 near-white body, 24 px gutter, 32 px caption column, 22 px items, 3 px separators, 9 px
-gripper and `lerp(highlight, window, 0.70)` for the hot fill. Because the colours are blends
+gripper and `lerp(highlight, window, 0.70)` for the hot fill. Because the colors are blends
 of the scheme, View → Theme keeps the style recognizable in Classic, XP and Vista.
 
 ## Measurements
@@ -225,7 +224,7 @@ of the scheme, View → Theme keeps the style recognizable in Classic, XP and Vi
 The layout was checked against archived 2002/2003 screenshots at 96 DPI: Code Magazine's
 January 2002 "20 Cool Visual Studio .NET IDE Features" figures (the IDE shell and tool
 windows) and InformIT's *Sams Teach Yourself Visual C# .NET* Properties-window figure. Only
-measurements and colours were taken; no pixels or artwork were copied.
+measurements and colors were taken; no pixels or artwork were copied.
 
 | Item | Measured | In Bevel Workbench |
 |---|---:|---|
@@ -241,7 +240,7 @@ measurements and colours were taken; no pixels or artwork were copied.
 | Description pane | ~58 px, name + 2 wrapped lines | 58 px |
 | Categorized header band | ~`#D0D0D0` on white rows | `Scheme::button_face` on `window` |
 | Selected property name cell | dark fill, white value cell | sunken name frame, white editor (**Derived**) |
-| Flat popup frame | 1 px dark grey | 1 px, `lerp(button_shadow, button_text, 0.30)` |
+| Flat popup frame | 1 px dark gray | 1 px, `lerp(button_shadow, button_text, 0.30)` |
 | Flat popup gutter | 24 px | 24 px |
 | Flat popup caption column | 32 px | 32 px |
 | Flat popup item | 22 px | 22 px |
@@ -259,15 +258,15 @@ Derived, not seen in the references:
 - The status bar is the widget's 20 px default rather than a measured 22 px; the workbench
   keeps the cross-app status bar metrics.
 - Category names are drawn in `gray_text` at the ordinary UI weight; the reference makes their
-  exact weight/colour hard to read through JPEG/GIF compression.
-- The C# editor colours are the 2002 defaults recorded in Microsoft's documentation (blue
+  exact weight/color hard to read through JPEG/GIF compression.
+- The C# editor colors are the 2002 defaults recorded in Microsoft's documentation (blue
   keywords, green comments, dark-red strings), because no lossless editor capture was
   available. Comments are not italic: bevel has no italic strike.
 - The Start Page's banner, link column and project table are an original design; VS2002's
   Start Page art is deliberately not reproduced.
 - The flat popup's 5 px soft shadow is **Derived**: the Classic VS.NET capture is clipped at
   the popup edge, so the ramp reuses bevel's XP/Vista five-step shadow.
-- The checked box and pressed/checked toolbar tints are **Derived** from the Office XP colour
+- The checked box and pressed/checked toolbar tints are **Derived** from the Office XP color
   rules; the references have no checked item with an icon and are too compressed to separate
   the pressed tints exactly.
 - The right column's two groups use the new per-zone group support: the group tab strip and a

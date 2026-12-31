@@ -84,13 +84,13 @@ fn check_pressed_dither(h: &mut Harness<Toggles>, rect: bevel::Rect, label: &str
     for (name, color) in [("first", first), ("second", second)] {
         assert!(
             color[0] == color[1] && color[1] == color[2],
-            "{label}: {name} dither colour is gray: {color:?}"
+            "{label}: {name} dither color is gray: {color:?}"
         );
     }
     let spread = i32::from(first[0].abs_diff(second[0]));
     assert!(
         spread <= 32,
-        "{label}: dither is two neighbouring grays, got {first:?} and {second:?} ({spread} apart)"
+        "{label}: dither is two neighboring grays, got {first:?} and {second:?} ({spread} apart)"
     );
     let average = [
         ((u16::from(first[0]) + u16::from(second[0])) / 2) as u8,

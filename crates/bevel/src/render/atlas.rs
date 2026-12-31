@@ -12,7 +12,7 @@ pub(crate) const ATLAS_SIZE: u32 = 2048;
 const PADDING: u32 = 1;
 
 /// How far, in texels, sampled texture corners are nudged past an edge. An exact even
-/// downscale maps pixel centres exactly onto texel boundaries, where nearest sampling has
+/// downscale maps pixel centers exactly onto texel boundaries, where nearest sampling has
 /// no unique answer and GPUs choose differently; nudging toward the higher texel makes every
 /// backend choose the same one.
 const SAMPLE_BIAS: f32 = 1.0 / 512.0;

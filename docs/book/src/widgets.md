@@ -15,17 +15,17 @@ keeps the active theme's UI face and point size. An optional `.image(Image)` dra
 left of the caption at the image's own size; AutoSize includes it, and `set_image(Option<Image>)`
 changes or clears it.
 `.text_color(TextColor)` (also `.color(...)` and `set_text_color(Option<TextColor>)`) sets
-the caption colour to a scheme role such as `ColorRole::ErrorText` or `ColorRole::GrayText`,
+the caption color to a scheme role such as `ColorRole::ErrorText` or `ColorRole::GrayText`,
 or to an explicit `Color`. `TextColor::Role` follows the active scheme, so a validation
 label stays readable when the user switches schemes; `Scheme::error_text` is the red
 validation role (default `#cc0000` for old scheme files). `LinkLabel` is the
-hyperlink-style label: link-coloured text (from the scheme's `link` colour, or its own
+hyperlink-style label: link-colored text (from the scheme's `link` color, or its own
 `.text_color`), underlined on hover or always with `.always_underline(true)`, a hand
 cursor, a dotted focus rectangle, and `on_click(Msg::Clicked)` for clicks, Enter and Space.
 It can also draw an optional `.image(Image)` left of its caption, with AutoSize including
 the image. `Edit` is a single-line text field with selection, clipboard and IME support.
 `.placeholder("Filter")` (also `set_placeholder(…)` and `placeholder_text()`) sets a cue
-banner painted in the scheme's `gray_text` colour inside the empty box, with the same
+banner painted in the scheme's `gray_text` color inside the empty box, with the same
 padding as normal text; unlike Win32's default `EM_SETCUEBANNER` it stays visible while the
 box is focused and empty, and it is never part of `text()`. `PickList` passes `.placeholder(…)`
 to its filter box. `Memo` is the multiline editor.
@@ -103,11 +103,11 @@ evaluated on hover) as well as `on_hover` messages for the hovered node/row; see
 `Button` sends a message on click and can be the form's `default` (Enter) or `cancel` (Esc)
 button. An optional `.image(Image)` draws a picture left of the caption; image and caption
 are centered as one group, the image keeps its own size, and a disabled button draws it
-greyed as Win32 does. `.toggle(true)` makes it a push-like toggle button (`BS_PUSHLIKE`):
+grayed as Win32 does. `.toggle(true)` makes it a push-like toggle button (`BS_PUSHLIKE`):
 `.checked(true)` or `set_checked(bool)` sets its state silently, `is_checked()` reads it,
 and `.on_toggle(|on| Msg::Bold(on))` reports user clicks and Space key-up toggles. A checked
 toggle draws pressed in every theme (Classic's sunken edge and checked dither, XP/Vista's
-`Pressed` part); a disabled checked toggle keeps that pressed/sunken look with grey disabled
+`Pressed` part); a disabled checked toggle keeps that pressed/sunken look with gray disabled
 text, while disabled unchecked and focused states draw normally. `CheckBox` is two- or
 three-state; `RadioButton` groups itself with the other radio buttons in the same parent.
 

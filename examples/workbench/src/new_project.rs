@@ -3,7 +3,7 @@
 //! Location fields, the "Project will be created at …" line and a More/Less section.
 //!
 //! Measurements and the details derived from archived screenshots are recorded in
-//! `README.md` and `docs/milestones/M6.md`.
+//! `README.md` and `docs/themes.md`.
 
 use bevel::{
     Align, Anchors, Button, CheckBox, Column, Edit, FormId, Handle, Label, ListItem, ListView,

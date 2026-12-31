@@ -564,7 +564,7 @@ fn a_multi_selection_fills_the_primarys_handles_black() {
     h.hold(Modifiers::NONE);
     assert_eq!(selection(&mut h), [DesignId::new(1), DesignId::new(2)]);
     // Both controls use 5×5 outline handles. The primary (item 2, selected last) is filled
-    // black; item 1 stays hollow: a white centre with a black border.
+    // black; item 1 stays hollow: a white center with a black border.
     assert_eq!(pixel_at(&mut h, Point::new(142, 60)), (0, 0, 0));
     assert_eq!(pixel_at(&mut h, Point::new(46, 60)), (0xff, 0xff, 0xff));
     assert_eq!(pixel_at(&mut h, Point::new(44, 58)), (0, 0, 0));
@@ -633,7 +633,7 @@ fn the_form_client_defaults_to_the_theme_face_with_black_grid_dots() {
     assert_eq!(
         pixel_at(&mut h, Point::new(327, 249)),
         (face.r, face.g, face.b),
-        "an unset form colour is the theme face (clBtnFace/Control)"
+        "an unset form color is the theme face (clBtnFace/Control)"
     );
     assert_eq!(
         pixel_at(&mut h, Point::new(30, 52)),
@@ -646,7 +646,7 @@ fn the_form_client_defaults_to_the_theme_face_with_black_grid_dots() {
     assert_eq!(
         pixel_at(&mut h, Point::new(327, 249)),
         (0x12, 0x34, 0x56),
-        "the app's form colour wins"
+        "the app's form color wins"
     );
 }
 
@@ -685,7 +685,7 @@ fn wheel_zooms_at_the_pointer_and_events_stay_unzoomed() {
     h.ui()[surface].set_zoom(1);
     let item_before = item_rect(&mut h, 1);
     let origin = surface_rect(&h).origin();
-    // Point inside the item, away from its centre.
+    // Point inside the item, away from its center.
     let local = h.ui()[surface].item_rect(DesignId::new(1)).unwrap();
     let point = Point::new(origin.x + local.x + 12, origin.y + local.y + 10);
     h.wheel(point, 1);
@@ -697,7 +697,7 @@ fn wheel_zooms_at_the_pointer_and_events_stay_unzoomed() {
         "item rects stay unzoomed"
     );
     // The logical point under the pointer stayed under it, so clicking the scaled item
-    // centre still selects it and reports the same form rectangle.
+    // center still selects it and reports the same form rectangle.
     let rect = item_rect(&mut h, 1);
     let view = h.ui()[surface].view_offset();
     let scaled_center = Point::new(
@@ -733,7 +733,7 @@ fn fractional_zoom_scales_content_smoothly_and_keeps_events_logical() {
     assert_eq!(scaled.width, (full.width as f32 * 0.75).round() as i32);
     assert_eq!(scaled.height, (full.height as f32 * 0.75).round() as i32);
 
-    // Clicking the scaled item centre still selects it and reports logical form coords.
+    // Clicking the scaled item center still selects it and reports logical form coords.
     let origin = surface_rect(&h).origin();
     let view = h.ui()[surface].view_offset();
     let rect = item_rect(&mut h, 1);
@@ -844,7 +844,7 @@ fn fractional_zoom_area_averages_the_background_while_whole_zoom_stays_exact() {
     let averaged = pixel(&mut h, 0, 0).0;
     assert!(
         (127..=128).contains(&averaged),
-        "50% averages a 2x2 checker block to mid grey, got {averaged}"
+        "50% averages a 2x2 checker block to mid gray, got {averaged}"
     );
 
     h.ui()[surface].set_zoom_percent(100);
@@ -966,12 +966,12 @@ fn fit_and_scroll_to_adjust_the_view() {
     assert_eq!(h.ui()[surface].fit(), 4);
     assert_eq!(h.ui()[surface].zoom_value(), 4);
     let offset = h.ui()[surface].view_offset();
-    // Fitted content is centred: 100*4=400 wide in 480 -> x=(480-400)/2=40.
+    // Fitted content is centered: 100*4=400 wide in 480 -> x=(480-400)/2=40.
     assert_eq!(offset, Point::new(40, 20));
     assert!(h.ui()[surface].scroll_to(DesignId::new(7)));
     let after = h.ui()[surface].view_offset();
     assert_ne!(after, offset);
-    // The item's centre now sits at the surface centre.
+    // The item's center now sits at the surface center.
     let item = h.ui()[surface].item_rect(DesignId::new(7)).unwrap();
     let zoom = h.ui()[surface].zoom_value();
     let screen_center = Point::new(

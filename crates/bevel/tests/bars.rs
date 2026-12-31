@@ -269,7 +269,7 @@ impl Application for DisabledImage {
 }
 
 /// A disabled image button is embossed in the scheme's highlight and shadow, not drawn in its
-/// own colour (comctl32's `TOOLBAR_DrawMasked`, as Win2000 draws it).
+/// own color (comctl32's `TOOLBAR_DrawMasked`, as Win2000 draws it).
 #[test]
 fn disabled_images_emboss_in_classic() {
     let mut h = Harness::<DisabledImage>::new(140, 90).expect("a GPU adapter");
@@ -288,10 +288,7 @@ fn disabled_images_emboss_in_classic() {
             }
         }
     }
-    assert_eq!(
-        glyph, 0,
-        "the disabled glyph is not drawn in its own colour"
-    );
+    assert_eq!(glyph, 0, "the disabled glyph is not drawn in its own color");
     assert!(
         highlight > 100 && shadow > 100,
         "the emboss uses the highlight ({highlight}) and shadow ({shadow})"

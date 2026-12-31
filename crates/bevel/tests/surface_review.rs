@@ -116,7 +116,7 @@ fn preview_picture() -> Image {
 fn rows() -> Vec<PropertyRow> {
     vec![
         PropertyRow::picture("Picture", preview_picture()).id(1),
-        PropertyRow::color("Colour", Color::rgb(0x203859))
+        PropertyRow::color("Color", Color::rgb(0x203859))
             .id(2)
             .color_name("Theme Navy")
             .palette([
@@ -186,7 +186,7 @@ impl Application for ReviewApp {
         grid.select(bevel::PropertyId::new(2));
         form.add(grid);
         form.add(
-            bevel::Label::new("Bare 100 x 75 screen at 4x zoom; click areas, outline, picture, named colour, multiline, changed and (different) rows.")
+            bevel::Label::new("Bare 100 x 75 screen at 4x zoom; click areas, outline, picture, named color, multiline, changed and (different) rows.")
                 .bounds(10, 660, 980, 20),
         );
         ui[surface].set_items(vec![

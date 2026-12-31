@@ -1,6 +1,6 @@
 //! The Appearance editor: a sample form in the middle, and the Win32 Display Properties →
 //! Appearance → Advanced controls beside it. Pick a theme (Classic, XP or Vista), pick an
-//! element, change its two colours or its metrics, then save the scheme as RON and load it
+//! element, change its two colors or its metrics, then save the scheme as RON and load it
 //! back. The browser build shows the RON in a read-only edit box instead of writing a file.
 //!
 //! Fonts: the XP and Vista faces are not part of the MIT `bevel` crate. Native builds read the
@@ -55,7 +55,7 @@ const METRICS: [&str; 5] = [
     "Menu",
 ];
 
-/// A small palette in the spirit of the Win32 colour picker.
+/// A small palette in the spirit of the Win32 color picker.
 const PALETTE: [Color; 14] = [
     Color::rgb(0x000000),
     Color::rgb(0x808080),
@@ -90,10 +90,10 @@ pub enum Msg {
     Save,
 }
 
-/// How one colour field reads and writes a [`Scheme`].
+/// How one color field reads and writes a [`Scheme`].
 #[derive(Clone)]
 enum Access {
-    /// A Classic system colour, through a getter and setter pair.
+    /// A Classic system color, through a getter and setter pair.
     Classic {
         get: fn(&Scheme) -> Color,
         set: fn(&mut Scheme, Color),
@@ -120,7 +120,7 @@ impl Access {
     }
 }
 
-/// One Appearance "item": a label and the one or two colours it edits.
+/// One Appearance "item": a label and the one or two colors it edits.
 #[derive(Clone)]
 struct Element {
     label: String,
@@ -240,7 +240,7 @@ mod theme_fonts {
     }
 }
 
-/// The Classic system colours, Win98 Appearance order and labels.
+/// The Classic system colors, Win98 Appearance order and labels.
 fn classic_elements() -> Vec<Element> {
     let gradient = |field: fn(&Scheme) -> Color, set: fn(&mut Scheme, Color)| Access::Classic {
         get: field,
@@ -373,7 +373,7 @@ fn classic_elements() -> Vec<Element> {
 }
 
 /// The theme's own roles, as Appearance items. Their default values come from the theme's
-/// default scheme, so a role the current scheme does not override still shows a colour.
+/// default scheme, so a role the current scheme does not override still shows a color.
 fn role_elements(theme: &Theme) -> Vec<Element> {
     let defaults = &theme.default_scheme().roles;
     theme
@@ -827,7 +827,7 @@ impl Application for Appearance {
                 .simple_text("Ready"),
         );
 
-        // Right: the Appearance item, size, colour and scheme controls.
+        // Right: the Appearance item, size, color and scheme controls.
         let theme_box = form.add(GroupBox::new("Theme").bounds(372, 34, 340, 64));
         let classic_theme = form.add_to(
             theme_box,

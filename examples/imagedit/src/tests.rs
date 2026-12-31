@@ -19,7 +19,7 @@ fn harness() -> Harness<ImageEditor> {
     Harness::new(980, 610).expect("a GPU adapter")
 }
 
-/// The desktop point at the centre of image pixel `x, y`.
+/// The desktop point at the center of image pixel `x, y`.
 fn pixel(h: &Harness<ImageEditor>, x: i32, y: i32) -> Point {
     let canvas = h.app().canvas;
     let rect = h.widget_rect(canvas).expect("the canvas is shown");
@@ -64,7 +64,7 @@ fn pencil_brush_and_eraser_paint_pixels() {
     assert_eq!(h.app().doc.pixel(3, 4), RED);
     assert_eq!(h.app().doc.pixel(4, 4), WHITE, "a pencil is one pixel wide");
 
-    // The right button paints the secondary colour (here the default white).
+    // The right button paints the secondary color (here the default white).
     h.right_click(pixel(&h, 3, 4));
     assert_eq!(h.app().doc.pixel(3, 4), WHITE);
 
@@ -82,7 +82,7 @@ fn pencil_brush_and_eraser_paint_pixels() {
     h.press_key(Key::Char(']'), Modifiers::NONE);
     assert_eq!(h.app().brush_size, 4);
 
-    // The eraser paints with the secondary colour.
+    // The eraser paints with the secondary color.
     h.send(Msg::Tool(Tool::Eraser));
     h.click(pixel(&h, 8, 8));
     assert_eq!(h.app().doc.pixel(8, 8), WHITE);
@@ -122,7 +122,7 @@ fn rubber_band_shapes_wait_for_mouse_up() {
     assert_eq!(
         h.app().doc.pixel(6, 13),
         RED,
-        "the ellipse covers its centre"
+        "the ellipse covers its center"
     );
     assert_eq!(
         h.app().doc.pixel(2, 11),
@@ -263,7 +263,7 @@ fn zoom_resizes_the_canvas_and_the_grid_draws_at_four_times() {
     assert_eq!(rect.width, 64 * 8);
     assert_eq!(rect.height, 48 * 8);
 
-    // With the grid on, the pixel boundary is a grey line; with it off, the image shows.
+    // With the grid on, the pixel boundary is a gray line; with it off, the image shows.
     let (x, y) = (rect.x + 8, rect.y + 4 * 8 + 4);
     let grid = h.render().pixel(x as u32, y as u32);
     h.send(Msg::ToggleGrid);
@@ -281,7 +281,7 @@ fn the_palette_sets_primary_and_secondary_and_opens_the_color_dialog() {
     h.right_click(swatch_point(&h, 3));
     assert_eq!(h.app().secondary, PALETTE[3]);
 
-    // A double click opens bevel's Color dialog; its OK sends the chosen colour here.
+    // A double click opens bevel's Color dialog; its OK sends the chosen color here.
     h.double_click(swatch_point(&h, 5));
     assert!(h.app().color_form.is_some(), "the Color dialog is open");
     let form = h.app().color_form.unwrap();
@@ -316,7 +316,7 @@ fn new_and_resize_change_the_document() {
     assert_eq!(
         h.app().doc.pixel(2, 2),
         RED,
-        "nearest neighbour keeps the pixel"
+        "nearest neighbor keeps the pixel"
     );
     assert_eq!(
         h.app().doc.pixel(3, 3),
@@ -352,7 +352,7 @@ fn bmp_saves_and_opens_through_the_demo_file_system() {
     assert_eq!(h.app().doc.pixel(1, 1), WHITE);
     assert_eq!(h.app().file_name, "test.bmp");
 
-    // The Save As dialog itself is bevel's common dialog; cancelling closes it.
+    // The Save As dialog itself is bevel's common dialog; canceling closes it.
     h.send(Msg::SaveFile);
     assert!(h.app().file.is_some());
     h.send(Msg::FileDialog(FileDialogAction::Cancel));

@@ -13,11 +13,11 @@ default).
 
 - **Theme** picks Classic, XP or Vista. Each shows its own preset scheme and recolors the
   built-in atlas once; the sample and the editor repaint immediately. The menu-less editor is
-  fully keyboard accessible: Tab reaches the theme radios, the item box/list, every colour and
+  fully keyboard accessible: Tab reaches the theme radios, the item box/list, every color and
   metric field, the palette, and Load/Save.
-- **Item** lists the Classic system colours (`Active Title Bar`, `Menu`, `3D Objects`, …) or
+- **Item** lists the Classic system colors (`Active Title Bar`, `Menu`, `3D Objects`, …) or
   the active theme's roles. Color 1 and Color 2 take `#rrggbb`; the palette below the fields
-  sets Color 1. The second field is disabled for items that have only one colour.
+  sets Color 1. The second field is disabled for items that have only one color.
 - **Size** edits the five Win98 metrics (window border, title bar, caption buttons, scrollbar,
   menu). Changing one relayouts and repaints at once.
 - **Scheme file** is a path plus Load/Save. Save writes `Scheme::to_ron`; Load reads the file
@@ -40,7 +40,7 @@ Apache-2.0 for `bevel-xp-sans.bvf` and `bevel-vista-sans.bvf`, OFL-1.1 for
 
 ## Tests
 
-`cargo test -p appearance` covers a save/load round trip, editing a colour and the palette,
+`cargo test -p appearance` covers a save/load round trip, editing a color and the palette,
 and snapshots the editor in Classic, XP and Vista (`appearance`, `appearance_xp`,
 `appearance_vista`). `cargo xtask web-test` includes `appearance.spec.ts`, which switches all
 three themes in Chromium and checks the atlas decode has no console errors.

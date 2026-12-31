@@ -4,7 +4,7 @@ bevel has two layers of appearance:
 
 - The **theme** chooses how window frames and controls are drawn: Classic (drawn in code)
   or a data-driven XP/Vista theme (an atlas of original art plus a manifest).
-- The **scheme** is the colour table: Win32 system colours for Classic, and named roles for
+- The **scheme** is the color table: Win32 system colors for Classic, and named roles for
   the data themes.
 
 Both switch at run time, and both relayout the app because a theme can change sizes.
@@ -12,23 +12,23 @@ Both switch at run time, and both relayout the app because a theme can change si
 ## Classic and its schemes
 
 Classic is the default and always compiled. A `Scheme` is the Windows 98/2000 Appearance
-table: system colours such as `button_face`, `active_caption`, `window` and `highlight`, plus
+table: system colors such as `button_face`, `active_caption`, `window` and `highlight`, plus
 `Metrics` (border width, caption height, caption button width, scroll bar size, menu height).
-It also carries the link, validation and general UI colours that Win32 has no system-color
+It also carries the link, validation and general UI colors that Win32 has no system-color
 constants for: `link`, `error_text`, `secondary_text`, `warning`/`warning_text`, the code
-insight colours (`code_keyword`, `code_type`, `code_function`, `code_template`, `code_muted`,
-`code_badge_text`), `value_text`, the capacity progress colours and the built-in MDI icon
-colours. All have defaults for scheme files that predate them. `Scheme::windows_standard()`,
+insight colors (`code_keyword`, `code_type`, `code_function`, `code_template`, `code_muted`,
+`code_badge_text`), `value_text`, the capacity progress colors and the built-in MDI icon
+colors. All have defaults for scheme files that predate them. `Scheme::windows_standard()`,
 `Scheme::windows_classic()` and `Scheme::classic_dark()` are built in; the files in
 `assets/schemes/` hold the same values as RON (`windows-standard.ron`, `windows-classic.ron`
 and `classic-dark.ron`).
 
 `Classic Dark` keeps the 3-D edge model (a lighter highlight, darker shadow and dark shadow
 over dark gray faces), a slightly darker window field, light text and a calm blue caption and
-selection. `Scheme::is_dark()` reports the lightness test by the scheme's `window` colour.
+selection. `Scheme::is_dark()` reports the lightness test by the scheme's `window` color.
 
 Widgets can draw their text in a scheme role with `TextColor::Role(ColorRole::...)` (for
-example `ErrorText` or `GrayText`) or an explicit colour with `TextColor::Rgb(Color)`, so
+example `ErrorText` or `GrayText`) or an explicit color with `TextColor::Rgb(Color)`, so
 switching schemes recolors validation messages and secondary captions along with the rest of
 the UI.
 
@@ -92,18 +92,18 @@ for builtin in bevel::builtin_themes() {
 in that order. Each `BuiltinTheme` loads its `Theme`, whose `schemes()` list
 gives every scheme's name and `is_dark()` state. Switching themes and schemes at run time
 recolors the atlas, uploads one texture and clears the cached glyphs and themed fonts, so no
-widget keeps an old colour.
+widget keeps an old color.
 
 ## Theme roles and text
 
 A data theme's `theme.ron` lists the atlas roles in `roles` (at most 255, because the role
-map indexes them in a byte) and any other named colours in `extra_roles`. A part's `text`
+map indexes them in a byte) and any other named colors in `extra_roles`. A part's `text`
 field is either a literal `"#rrggbb"` or a role name (for example `"chrome_text"` or the
-Classic colour `"window_text"`); real themes use roles so text follows every scheme and stays
+Classic color `"window_text"`); real themes use roles so text follows every scheme and stays
 readable on dark backgrounds. A scheme provides every atlas role and every extra role it
 uses; the palette is recolored once per resolved palette and cached.
 
-## Fonts and their licences
+## Fonts and their licenses
 
 By default (`bundled-fonts`) bevel embeds the free faces of the compiled-in themes from the
 `bevel-fonts` crate, so an app that sets no font draws text in Classic, XP and Vista and
@@ -148,7 +148,7 @@ snapshots stays in `assets/fonts/`. Their source, licences and rebuild commands 
 | `wine-ms-sans-serif.bvf` (examples/snapshots only) | MS Sans Serif | Wine `sserife.fon` | LGPL-2.1-or-later |
 
 The `.bvf` files are separate works, not part of bevel's MIT source. An app that embeds a
-strike must ship that strike's licence text; the LGPL Wine face also needs a source offer.
+strike must ship that strike's license text; the LGPL Wine face also needs a source offer.
 No Microsoft font or bitmap is included.
 
 ## HiDPI

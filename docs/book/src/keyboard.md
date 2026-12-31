@@ -1,10 +1,10 @@
 # Keyboard, focus and text input
 
-bevel follows the Win32 dialog manager and common controls for keyboard behaviour: Tab and
+bevel follows the Win32 dialog manager and common controls for keyboard behavior: Tab and
 Shift+Tab walk the tab order, the arrow keys move inside groups, `&` letters are mnemonics,
 Enter and Esc press a form's default and cancel buttons, and text controls have the standard
 editing keys. The exact rules, their Win32/VCL sources and the tests that pin them are the
-[behaviour catalogue](../../behavior.md). This chapter is the working guide.
+[behavior catalog](../../behavior.md). This chapter is the working guide.
 
 ## Tab order and groups
 
@@ -147,7 +147,7 @@ An `Edit > Undo` item with `Shortcut::command('z')` therefore reaches the docume
 and `Ctrl+Y` reaches `Edit > Redo` the same way. If no accelerator matches, the control's own
 undo still runs.
 
-The rule keeps the control's local text behaviour:
+The rule keeps the control's local text behavior:
 
 - Plain typing always goes to the text control.
 - The clipboard and select-all keys (`Ctrl/Cmd+A`, `C`, `X`, `V`, Shift+Delete,

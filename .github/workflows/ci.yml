@@ -41,6 +41,9 @@ jobs:
       - name: Install a software Vulkan driver (lavapipe) for the snapshot tests
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+      - name: Check Markdown links
+        if: runner.os == 'Linux'
+        run: cargo xtask check-links
       - name: Clippy (workspace)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests (workspace)

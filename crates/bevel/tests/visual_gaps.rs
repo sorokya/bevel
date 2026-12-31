@@ -1,5 +1,5 @@
-//! Text colours, TreeView details and image swaps, push-like toggle buttons and LinkLabel
-//! images: behaviour, messages, theming and Classic/XP/Vista snapshots.
+//! Text colors, TreeView details and image swaps, push-like toggle buttons and LinkLabel
+//! images: behavior, messages, theming and Classic/XP/Vista snapshots.
 
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -67,7 +67,7 @@ fn apply_theme<A: Application>(h: &mut Harness<A>, theme: Option<Theme>) {
     }
 }
 
-// --- Coloured labels, links and grid cells -------------------------------------------------
+// --- Colored labels, links and grid cells -------------------------------------------------
 
 struct TextColorsApp {
     grid: Handle<Grid<()>>,
@@ -81,7 +81,7 @@ impl Application for TextColorsApp {
         ui.set_keyboard_cues(KeyboardCues::Always);
         let mut form = ui
             .form()
-            .caption("Text colours")
+            .caption("Text colors")
             .position(4, 4)
             .size(500, 320);
         form.add(
@@ -95,7 +95,7 @@ impl Application for TextColorsApp {
                 .bounds(12, 30, 180, 14),
         );
         form.add(
-            bevel::Label::new("Secondary grey")
+            bevel::Label::new("Secondary gray")
                 .text_color(ColorRole::GrayText)
                 .bounds(12, 50, 180, 14),
         );
@@ -428,7 +428,7 @@ fn tree_image_swap_and_list_replacement_keep_expansion_and_selection() {
     assert_eq!(h.ui()[tree].visible_nodes(), rows);
 
     // The detail is part of the row's label rectangle: clicking past the caption but on the
-    // grey "#1" selects the root row.
+    // gray "#1" selects the root row.
     let rect = h.widget_rect(tree).unwrap();
     let detail_point = Point::new(rect.x + 2 + 70, rect.y + 2 + 8);
     h.click(detail_point);

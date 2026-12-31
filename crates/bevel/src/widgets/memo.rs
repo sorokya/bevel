@@ -238,7 +238,7 @@ fn matching_close(text: &str, open: usize) -> Option<usize> {
 /// A styled range of a line from a [`Memo`]'s highlighter, in character offsets within the
 /// line (the text a [`Memo::highlighter`] callback receives).
 ///
-/// A span replaces the text colour and/or weight of the characters it covers; characters
+/// A span replaces the text color and/or weight of the characters it covers; characters
 /// outside every span keep the memo's normal text style. Spans may overlap, in which case a
 /// later span wins. Invalid or empty ranges are ignored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -247,7 +247,7 @@ pub struct Span {
     pub start: usize,
     /// One past the last character.
     pub end: usize,
-    /// The text colour, or `None` to keep the memo's normal colour.
+    /// The text color, or `None` to keep the memo's normal color.
     pub color: Option<Color>,
     /// Whether the span is bold. A face without a bold strike is synthesized, as elsewhere.
     pub bold: bool,
@@ -320,7 +320,7 @@ pub enum DecorationStyle {
 }
 
 impl DecorationStyle {
-    /// The style's colour.
+    /// The style's color.
     pub fn color(self) -> Color {
         match self {
             Self::Squiggle(color) | Self::Underline(color) | Self::Box(color) => color,
@@ -339,7 +339,7 @@ impl DecorationStyle {
 pub struct Decoration {
     /// `(logical line, first column, one past the last column)`.
     pub range: (usize, usize, usize),
-    /// The shape and colour of the mark.
+    /// The shape and color of the mark.
     pub style: DecorationStyle,
     /// The tooltip shown while the pointer rests over the marked text, through the memo's
     /// existing hover-hint path. `None` shows no hint for this decoration.
@@ -374,11 +374,11 @@ impl Decoration {
 pub struct Chip {
     /// `(logical line, first column, one past the last column)`.
     pub range: (usize, usize, usize),
-    /// The chip's fill colour.
+    /// The chip's fill color.
     pub background: Color,
-    /// The colour of the optional label text; `None` follows the scheme's `window_text`.
+    /// The color of the optional label text; `None` follows the scheme's `window_text`.
     pub foreground: Option<Color>,
-    /// An optional one-pixel border colour.
+    /// An optional one-pixel border color.
     pub border: Option<Color>,
     /// Optional text drawn after the icon instead of the covered source characters.
     pub label: Option<String>,
@@ -452,14 +452,14 @@ impl Chip {
         }
     }
 
-    /// Sets the label text and its colour.
+    /// Sets the label text and its color.
     pub fn label(mut self, label: impl Into<String>, foreground: Color) -> Self {
         self.label = Some(label.into());
         self.foreground = Some(foreground);
         self
     }
 
-    /// Sets a one-pixel border colour.
+    /// Sets a one-pixel border color.
     pub fn border(mut self, border: Color) -> Self {
         self.border = Some(border);
         self
@@ -776,7 +776,7 @@ struct HighlightCache {
     lines: Vec<Option<Vec<Span>>>,
 }
 
-/// The colour and weight a memo draws one run of text with.
+/// The color and weight a memo draws one run of text with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct RunStyle {
     color: Color,
@@ -1195,7 +1195,7 @@ impl Layout {
     }
 }
 
-/// Draws characters `from..to` of `line` at their layout positions, in `spans`' colours
+/// Draws characters `from..to` of `line` at their layout positions, in `spans`' colors
 /// and weights when the memo has a highlighter. Tabs have no glyph, so a run is split around
 /// them; the x after a tab then starts exactly on its stop.
 #[allow(clippy::too_many_arguments)]
@@ -1600,7 +1600,7 @@ pub struct Memo<M> {
     text: EditText,
     read_only: bool,
     /// A read-only memo that keeps the window background (a log or output pane) rather than
-    /// Win32's grey read-only face.
+    /// Win32's gray read-only face.
     window_background: bool,
     word_wrap: bool,
     scroll_bars: ScrollBars,
@@ -1648,7 +1648,7 @@ pub struct Memo<M> {
     line_numbers: bool,
     /// The gutter's width from the last paint, in logical pixels; zero when it is off.
     gutter_width: Cell<i32>,
-    /// A face-coloured margin at the far left for the app's mark pictures. Zero is off.
+    /// A face-colored margin at the far left for the app's mark pictures. Zero is off.
     mark_margin: i32,
     /// The mark margin's width from the last paint, in logical pixels.
     mark_margin_width: Cell<i32>,
@@ -1911,7 +1911,7 @@ impl<M: 'static> Memo<M> {
         self
     }
 
-    /// Keeps a read-only memo's background in the window colour instead of the grey read-only
+    /// Keeps a read-only memo's background in the window color instead of the gray read-only
     /// face. Log and output panes use this so their text sits on the same paper as an editable
     /// field and follows the theme's `COLOR_WINDOW` through Classic, XP, Vista and scheme
     /// changes.
@@ -1936,8 +1936,8 @@ impl<M: 'static> Memo<M> {
         self.caret_dirty.set(true);
     }
 
-    /// Reserves a face-coloured mark margin at the far left, `width` logical pixels wide,
-    /// with a separator on its right. Mark pictures are centred in it and the line numbers,
+    /// Reserves a face-colored mark margin at the far left, `width` logical pixels wide,
+    /// with a separator on its right. Mark pictures are centered in it and the line numbers,
     /// when on, sit to its right. Off by default.
     pub fn mark_margin(mut self, width: i32) -> Self {
         self.mark_margin = width.max(0);
@@ -2044,7 +2044,7 @@ impl<M: 'static> Memo<M> {
         self.line_marks.clear();
     }
 
-    /// Paints `line`'s whole row in `background` with `text` as the text colour; `None`
+    /// Paints `line`'s whole row in `background` with `text` as the text color; `None`
     /// clears the highlight. Works on logical lines, so a wrapped line highlights all its
     /// display rows.
     pub fn set_line_highlight(&mut self, line: usize, colors: Option<(Color, Color)>) {
@@ -2199,7 +2199,7 @@ impl<M: 'static> Memo<M> {
     /// Supplies a generic link lookup for Ctrl+hover and Ctrl+click. `find` gets a UTF-8 byte
     /// offset in the text and returns the byte span `(start, end)` of the link there, or
     /// `None`. While Ctrl is held over a link the memo underlines the span in the scheme's
-    /// link colour and shows a hand cursor; a Ctrl+click sends `click` with the clicked byte
+    /// link color and shows a hand cursor; a Ctrl+click sends `click` with the clicked byte
     /// offset. The memo itself knows nothing about what a link means.
     pub fn link_at(
         mut self,
@@ -2411,7 +2411,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Opens the candidate list after typing an identifier character as well as after `.`,
-    /// `->` and Ctrl+Space. Off by default, so a code editor keeps IntelliSense's behaviour.
+    /// `->` and Ctrl+Space. Off by default, so a code editor keeps IntelliSense's behavior.
     pub fn auto_completion(mut self, auto: bool) -> Self {
         self.auto_completion = auto;
         self
@@ -2517,14 +2517,14 @@ impl<M: 'static> Memo<M> {
             .and_then(|signature| signature.doc.as_deref())
     }
 
-    /// Colours the text line by line. `highlight` is called with one logical line (without
-    /// its `\n`) and fills `spans` with the styled character ranges it wants; one colour or
+    /// Colors the text line by line. `highlight` is called with one logical line (without
+    /// its `\n`) and fills `spans` with the styled character ranges it wants; one color or
     /// weight per range. The result is cached per line and recomputed only for lines that
     /// scroll into view after the text changes, so it is not called per frame and needs no
     /// per-frame allocation while the text is unchanged.
     ///
-    /// This is the minimal editor hook behind Bevel Studio's C++ colouring: the app decides
-    /// the tokens, colours and weights. Spans are character offsets within the line. Word
+    /// This is the minimal editor hook behind Bevel Studio's C++ coloring: the app decides
+    /// the tokens, colors and weights. Spans are character offsets within the line. Word
     /// wrap may split one logical line across several display lines; the spans still apply.
     pub fn highlighter(
         mut self,
@@ -4138,8 +4138,8 @@ impl<M: 'static> Memo<M> {
         true
     }
 
-    /// Paints the app's mark margin: the face colour, a separator on its right edge and each
-    /// logical line's mark pictures centred in the margin. A later mark draws over an earlier
+    /// Paints the app's mark margin: the face color, a separator on its right edge and each
+    /// logical line's mark pictures centered in the margin. A later mark draws over an earlier
     /// one, so an execution arrow can sit on a breakpoint dot.
     fn paint_mark_margin(&self, cx: &mut PaintCx<'_>, layout: &Layout, marks: Rect) {
         let origin = cx.rect.origin();
@@ -4250,7 +4250,7 @@ impl<M: 'static> Memo<M> {
             let y = frame.text.y + (index as i32 - pos) * line_height;
             let origin_line = Point::new(origin.x + frame.text.x - scroll_x, origin.y + y);
             // An app line highlight (a debugger's breakpoint or execution row) covers the
-            // whole text area first and replaces the text colour, spans included.
+            // whole text area first and replaces the text color, spans included.
             let line_highlight = self.line_highlight(line.logical);
             let color = if let Some((background, text)) = line_highlight {
                 cx.list().fill_rect(

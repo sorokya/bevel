@@ -127,7 +127,7 @@ impl DrawList {
 
     /// Starts a view transform for the following drawing: a logical point `p` lands at
     /// `origin + p * scale` in the host's logical pixels. Clips and quads both follow it;
-    /// images stay nearest-neighbour, so a whole-number zoom gives hard pixels. A
+    /// images stay nearest-neighbor, so a whole-number zoom gives hard pixels. A
     /// fractional scale (1.0 is 100 %, 0.75 is 75 %) gives the designer's smooth fit zoom.
     pub(crate) fn push_zoom_scaled(&mut self, origin: Point, scale: f32) {
         if scale.is_finite() && scale > 0.0 {
@@ -201,7 +201,7 @@ impl DrawList {
     }
 
     /// Fills `rect` with a top-to-bottom gradient, interpolated in sRGB like Win32's
-    /// `GradientFill`. XP's tab page ramps from white to the face colour this way.
+    /// `GradientFill`. XP's tab page ramps from white to the face color this way.
     pub fn fill_gradient_v(&mut self, rect: Rect, top: Color, bottom: Color) {
         let uv = Atlas::white_uv();
         self.quad(rect, [uv; 4], [top, top, bottom, bottom]);
@@ -272,7 +272,7 @@ impl DrawList {
             return;
         }
         // The corners keep their source texels and grow by `ui_scale` only; edges stretch
-        // along one axis and the centre along both. When the destination or the source cannot
+        // along one axis and the center along both. When the destination or the source cannot
         // hold both margins, shrink the near margin first so the far (right/bottom) border
         // survives a window smaller than its top glow, and no slice is inverted.
         let (left, right) = fit_margins(margins.left, margins.right, dest.width, source.width);
@@ -534,7 +534,7 @@ mod tests {
     fn downscaled_image_samples_are_biased_off_texel_boundaries() {
         // A 32 px image drawn 16 px wide samples at texel 1, 3, ... in the source. Without
         // a bias those are exact texel boundaries where nearest sampling has no unique
-        // answer, and GPUs choose different neighbours (the mail caption icon snapshots
+        // answer, and GPUs choose different neighbors (the mail caption icon snapshots
         // differed between lavapipe and hardware). The bias must pick the higher texel
         // without moving ordinary samples noticeably.
         let source = Rect::new(10, 20, 32, 32);

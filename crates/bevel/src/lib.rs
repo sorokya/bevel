@@ -10,8 +10,8 @@
 //! event, a change or an explicit request asks it to.
 //!
 //! **Early development:** the API is incomplete and will change. See the
-//! [repository](https://github.com/sorokya/bevel) for the design, the progress and the
-//! [book](https://github.com/sorokya/bevel/tree/master/docs/book).
+//! [repository](https://github.com/sorokya/bevel) for the design and the
+//! [book](https://github.com/sorokya/bevel/tree/903d2df4817010dde7c3f3d87a6845b5882120d5/docs/book).
 //!
 //! The optional `native-dialogs` feature makes [`FileDialog`] and [`FolderDialog`] use the
 //! system's own pickers: the Windows common item dialog, macOS `NSOpenPanel`/`NSSavePanel`,

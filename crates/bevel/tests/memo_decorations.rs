@@ -132,7 +132,7 @@ fn squiggles_underlines_and_boxes_use_the_measured_rows() {
         );
     }
 
-    // An underline is one straight row at the same baseline, in its own colour.
+    // An underline is one straight row at the same baseline, in its own color.
     let second = row(&mut h, 2);
     let bottom = second.y + height - 2;
     for x in 0..24 {

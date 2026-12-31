@@ -1,4 +1,4 @@
-//! Contrast of every built-in scheme's text and selection colours.
+//! Contrast of every built-in scheme's text and selection colors.
 //!
 //! The ratios use the WCAG 2 relative-luminance formula. Dark schemes must meet the bar;
 //! the light schemes that fail today with measured Windows values are named exceptions and
@@ -8,7 +8,7 @@
 
 use bevel::{Color, Scheme, Theme};
 
-/// Built-in light schemes whose measured Windows colours fall below the bar today.
+/// Built-in light schemes whose measured Windows colors fall below the bar today.
 const KNOWN_LIGHT_EXCEPTIONS: &[&str] = &[
     "Windows Standard",
     "Windows Classic",

@@ -3,7 +3,7 @@
 //! The desktop it inspects is a fixed, invented model (`model.rs`): four processes, five
 //! threads and forty-odd windows with original class names and captions. The MDI-style frame
 //! shows window, process and thread trees, a finder with a live preview, property pages and a
-//! deterministic message log driven by an app timer. Every glyph, colour and name is original.
+//! deterministic message log driven by an app timer. Every glyph, color and name is original.
 
 mod glyphs;
 mod model;
@@ -787,7 +787,7 @@ fn toolbar(images: bevel::ImageList) -> ToolBar<Msg> {
     bar
 }
 
-/// Blends two colours, for the child-window caption bands.
+/// Blends two colors, for the child-window caption bands.
 fn mix(a: Color, b: Color, t: f32) -> Color {
     let blend = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * t).round() as u8;
     Color::new(blend(a.r, b.r), blend(a.g, b.g), blend(a.b, b.b), 255)
@@ -2128,7 +2128,7 @@ impl Spy {
     }
 }
 
-/// Paints a child window's caption: a two-colour band, the title and three small buttons.
+/// Paints a child window's caption: a two-color band, the title and three small buttons.
 fn paint_caption(
     ui: &mut Ui<Msg>,
     caption: Handle<Canvas<Msg>>,

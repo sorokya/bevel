@@ -2,7 +2,7 @@
 
 An original 2002-era installer wizard built entirely on bevel, in the shape of the Windows
 Installer and InstallShield wizards that installed C++Builder 5 and Visual Studio .NET. The
-name, artwork, licence text and every glyph are original; no Microsoft, Borland or
+name, artwork, license text and every glyph are original; no Microsoft, Borland or
 InstallShield bitmap, icon or logo is copied.
 
 ```sh
@@ -20,7 +20,7 @@ cargo run -p setup -- --theme=xp
 - **Interior pages**: a 58 px white banner with a bold title, an indented description, an
   original 48×48 glyph and an etched line, then the page content and the etched separator
   above the buttons.
-- **License Agreement**: a read-only, scrolling `Memo` with the original licence text; its
+- **License Agreement**: a read-only, scrolling `Memo` with the original license text; its
   section headings are bold and blue through a memo highlighter. Next is enabled only after
   `I accept`.
 - **Customer Information**: User Name and Organization edits and the all-users / only-me
@@ -71,17 +71,16 @@ the strikes from `crates/bevel-fonts/fonts/` (`bevel-xp-sans.bvf`, `bevel-ui-san
 current directory's `crates/bevel-fonts/fonts/`, the workspace's `crates/bevel-fonts/fonts/`, and the executable's
 `crates/bevel-fonts/fonts/` or `fonts/`; a missing family falls back to MS Sans Serif and is logged. The
 browser build embeds the same strikes. **Distribution:** shipping the app means shipping the
-strikes' licences (Apache-2.0 for the XP face, OFL-1.1 for the Vista and caption faces); see
+strikes' licenses (Apache-2.0 for the XP face, OFL-1.1 for the Vista and caption faces); see
 `assets/fonts/README.md`.
 
 ## Tests
 
 `cargo test -p setup` drives the wizard through the harness: the page flow and the skipped
-Custom page, the licence gate, the feature menu changing a node's state and the required space,
+Custom page, the license gate, the feature menu changing a node's state and the required space,
 the Change folder and Disk Space dialogs, the install timer stopping at 100%, cancel
 confirmation with No and Yes, Enter/Esc, the hidden theme accelerator, and the Classic/XP/Vista
 Welcome snapshots plus Custom Setup with the menu open (XP), Installing at 40% (Classic) and
 Disk Space Requirements (Vista). `cargo xtask web-test` runs the browser spec, which walks from
-Welcome through the licence to Customer Information.
+Welcome through the license to Customer Information.
 
-See `GAPS.md` for what the demo deliberately leaves out.

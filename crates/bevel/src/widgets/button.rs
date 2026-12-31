@@ -102,7 +102,7 @@ impl<M: 'static> Button<M> {
     }
 
     /// Draws the button without its push-button face or frame. The image/caption still
-    /// centre, hover/pressed shift and the dotted focus rectangle still shows.
+    /// center, hover/pressed shift and the dotted focus rectangle still shows.
     pub fn frameless(mut self, frameless: bool) -> Self {
         self.frameless = frameless;
         self
@@ -151,7 +151,7 @@ impl<M: 'static> Button<M> {
     }
 
     /// Draws `image` left of the caption at the image's own size, with image and caption
-    /// centered together. Disabled buttons draw the image greyed like Win32 toolbar art.
+    /// centered together. Disabled buttons draw the image grayed like Win32 toolbar art.
     pub fn image(mut self, image: Image) -> Self {
         self.image = Some(image);
         self
@@ -300,7 +300,7 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
         let state = if !self.base.enabled {
             if checked_look {
                 // A disabled checked toggle stays visibly pressed/sunken; its caption still
-                // uses the disabled text colour below (XP/Vista have no DisabledPressed part).
+                // uses the disabled text color below (XP/Vista have no DisabledPressed part).
                 PartState::Pressed
             } else {
                 PartState::Disabled
@@ -348,7 +348,7 @@ impl<M: 'static> WidgetImpl<M> for Button<M> {
             if toggle_sunken {
                 // A pushed/checked push-like button: the toolbar-style sunken edge, with
                 // Win32's dither inside a checked button that isn't being held down. A
-                // disabled checked button keeps the sunken edge and dither, with grey text.
+                // disabled checked button keeps the sunken edge and dither, with gray text.
                 paint_button_edge(cx.list(), rect, true, s);
                 if checked_look && !self.pushed {
                     crate::scroll::checker(cx, rect.inset(2), s.pressed_dither());

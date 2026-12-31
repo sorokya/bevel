@@ -1496,7 +1496,7 @@ pub(crate) mod sealed {
             _cx: &mut EventCx<'_, M>,
         ) {
         }
-        /// The drag left the widget or was cancelled.
+        /// The drag left the widget or was canceled.
         fn drag_leave(&mut self, _cx: &mut EventCx<'_, M>) {}
         /// The payload was dropped on the widget at `point`. `from` is the widget the drag
         /// started in, so a text control can move its own selection rather than copy it.
@@ -1614,7 +1614,7 @@ pub(crate) mod sealed {
         fn menu_command(&mut self, _command: u64, _cx: &mut EventCx<'_, M>) {}
         /// Where the context-menu key/Shift+F10 anchors inside this widget (widget
         /// coordinates), with the active font, text style and theme metrics. `None` keeps
-        /// the default: the widget's caret or its centre.
+        /// the default: the widget's caret or its center.
         fn context_menu_point(
             &self,
             _font: Option<&Font>,

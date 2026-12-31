@@ -3,8 +3,8 @@
 //! The name, dataset, report, artwork and every glyph are original.
 //!
 //! The main window has the menus, a standard toolbar, a component toolbar, a report tree at
-//! the left, the Object Inspector below it and the design page in the centre. The page is a
-//! white sheet on a `#808080` workspace: rulers, seven stacked bands with coloured label tabs
+//! the left, the Object Inspector below it and the design page in the center. The page is a
+//! white sheet on a `#808080` workspace: rulers, seven stacked bands with colored label tabs
 //! and a dotted grid, movable/resizable components with eight black handles, and a splitter at
 //! every band's bottom edge. Components are placed by clicking a component-toolbar button and
 //! then a band.
@@ -363,7 +363,7 @@ impl BandKind {
         }
     }
 
-    /// The two letters drawn down the band's coloured label tab.
+    /// The two letters drawn down the band's colored label tab.
     fn tab(self) -> &'static str {
         match self {
             BandKind::PageHeader => "PH",
@@ -376,7 +376,7 @@ impl BandKind {
         }
     }
 
-    /// The label tab's colour; each band has its own, as the 2002 designers did.
+    /// The label tab's color; each band has its own, as the 2002 designers did.
     fn colour(self) -> Color {
         match self {
             BandKind::PageHeader => Color::rgb(0x3f67a8),
@@ -3302,7 +3302,7 @@ fn frame_lines(ops: &mut Vec<SceneOp>, rect: Rect) {
     });
 }
 
-/// The rule colour every report frame and separator uses.
+/// The rule color every report frame and separator uses.
 const RULE: Color = Color::rgb(0x404040);
 
 /// A 100%-page RGBA raster the preview composites into.

@@ -4,7 +4,7 @@
 //! Information, Setup Type, Custom Setup, Ready to Install, Installing and Finish. The layout
 //! follows the Windows Installer wizards of 2000–2002 (a 58 px white banner on interior pages,
 //! a 164 px left graphic on Welcome and Finish, and a 75×23 button row), but the artwork,
-//! licence text, product name and every glyph are original.
+//! license text, product name and every glyph are original.
 //!
 //! The wizard has no menu bar, so the theme cycle is a hidden Ctrl+Shift+T accelerator (and a
 //! command-line or URL option); see the README.
@@ -45,9 +45,9 @@ const WHITE: Color = Color::rgb(0xffffff);
 const LICENSE: &str = "\
 BEVEL SETUP LICENSE TERMS
 
-1. Grant of licence
+1. Grant of license
 
-Bevel Setup and the bevel library are supplied under the MIT licence. You may use, copy,
+Bevel Setup and the bevel library are supplied under the MIT license. You may use, copy,
 modify and distribute them, including for commercial programs, provided that the copyright
 notice and this permission notice are included in all copies or substantial portions.
 
@@ -66,7 +66,7 @@ sample data chosen to exercise the dialog.
 
 4. Fonts and theme art
 
-The theme faces shipped with the examples are covered by their own licences (Apache-2.0 and
+The theme faces shipped with the examples are covered by their own licenses (Apache-2.0 and
 the SIL Open Font License); see assets/fonts/README.md. The XP and Vista theme art is drawn
 from original recipes in the bevel crate. No Microsoft, Borland or InstallShield bitmap, icon
 or logo is included.
@@ -1697,10 +1697,10 @@ const INSTALL_FILES: [&str; 8] = [
     r"C:\Program Files\Bevel Setup\themes\vista.ron",
     r"C:\Program Files\Bevel Setup\samples\hello\main.rs",
     r"C:\Program Files\Bevel Setup\docs\readme.txt",
-    r"C:\Program Files\Bevel Setup\docs\licence.txt",
+    r"C:\Program Files\Bevel Setup\docs\license.txt",
 ];
 
-/// The first line of every licence section is bold and blue, and the title is too.
+/// The first line of every license section is bold and blue, and the title is too.
 fn license_highlighter(line: &str, spans: &mut Vec<Span>) {
     let heading = line.starts_with("BEVEL SETUP")
         || line

@@ -1,4 +1,4 @@
-// Browser measurements for docs/measurements.md. Run with `cargo xtask measure --web`, which
+// Browser measurements for docs/performance.md. Run with `cargo xtask measure --web`, which
 // sets BEVEL_MEASURE (playwright.config.ts): the release build, real GPU, one run at a time.
 // `--example gallery,appearance` measures those pages too (BEVEL_MEASURE_EXAMPLES).
 //

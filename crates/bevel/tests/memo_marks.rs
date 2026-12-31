@@ -166,7 +166,7 @@ fn dot(color: Color, filled: bool) -> Image {
     Image::from_rgba(SIZE, SIZE, rgba).expect("a 9×9 RGBA image")
 }
 
-/// A 9×9 right-pointing execution arrow in the yellow IDE colour.
+/// A 9×9 right-pointing execution arrow in the yellow IDE color.
 fn arrow() -> Image {
     const SIZE: u32 = 9;
     let mut rgba = vec![0u8; (SIZE * SIZE * 4) as usize];
@@ -224,7 +224,7 @@ fn pixel(h: &mut Harness<App>, point: Point) -> [u8; 4] {
         .pixel(point.x.max(0) as u32, point.y.max(0) as u32)
 }
 
-/// The centre of `line`'s mark slot in the mark margin.
+/// The center of `line`'s mark slot in the mark margin.
 fn mark_center(h: &mut Harness<App>, line: usize) -> Point {
     h.render();
     let memo = h.app().memo;
@@ -260,7 +260,7 @@ fn f5_and_a_gutter_click_toggle_a_mark_and_its_line_colour() {
     let [r, g, b, _] = pixel(&mut h, point);
     assert_eq!((r, g, b), (BREAK_BG.r, BREAK_BG.g, BREAK_BG.b));
 
-    // The dot is centred in its own margin, separate from the line-number digits.
+    // The dot is centered in its own margin, separate from the line-number digits.
     let center = mark_center(&mut h, 0);
     let [r, g, b, _] = pixel(&mut h, center);
     assert_eq!((r, g, b), (BREAK_DOT.r, BREAK_DOT.g, BREAK_DOT.b));
@@ -339,7 +339,7 @@ fn a_breakpoint_dot_and_the_execution_arrow_share_a_line() {
         "the breakpoint's fill is still visible around the arrow"
     );
 
-    // The execution colour wins the row over the breakpoint colour.
+    // The execution color wins the row over the breakpoint color.
     let point = line_point(&mut h, 2, 5);
     let [r, g, b, _] = pixel(&mut h, point);
     assert_eq!((r, g, b), (EXEC_BG.r, EXEC_BG.g, EXEC_BG.b));

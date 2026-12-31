@@ -6,7 +6,7 @@
 //! literals, quoted strings, `+ - * / %`, `== != < > && || !`, parentheses, member access on
 //! the demo's objects (`Edit1->Text`, `this.button1.Text`) and a single assignment for
 //! Modify. Symbols come from the debug script's locals; objects come from an app-supplied
-//! catalogue so a row can expand into its data, methods and properties.
+//! catalog so a row can expand into its data, methods and properties.
 //!
 //! Both examples include this file (`#[path = "../../shared/eval.rs"] mod eval;`), so the two
 //! debugger windows share the same rules and error messages. The module has no UI code and no
@@ -188,7 +188,7 @@ impl Member {
     }
 }
 
-/// One object in the demo's catalogue, with its path in the debugger's naming.
+/// One object in the demo's catalog, with its path in the debugger's naming.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ObjectInfo {
     /// The path, e.g. `Edit1` or `this.button1`; `->` and `.` are equivalent.
@@ -255,7 +255,7 @@ pub struct EvalContext {
 
 impl EvalContext {
     /// Builds a context from display-valued symbols (`name`, script text) and the app's object
-    /// catalogue. Object members whose full path appears in the symbols take the script's
+    /// catalog. Object members whose full path appears in the symbols take the script's
     /// current value, so Modify and the object views agree.
     pub fn new<N, V>(
         dialect: Dialect,
@@ -350,7 +350,7 @@ impl EvalContext {
         }
     }
 
-    /// Resolves a path to its value, through the symbols first and then the object catalogue.
+    /// Resolves a path to its value, through the symbols first and then the object catalog.
     fn resolve(&self, path: &str) -> Result<Value, EvalError> {
         let path = canonical(path);
         if let Some((_, value)) = self.symbols.iter().find(|(name, _)| *name == path) {

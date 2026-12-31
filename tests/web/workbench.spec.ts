@@ -17,7 +17,7 @@ test.use({ viewport: { width: 1140, height: 780 } });
 
 // Page coordinates, measured from the harness layout: the document canvas starts at (34,
 // 124); the Start Page's first recent-project row is at canvas (212, 196), and button1's
-// centre in the designer is at (146, 238) (the Layout toolbar that appears with the designer
+// center in the designer is at (146, 238) (the Layout toolbar that appears with the designer
 // adds 31 px above the canvas).
 const START_PROJECT = { x: 300, y: 331 };
 const BUTTON1 = { x: 146, y: 238 };

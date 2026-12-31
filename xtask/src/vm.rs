@@ -1444,7 +1444,7 @@ a suspended guest keeps its open desktop, so captures can continue after a resum
     }
 
     /// A minimal QMP client: one JSON object per line, with a greeting and a capability
-    /// handshake. It only needs to recognise `return` and `error`; no JSON crate is involved.
+    /// handshake. It only needs to recognize `return` and `error`; no JSON crate is involved.
     struct Qmp {
         reader: BufReader<UnixStream>,
         writer: UnixStream,
@@ -1617,7 +1617,7 @@ a suspended guest keeps its open desktop, so captures can continue after a resum
             3 => "palette",
             4 => "grayscale+alpha",
             6 => "RGBA",
-            _ => "colour type",
+            _ => "color type",
         }
     }
 

@@ -788,7 +788,7 @@ mod tests {
         Font::from_bytes(&font::tests::v2_font_bytes(strikes)).unwrap()
     }
 
-    /// Samples the glyph quads in `list` from the atlas with nearest-neighbour filtering,
+    /// Samples the glyph quads in `list` from the atlas with nearest-neighbor filtering,
     /// as the wgpu backend does, into a tightly packed coverage grid.
     fn rasterize(list: &DrawList, pixels: &[u8], area: Rect) -> Vec<Vec<u8>> {
         let stride = crate::render::ATLAS_SIZE as usize;

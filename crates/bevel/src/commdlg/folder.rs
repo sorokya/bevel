@@ -118,7 +118,7 @@ pub enum FolderDialogResult {
         /// The chosen folder path.
         path: String,
     },
-    /// The dialog was cancelled or closed.
+    /// The dialog was canceled or closed.
     Cancelled,
     /// The picker could not give a usable answer (for example a path that is not valid
     /// Unicode), or the system picker failed. Cancel is separate.

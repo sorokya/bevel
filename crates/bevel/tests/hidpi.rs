@@ -1,4 +1,4 @@
-//! HiDPI: whole-number scaling at 1× and 2× through the real renderer (M4 item 13).
+//! HiDPI: whole-number scaling at 1× and 2× through the real renderer.
 //!
 //! The design rule is DESIGN.md §8: `ui_scale = max(1, round(os_scale_factor))`, so 100% and
 //! 125% are 1× and 150%/200% are 2×. Geometry is snapped to whole device pixels, 9-slice art
@@ -446,7 +446,7 @@ mod vista {
             "the Vista 9-slice caption corner",
         );
         // The caption gradient is vertical, so a text-free column doubles exactly even
-        // though the centre slice is stretched horizontally.
+        // though the center slice is stretched horizontally.
         assert_nearest_double(
             &one,
             &two,

@@ -2,7 +2,7 @@
 
 A 2002-era table browser built from bevel's data grid: an alias tree, a DBNavigator-style
 toolbar, a database-style grid with an indicator column, field properties, a status bar and a
-small SQL page. The catalogue is made up (a few thousand generated customers, orders and
+small SQL page. The catalog is made up (a few thousand generated customers, orders and
 parts) so the demo runs the same everywhere, including the browser.
 
 ```sh
@@ -46,8 +46,8 @@ face and OFL-1.1 for the Vista and caption faces. See `assets/fonts/README.md`.
 ## Tests
 
 `cargo test -p datadesk` drives the app through the harness: the record count, the navigator's
-rows and mode-driven buttons, insert/post/cancel, cancelling an edit, sorting from a header
+rows and mode-driven buttons, insert/post/cancel, canceling an edit, sorting from a header
 click, the SQL filter/order (and a malformed statement), table switching in the tree, the
 Find dialog's next-match and wrap-around search, and a snapshot per theme. `cargo xtask web-test` runs the browser spec.
 
-`GAPS.md` lists the behaviour the demo cannot express yet and the API that would close it.
+The demo stops at a single table window, a local substring SQL parser and simple cell editors; these limits keep it a widget showcase.
