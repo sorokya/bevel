@@ -1,8 +1,12 @@
 //! Browser support: mounting into the page and asynchronous GPU setup.
 
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    sync::Arc,
+};
 
-use wasm_bindgen::JsCast;
+use wasm_bindgen::{JsCast, JsValue};
 use winit::{
     event::Ime,
     event_loop::EventLoopProxy,
@@ -20,9 +24,19 @@ use crate::{
 pub(super) type GpuSlot = Rc<RefCell<Option<(WindowId, Result<(Gpu, RenderSurface), Error>)>>>;
 
 pub(super) fn body() -> Result<web_sys::HtmlElement, Error> {
-    web_sys::window()
+    let document = web_sys::window()
         .and_then(|window| window.document())
-        .and_then(|document| document.body())
+        .ok_or_else(|| Error::new(ErrorKind::Mount, "the page has no <body>"))?;
+    // A page can give the app a mount point with `id="app"`; otherwise fill the body as
+    // before. This lets an example be embedded in a page without a wasm-only `main`.
+    if let Some(element) = document
+        .get_element_by_id("app")
+        .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
+    {
+        return Ok(element);
+    }
+    document
+        .body()
         .ok_or_else(|| Error::new(ErrorKind::Mount, "the page has no <body>"))
 }
 
@@ -62,6 +76,70 @@ pub(super) fn canvas_attributes(element: &web_sys::HtmlElement) -> Result<Window
             WindowAttributesWeb::default().with_canvas(Some(canvas)),
         )),
     )
+}
+
+/// Tracks whether the program (the canvas or its hidden IME textarea) has keyboard focus and
+/// lets the page scroll when the pointer wheel turns over an unfocused program.
+///
+/// winit calls `preventDefault` on every canvas event while its `prevent_default` setting is
+/// on, including wheel turns before the user has clicked the program. In an embedded page the
+/// page owns the wheel until the program has focus. A document capture listener stops the
+/// unfocused wheel before it reaches winit's canvas listener, without cancelling the browser's
+/// own scroll; once focused, winit keeps the wheel in the program.
+pub(super) fn install_web_focus(canvas: &web_sys::HtmlCanvasElement) -> Rc<Cell<bool>> {
+    use wasm_bindgen::closure::Closure;
+
+    let focused = Rc::new(Cell::new(false));
+    if let Some(document) = canvas.owner_document()
+        && let Some(active) = document.active_element()
+    {
+        focused.set(js_sys::Object::is(active.as_ref(), canvas.as_ref()));
+    }
+
+    let target: &web_sys::EventTarget = canvas.unchecked_ref();
+
+    let flag = focused.clone();
+    let focus = Closure::<dyn FnMut(web_sys::Event)>::new(move |_event: web_sys::Event| {
+        flag.set(true);
+    });
+    let _ = target.add_event_listener_with_callback("focus", focus.as_ref().unchecked_ref());
+    focus.forget();
+
+    let flag = focused.clone();
+    let blur = Closure::<dyn FnMut(web_sys::Event)>::new(move |_event: web_sys::Event| {
+        flag.set(false);
+    });
+    let _ = target.add_event_listener_with_callback("blur", blur.as_ref().unchecked_ref());
+    blur.forget();
+
+    // With the canvas unfocused, a wheel over it belongs to the page: stop it before it
+    // reaches winit's canvas listener, so the page scrolls and the program stays put. The
+    // listener is on the document capture phase so it runs before the target listeners.
+    let flag = focused.clone();
+    let canvas_target = canvas.clone();
+    let stop = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
+        if flag.get() {
+            return;
+        }
+        let target = event.target();
+        let canvas_js: &JsValue = canvas_target.unchecked_ref();
+        if target
+            .as_ref()
+            .is_some_and(|target| js_sys::Object::is(target, canvas_js))
+        {
+            event.stop_propagation();
+        }
+    });
+    if let Some(document) = canvas.owner_document() {
+        let _ = document.add_event_listener_with_callback_and_bool(
+            "wheel",
+            stop.as_ref().unchecked_ref(),
+            true,
+        );
+        stop.forget();
+    }
+
+    focused
 }
 
 /// Sets up the GPU in the background (WebGPU if the browser has it, WebGL2 otherwise), then
@@ -299,6 +377,7 @@ impl WebIme {
 pub(super) fn install_web_ime(
     canvas: &web_sys::HtmlCanvasElement,
     proxy: EventLoopProxy,
+    focused: Rc<Cell<bool>>,
 ) -> Option<WebIme> {
     use wasm_bindgen::{JsCast, closure::Closure};
 
@@ -363,12 +442,30 @@ pub(super) fn install_web_ime(
     blur.forget();
 
     let focus_flag = suppress_blur.clone();
+    let focus_focused = focused.clone();
     let focus =
         Closure::<dyn FnMut(web_sys::FocusEvent)>::new(move |_event: web_sys::FocusEvent| {
             focus_flag.set(false);
+            focus_focused.set(true);
         });
     let _ = input_target.add_event_listener_with_callback("focus", focus.as_ref().unchecked_ref());
     focus.forget();
+
+    let blur_focused = focused.clone();
+    let blur_canvas = canvas.clone();
+    let input_blur =
+        Closure::<dyn FnMut(web_sys::FocusEvent)>::new(move |_event: web_sys::FocusEvent| {
+            let canvas_focused = blur_canvas
+                .owner_document()
+                .and_then(|document| document.active_element())
+                .is_some_and(|active| js_sys::Object::is(active.as_ref(), blur_canvas.as_ref()));
+            if !canvas_focused {
+                blur_focused.set(false);
+            }
+        });
+    let _ =
+        input_target.add_event_listener_with_callback("blur", input_blur.as_ref().unchecked_ref());
+    input_blur.forget();
 
     // Forward keydown/keyup to the canvas. Preventing the default stops the textarea from
     // collecting the same text; composition keys are left alone for the IME.

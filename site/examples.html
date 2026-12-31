@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Examples - bevel</title>
+<meta name="description" content="Every bevel example, with its window, source and a WebAssembly build that runs in the browser.">
+<link rel="icon" type="image/svg+xml" href="../img/favicon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../site.js"></script>
+</head>
+<body>
+<div class="desk">
+<div class="sheet">
+<header class="site-header">
+  <div class="brand-row">
+    <a class="brand" href="../">bevel</a>
+    <span class="brand-note">Examples</span>
+    <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch between light and dark">Dark</button>
+  </div>
+  <nav class="site-nav" aria-label="Site">
+    <a href="../guide/">Guide</a>
+    <a href="https://docs.rs/bevel/">API on docs.rs</a>
+    <a href="https://github.com/sorokya/bevel">Source</a>
+    <a href="./">Examples</a>
+  </nav>
+</header>
+<main class="examples-page" id="top">
+  <h1>Examples</h1>
+  <p class="lead">Each example is a complete program: the picture is the top-left cut-out of its window, the example page runs the same source in the browser, and the source link opens the file that made it. Sizes are the compressed wasm and JS download.</p>
+  <div class="example-list">
+{{example_cards}}
+  </div>
+</main>
+<footer class="site-footer">
+  <p>bevel {{version}} <span class="dot">&middot;</span> MIT license <span class="dot">&middot;</span> <a href="https://github.com/sorokya/bevel">github.com/sorokya/bevel</a></p>
+  <p><a href="../">Home</a> <span class="dot">&middot;</span> <a href="../guide/">Guide</a> <span class="dot">&middot;</span> <a href="https://docs.rs/bevel/">API on docs.rs</a></p>
+</footer>
+</div>
+</div>
+</body>
+</html>

@@ -934,6 +934,47 @@ impl<A: Application> Harness<A> {
         Some(form_client(&self.runner.ui, host, form))
     }
 
+    /// The outer rectangle containing every open form and popup on the desktop, in logical
+    /// pixels. `None` when no form is open. Captures use it to cut out the active windows
+    /// without the desktop background around them.
+    pub fn scene_bounds(&self) -> Option<Rect> {
+        let host = self.runner.hosts.get(&self.window)?;
+        let desktop = Rect::new(0, 0, host.logical_size().width, host.logical_size().height);
+        let mut bounds: Option<Rect> = None;
+        let mut include = |rect: Rect| {
+            bounds = Some(match bounds {
+                None => rect,
+                Some(current) => {
+                    let left = current.x.min(rect.x);
+                    let top = current.y.min(rect.y);
+                    let right = current.right().max(rect.right());
+                    let bottom = current.bottom().max(rect.bottom());
+                    Rect::new(left, top, right - left, bottom - top)
+                }
+            });
+        };
+        for form in self.runner.ui.open_forms() {
+            if let Some(rect) = self.form_rect(form) {
+                include(rect);
+            }
+        }
+        for (index, entry) in self.runner.ui.popups.iter().enumerate() {
+            if let (Some(client), Some(rect)) = (
+                self.form_client_rect(entry.form),
+                self.runner.ui.popup_rect(index),
+            ) {
+                include(rect.translate(client.origin()));
+            }
+        }
+        bounds.map(|rect| {
+            let left = rect.x.clamp(desktop.x, desktop.right());
+            let top = rect.y.clamp(desktop.y, desktop.bottom());
+            let right = rect.right().clamp(left, desktop.right());
+            let bottom = rect.bottom().clamp(top, desktop.bottom());
+            Rect::new(left, top, right - left, bottom - top)
+        })
+    }
+
     /// The desktop rectangles of a toolbar's buttons, in logical pixels. Buttons are not
     /// widgets, so tests use this to assert a measured toolbar's button layout.
     pub fn toolbar_button_rects(
