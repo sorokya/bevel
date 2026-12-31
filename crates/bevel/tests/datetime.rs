@@ -4,8 +4,8 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use bevel::{
-    Application, Date, DateTimePicker, DateTimeValue, DtpStyle, Font, Handle, Key, Modifiers,
-    MonthCalendar, Point, Rect, Theme, Time, Ui, Weekday,
+    Application, Date, DateTimePicker, DateTimeValue, DtpStyle, Font, Handle, Key, Locale,
+    Modifiers, MonthCalendar, Point, Rect, Theme, Time, Ui, Weekday,
     testing::{Harness, command_modifiers},
 };
 
@@ -283,6 +283,70 @@ fn time_fields_edit_with_the_keyboard() {
     h.type_text("p");
     assert_eq!(h.ui()[time].time(), Some(Time::new(23, 30, 1)));
     assert_eq!(h.app().log.len(), 5);
+}
+
+#[test]
+fn time_field_paints_colon_separators_in_twelve_and_twenty_four_hour_formats() {
+    let mut h = harness();
+    let time = h.app().time;
+    h.ui()[time].set_time(Some(Time::new(10, 4, 1)));
+    let r = rect(&h, time);
+    let hour_width = h.ui().text_size("10", false).width;
+    let minute_width = h.ui().text_size("04", false).width;
+    let colon_width = h.ui().text_size(":", false).width.max(1);
+    let left = r.x + 3;
+    let first = left + hour_width;
+    let second = first + colon_width + minute_width;
+    let has_ink = |shot: &bevel::testing::Screenshot, x: i32| {
+        (r.y + 2..r.y + r.height - 2).any(|y| {
+            let [red, green, blue, _] = shot.pixel(x as u32, y as u32);
+            red < 0x80 && green < 0x80 && blue < 0x80
+        })
+    };
+    for hour_24 in [false, true] {
+        if hour_24 {
+            h.ui().set_locale(Locale::default().hour_24(true));
+        }
+        let shot = h.render();
+        assert!(
+            (first..first + colon_width).any(|x| has_ink(&shot, x)),
+            "first colon is missing for hour_24={hour_24}"
+        );
+        assert!(
+            (second..second + colon_width).any(|x| has_ink(&shot, x)),
+            "second colon is missing for hour_24={hour_24}"
+        );
+    }
+}
+
+#[test]
+fn today_ring_is_hidden_while_today_is_selected() {
+    let mut h = harness();
+    let calendar = h.app().calendar;
+    let red = h.ui().scheme().error_text;
+    let r = rect(&h, calendar);
+    let count_red = |shot: &bevel::testing::Screenshot| {
+        let mut count = 0;
+        for y in r.y.max(0)..r.bottom() {
+            for x in r.x.max(0)..r.right() {
+                let [rr, gg, bb, _] = shot.pixel(x as u32, y as u32);
+                if [rr, gg, bb] == [red.r, red.g, red.b] {
+                    count += 1;
+                }
+            }
+        }
+        count
+    };
+    assert_eq!(
+        count_red(&h.render()),
+        0,
+        "the red today ring must not show through the selected day"
+    );
+    h.ui()[calendar].set_date(Date::new(2026, 12, 10));
+    assert!(
+        count_red(&h.render()) > 8,
+        "the red today ring still marks an unselected today"
+    );
 }
 
 #[test]
