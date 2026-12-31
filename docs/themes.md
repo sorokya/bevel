@@ -799,6 +799,8 @@ roles and Vista keeps derived disabled art; the checked disabled dot is derived 
   x 388–393, no plate; hot: 17 px `#fafdfe → #a7d9f5` plate with `#3c7fb1` left/right/top
   and the field's light bottom edge; pressed: `#cfe8fa → #a3cceb` border `#5b90be`; open:
   border `#2c628b`, face `#ddeef7`, dark top rows `#6a767d`/`#b9c5cd`, bottom `#68b3db`.
+  Captures 50–52 themselves read `#fafdfe → #bce5fc` for the hot plate and
+  `#deeff8 → #68b3db` for the open face; the values above are the ones the theme draws.
 - **Classic:** raised button with 1 px face margin, white highlight, `808080` + `404040`
   shadow, 7 × 4 chevron. A combo box focus ring sets every pixel, alternating black and the
   highlight's inverse.
@@ -1029,7 +1031,8 @@ bands start empty.
   `#a1a192`. Rectangular thumb when ticks are on both sides or none. Hot/pressed/disabled
   states are derived.
 - **Vista:** channel **4 rows**: `#b0b0b0` top, two `#e7eaea` face rows, `#fcfcfc` bottom, no
-  border. Thumb **10 × 14** rounded rectangle (`#fafafa → #d4d4d4` face, `#fbfbfb` inner
+  border. Thumb **10 × 14** rounded rectangle (`#fafafa → #d4d4d4` face, read as
+  `#fcfcfc → #d6d6d6` in captures 04 and 06, `#fbfbfb` inner
   highlight, three-row soft shadow) at the cell's second row, not XP's 11 × 21; drawn inside
   the 11 × 21 cell with transparent padding. Disabled `#f4f4f4`, border `#adb2b5`. Ticks
   **1 px** `#c4c4c4` (also `(196,196,196)`) at 9–10 px pitch (`track_tick_length: 1`).
@@ -1473,6 +1476,13 @@ default 16 × 16 child system-menu icon is an original drawing (navy title bar o
 page, dark outline), replaceable via `MdiChild::icon`.
 
 ## 23. Other widgets
+
+### Vista Start menu
+
+Not a bevel widget; kept for apps that draw one. **406 px** wide (x 0–405), left pane 250 px,
+right pane 143 px, top border and shadow 9 px. One-line links in the right pane have a pitch of
+about 35 px; entries in the left pane are about 43 px (two lines) or 34 px (one line). The search
+and power row is 39 px high (y 699–737). Source: `vista-basic`.
 
 ### PickList
 
