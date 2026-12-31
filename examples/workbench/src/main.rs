@@ -3830,7 +3830,7 @@ impl Workbench {
             items.push(item);
         }
         ui[self.surface].set_form_caption(form.display_text());
-        ui[self.surface].set_form_bounds(form.width, form.height);
+        ui[self.surface].set_form_size(form.width, form.height);
         ui[self.surface].set_form_color(Some(form.back_color));
         ui[self.surface].set_items(items);
         if self
@@ -3846,7 +3846,7 @@ impl Workbench {
         self.sync_selection(ui);
         if let Some(kind) = self.pending {
             let size = Component::default_size(kind);
-            ui[self.surface].set_creation_bounds(size.width, size.height);
+            ui[self.surface].set_creation_size(size.width, size.height);
         }
         ui[self.surface].set_creating(self.pending.is_some());
     }
@@ -5464,7 +5464,7 @@ impl Workbench {
                     }
                 }
             }
-            FileDialogResult::Cancelled => {
+            FileDialogResult::Canceled => {
                 ui[self.status].set_text(2, "File dialog canceled");
             }
             FileDialogResult::Failed { message } => {
@@ -6515,7 +6515,7 @@ impl Application for Workbench {
             DesignSurface::new()
                 .auto_size(true)
                 .form_caption("Form1")
-                .form_bounds(460, 300)
+                .form_size(460, 300)
                 .with_grid(Some(8))
                 .snap(true)
                 .guides(false)

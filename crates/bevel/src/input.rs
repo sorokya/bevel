@@ -316,7 +316,7 @@ pub enum GesturePhase {
     /// The gesture ended normally.
     Ended,
     /// The gesture was canceled.
-    Cancelled,
+    Canceled,
 }
 
 impl GesturePhase {
@@ -325,7 +325,7 @@ impl GesturePhase {
             winit::event::TouchPhase::Started => Self::Started,
             winit::event::TouchPhase::Moved => Self::Moved,
             winit::event::TouchPhase::Ended => Self::Ended,
-            winit::event::TouchPhase::Cancelled => Self::Cancelled,
+            winit::event::TouchPhase::Cancelled => Self::Canceled,
         }
     }
 }

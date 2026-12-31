@@ -22,7 +22,7 @@ fn selected(h: &Harness<WriteApp>) -> String {
     h.app().doc.selected_text(h.app().sel)
 }
 
-fn centre(rect: bevel::Rect) -> Point {
+fn center(rect: bevel::Rect) -> Point {
     Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2)
 }
 
@@ -95,10 +95,10 @@ fn bold_toggles_and_the_format_bar_reflects_the_caret() {
         h.ui()[toggles].is_down(0),
         "the bold heading shows in the bar"
     );
-    h.click(centre(rects[0]));
+    h.click(center(rects[0]));
     assert!(!h.ui()[toggles].is_down(0), "Bold is released");
     assert!(!h.app().doc.style_at(Pos::new(0, 0)).bold);
-    h.click(centre(rects[0]));
+    h.click(center(rects[0]));
     assert!(h.ui()[toggles].is_down(0), "Bold is pressed");
     assert!(h.app().doc.style_at(Pos::new(0, 0)).bold);
 }
@@ -286,7 +286,7 @@ fn an_xp_toolbar_tooltip_is_drawn() {
     let rects = h
         .toolbar_button_rects(standard)
         .expect("the toolbar is laid out");
-    h.pointer_move(centre(rects[2]));
+    h.pointer_move(center(rects[2]));
     h.run_timers_after(Duration::from_millis(1));
     assert_eq!(h.ui().tooltip_text(), Some("Save"));
     h.assert_snapshot("writepad_xp_tooltip");

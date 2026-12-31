@@ -1140,11 +1140,13 @@ impl MdiChild {
     }
 
     /// The frame title.
+    #[doc(alias = "title")]
     pub fn caption(&self) -> &str {
         &self.title
     }
 
     /// Renames the frame without sending a message.
+    #[doc(alias = "title")]
     pub fn set_caption(&mut self, title: impl Into<String>) {
         self.title = title.into();
     }

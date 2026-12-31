@@ -220,6 +220,7 @@ impl<M> ToolButton<M> {
     }
 
     /// Sends `message` on a click.
+    #[doc(alias = "OnClick")]
     pub fn on_click(mut self, message: M) -> Self
     where
         M: Clone + 'static,
@@ -230,6 +231,7 @@ impl<M> ToolButton<M> {
 
     /// Sends the message `message()` computes on a click (for a message that depends on
     /// captured state).
+    #[doc(alias = "OnClick")]
     pub fn on_click_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_click = Some(Box::new(message));
         self

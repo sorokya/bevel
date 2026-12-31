@@ -625,7 +625,7 @@ enum EditorMsg {
     AppEdit(usize, usize, Rect),
     AppEditText(usize, usize, Rect, String),
     Picked(usize),
-    Cancelled,
+    Canceled,
     Reset,
 }
 
@@ -683,7 +683,7 @@ impl Application for EditorApp {
                 .visible_rows(4)
                 .width(220)
                 .on_pick(EditorMsg::Picked)
-                .on_cancel(EditorMsg::Cancelled),
+                .on_cancel(EditorMsg::Canceled),
         );
         let form = form.id();
         let colors = [
@@ -731,7 +731,7 @@ impl Application for EditorApp {
             }
             EditorMsg::Select(..)
             | EditorMsg::Edit(..)
-            | EditorMsg::Cancelled
+            | EditorMsg::Canceled
             | EditorMsg::Reset => {}
         }
     }

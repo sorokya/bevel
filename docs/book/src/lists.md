@@ -56,7 +56,7 @@ let pick = form.add(
         .width(280)
         .image_size(16) // or 32
         .on_pick(Msg::Picked) // Fn(usize) -> M: index into the app's rows
-        .on_cancel(Msg::Cancelled),
+        .on_cancel(Msg::Canceled),
 );
 // In update, anchored to a widget's client rectangle:
 ui.open_pick_list_below(pick, open_button);
@@ -154,7 +154,8 @@ node with `has_children(true)` shows a `+` before its children arrive, and expan
 `on_expand`. The detail text is drawn after the main caption in `gray_text` (or the selection
 text color when the row is selected) and is part of the row's label for hit testing and
 horizontal scrolling; `set_detail` updates it silently. Use `set_children` to fill it,
-`key(id)` and `find(key)` to map back to app data, `selection`/`select` for the selection and
+`key(id)` and `find(key)` to map back to app data, `selected()`/`set_selected(Some(id))` and
+`selected_rows()`/`set_selected_rows(ids)` for the selection and
 `on_label_edit` for in-place renaming.
 
 Images are shared in an `ImageList`. It can grow after creation: `ImageList::push(image)`

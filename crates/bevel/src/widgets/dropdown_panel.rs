@@ -87,6 +87,7 @@ impl<M: 'static> DropDownPanel<M> {
 
     /// Sends `message(point)` when the user clicks inside the open panel. `point` is in the
     /// drawing area's coordinates (the panel minus its raised border).
+    #[doc(alias = "OnClick")]
     pub fn on_click(mut self, message: impl Fn(Point) -> M + 'static) -> Self {
         self.on_click = Some(Box::new(message));
         self

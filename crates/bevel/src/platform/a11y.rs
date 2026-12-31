@@ -1776,8 +1776,7 @@ mod tests {
 
     #[test]
     fn bounds_are_physical_pixels_at_2x() {
-        let mut h =
-            crate::testing::Harness::<App>::with_scale(700, 520, 2).expect("headless harness");
+        let mut h = crate::testing::Harness::<App>::scaled(700, 520, 2).expect("headless harness");
         let update = h.accessibility_update().expect("initial tree");
         let (_, ok) = find_node(&update, AkRole::Button, "OK").expect("button");
         let bounds = ok.bounds().expect("bounds");

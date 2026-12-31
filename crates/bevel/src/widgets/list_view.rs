@@ -650,6 +650,7 @@ impl<M: 'static> ListView<M> {
 
     /// Sends `message(row)` when a row is single-clicked with the left button (the first
     /// press of a double-click too, before [`on_activate`](Self::on_activate)).
+    #[doc(alias = "OnClick")]
     pub fn on_click(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
         self.on_click = Some(Box::new(message));
         self

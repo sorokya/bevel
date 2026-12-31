@@ -912,7 +912,7 @@ impl<M: 'static> PropertyGrid<M> {
     }
 
     /// Whether a drop-down list is open.
-    pub fn is_drop_down(&self) -> bool {
+    pub fn has_drop_down(&self) -> bool {
         self.drop.is_some()
     }
 
@@ -989,7 +989,7 @@ impl<M: 'static> PropertyGrid<M> {
     }
 
     /// Whether the description pane is shown.
-    pub fn is_description_visible(&self) -> bool {
+    pub fn has_visible_description(&self) -> bool {
         self.description_pane
     }
 
@@ -2145,10 +2145,10 @@ impl<M: 'static> PropertyGrid<M> {
         let s = cx.scheme;
         let font = cx.text.font;
         let style = cx.ui_style();
-        let grey = !enabled || matches!(row.kind, PropertyKind::ReadOnly);
+        let gray = !enabled || matches!(row.kind, PropertyKind::ReadOnly);
         // The CB5 inspector draws values navy on the button face; the VS2002 categorized
         // view draws them in the window-text color on a white field.
-        let color = if grey {
+        let color = if gray {
             s.gray_text
         } else if categorized {
             s.window_text

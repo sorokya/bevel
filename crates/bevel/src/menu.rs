@@ -261,6 +261,7 @@ impl<M> MenuItem<M> {
     }
 
     /// The message choosing the item sends.
+    #[doc(alias = "OnClick")]
     pub fn on_click(mut self, message: M) -> Self
     where
         M: Clone + 'static,
@@ -270,6 +271,7 @@ impl<M> MenuItem<M> {
     }
 
     /// Sends the message `message()` computes when the item is chosen.
+    #[doc(alias = "OnClick")]
     pub fn on_click_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.action = Action::Message(Rc::new(message));
         self

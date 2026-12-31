@@ -428,19 +428,19 @@ impl Application for Widgets {
     fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
 }
 
-fn centre(rect: Rect) -> Point {
+fn center(rect: Rect) -> Point {
     Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2)
 }
 
 fn hover<A: Application, W: Widget<A::Message>>(h: &mut Harness<A>, widget: Handle<W>) {
     let rect = h.widget_rect(widget).expect("the widget is shown");
-    h.pointer_move(centre(rect));
+    h.pointer_move(center(rect));
     h.render();
 }
 
 fn press<A: Application, W: Widget<A::Message>>(h: &mut Harness<A>, widget: Handle<W>) {
     let rect = h.widget_rect(widget).expect("the widget is shown");
-    let point = centre(rect);
+    let point = center(rect);
     h.pointer_move(point);
     h.pointer_down();
     h.render();
@@ -739,12 +739,12 @@ fn caption_buttons(h: &mut Harness<Frames>, form: bevel::FormId) -> (Rect, Rect,
 }
 
 fn hover_rect(h: &mut Harness<Frames>, rect: Rect) {
-    h.pointer_move(centre(rect));
+    h.pointer_move(center(rect));
     h.render();
 }
 
 fn press_rect(h: &mut Harness<Frames>, rect: Rect) {
-    let point = centre(rect);
+    let point = center(rect);
     h.pointer_move(point);
     h.pointer_down();
     h.render();
@@ -786,12 +786,12 @@ fn capture_frames(h: &mut Harness<Frames>) {
 
     // Maximize by clicking the maximize button (a press that lets go elsewhere does not
     // click), paint the restore button, then restore the same way.
-    h.click(centre(max));
+    h.click(center(max));
     h.render();
     let (_, restore, _) = caption_buttons(h, front);
     hover_rect(h, restore);
     press_rect(h, restore);
-    h.click(centre(restore));
+    h.click(center(restore));
     h.render();
 
     // Fixed dialogs: one with help, one without, and an inactive one behind.

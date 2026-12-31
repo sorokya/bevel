@@ -66,7 +66,7 @@ fn the_gutter_scrolls_with_the_memo_in_every_theme() {
     let mut h = harness();
     let memo = h.app().memo;
     h.render();
-    assert!(h.ui()[memo].is_line_numbers());
+    assert!(h.ui()[memo].has_line_numbers());
     assert!(h.ui()[memo].gutter_width() > 0);
     assert_eq!(h.ui()[memo].first_visible_line(), 0);
     h.assert_snapshot("memo_gutter");

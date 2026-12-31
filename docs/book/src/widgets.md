@@ -246,9 +246,11 @@ and [DESIGN.md §3.5](../../../DESIGN.md#35-api-conventions). In brief:
   `set_*`; when a getter owns the bare noun, the builder is `with_<noun>` (for example
   `with_selected`, `with_hint`).
 - **Runtime setters and getters.** A silent setter is `set_<noun>(value)` on a handle (or a
-  `Ui` method that takes the target); a getter is `<noun>()` or `is_<noun>()`, with
-  `has_<noun>()` for content or children. `get_*`, `_on` and `_value` spellings are gone. A
-  setter never sends a message.
+  `Ui` method that takes the target); a getter is `<noun>()`, and booleans read as a sentence:
+  `is_` before an adjective or participle (`is_checked()`, `is_snapping()`) and `has_` before
+  a thing (`has_word_wrap()`, `has_line_numbers()`). `get_*`, `_on` and `_value` spellings
+  are gone. A setter never sends a message. Public names use American spelling (`Center`,
+  `Canceled`, `color`).
 - **Events.** A zero-argument event takes the message directly (`on_click(Msg::Save)`, where
   the message is `Clone`); an event with a value takes a function
   (`on_change(|text| Msg::TextChanged(text))`). A computed zero-argument message uses
@@ -265,8 +267,9 @@ and [DESIGN.md §3.5](../../../DESIGN.md#35-api-conventions). In brief:
 - **Images.** `Image` is a bitmap, `ImageList` an indexed strip, `icon` window or chrome art,
   and `image` content or an image-list index.
 - **Fonts and geometry.** A font is a `Font` plus a separate point size `u16`, never a
-  `(Font, u16)` tuple. Two-dimensional rectangles use `bounds(x, y, w, h)`; scalar range
-  controls use `position(i32)`; `ScrollBox` uses `scroll_position`.
+  `(Font, u16)` tuple. `bounds` means position and size (`bounds(x, y, w, h)`); `size` means
+  size only (`size(w, h)`, `set_form_size`). Scalar range controls use `position(i32)`;
+  `ScrollBox` uses `scroll_position`.
 - **Errors and persistence.** Fallible I/O, parsing and loaders return
   `Result<T, bevel::Error>`. A persistable layout is `XxxLayout` with `save()` and
   `load()`; hosts expose `layout`, `apply_layout` and `reset_layout`.

@@ -343,6 +343,7 @@ impl<M: 'static> Header<M> {
     }
 
     /// Sends `message(column)` when a column is clicked.
+    #[doc(alias = "OnClick")]
     pub fn on_click(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
         self.on_click = Some(Box::new(message));
         self

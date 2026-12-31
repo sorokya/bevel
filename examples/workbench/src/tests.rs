@@ -623,7 +623,7 @@ fn the_gutter_follows_the_code_page() {
     h.render();
     assert_eq!(h.ui()[code].line_height(), 15, "10 pt bevel Mono");
     assert!(
-        h.ui()[code].is_line_numbers(),
+        h.ui()[code].has_line_numbers(),
         "the code pane shows numbers"
     );
     assert!(
@@ -866,7 +866,7 @@ fn typing_marks_the_code_document_dirty_and_save_clears_it() {
 }
 
 #[test]
-fn the_font_and_colour_dialogs_write_the_model_and_the_grid() {
+fn the_font_and_color_dialogs_write_the_model_and_the_grid() {
     let mut h = harness();
     show_designer(&mut h);
     let point = design_point(&mut h, 1);
@@ -1086,8 +1086,8 @@ fn options_apply_on_ok_and_discard_on_cancel() {
     h.send(Msg::Options(super::options::OptionsAction::TabSize(4)));
     h.send(Msg::OptionsResult(bevel::ModalResult::Ok));
     let code = h.app().code;
-    assert!(!h.ui()[code].is_line_numbers());
-    assert!(h.ui()[code].is_word_wrap());
+    assert!(!h.ui()[code].has_line_numbers());
+    assert!(h.ui()[code].has_word_wrap());
     assert_eq!(h.ui()[code].tab_stops(), 4);
     assert!(!h.app().options_state.line_numbers);
 
@@ -1114,7 +1114,7 @@ fn options_apply_on_ok_and_discard_on_cancel() {
     h.send(Msg::OptionsResult(bevel::ModalResult::Ok));
     let surface = h.app().surface;
     assert_eq!(h.ui()[surface].grid(), 12);
-    assert!(!h.ui()[surface].is_snap());
+    assert!(!h.ui()[surface].is_snapping());
 
     // Cancel leaves the committed state alone.
     h.send(Msg::ShowOptions);
@@ -1123,7 +1123,7 @@ fn options_apply_on_ok_and_discard_on_cancel() {
     )));
     h.send(Msg::OptionsResult(bevel::ModalResult::Cancel));
     assert!(!h.app().options_state.line_numbers);
-    assert!(!h.ui()[code].is_line_numbers());
+    assert!(!h.ui()[code].has_line_numbers());
     assert_ne!(h.app().options_state, before);
 }
 
@@ -1187,7 +1187,7 @@ fn set_caret_line(h: &mut Harness<Workbench>, line: usize) {
 }
 
 #[test]
-fn f9_and_a_gutter_click_toggle_a_breakpoint_and_colour_the_line() {
+fn f9_and_a_gutter_click_toggle_a_breakpoint_and_color_the_line() {
     let mut h = harness();
     let doc = h.app().code_doc;
     h.ui().activate_panel(doc);
@@ -1608,7 +1608,7 @@ fn disassembly_registers_and_memory_are_real_debug_windows() {
     h.send(Msg::ShowMemory);
     assert_eq!(
         h.ui()[outer].panel_side("disasm"),
-        Some(DockSide::Centre),
+        Some(DockSide::Center),
         "Disassembly is a document tab"
     );
     for id in ["registers", "memory"] {

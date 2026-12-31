@@ -1141,12 +1141,12 @@ fn ed_007_the_caret_blinks_only_when_focused() {
     let (name, bold) = (h.app().name, h.app().bold);
     h.set_window_focus(true);
     h.focus_widget(name);
-    assert!(h.caret_blinking());
+    assert!(h.is_caret_blinking());
     h.focus_widget(bold);
-    assert!(!h.caret_blinking());
+    assert!(!h.is_caret_blinking());
     h.focus_widget(name);
     h.set_window_focus(false);
-    assert!(!h.caret_blinking(), "an inactive window blinks nothing");
+    assert!(!h.is_caret_blinking(), "an inactive window blinks nothing");
 }
 
 /// The enabled state of one item in the open text menu, by caption.

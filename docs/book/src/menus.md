@@ -104,7 +104,7 @@ let toolbar = form.add(
 );
 ```
 
-`ToolButton::on_click` takes a closure returning a message; `ToolBar::set_down`
+`ToolButton::on_click` takes a message (and `on_click_with` a closure computing one); `ToolBar::set_down`
 changes a check button silently. Use `.show_captions(true)`, `.list(true)`,
 `.button_size(width, height)` and `.with_images(list)` for the large-button toolbars of 2002-era
 apps.

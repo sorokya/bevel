@@ -1977,7 +1977,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Whether the line-number gutter is on.
-    pub fn is_line_numbers(&self) -> bool {
+    pub fn has_line_numbers(&self) -> bool {
         self.line_numbers
     }
 
@@ -2629,7 +2629,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Whether a read-only memo keeps the window background.
-    pub fn is_window_background(&self) -> bool {
+    pub fn has_window_background(&self) -> bool {
         self.window_background
     }
 
@@ -2645,7 +2645,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Whether long lines wrap.
-    pub fn is_word_wrap(&self) -> bool {
+    pub fn has_word_wrap(&self) -> bool {
         self.word_wrap
     }
 

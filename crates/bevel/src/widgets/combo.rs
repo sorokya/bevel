@@ -214,6 +214,7 @@ impl<M: 'static> ComboBox<M> {
 
     /// The committed row. While the list is open this stays the value until the user
     /// commits, not the row under the pointer or keyboard highlight.
+    #[doc(alias = "ItemIndex")]
     pub fn selected(&self) -> Option<usize> {
         self.committed
     }
@@ -241,6 +242,7 @@ impl<M: 'static> ComboBox<M> {
 
     /// Selects `row` (or nothing) without sending a message. An open list keeps its
     /// highlight.
+    #[doc(alias = "ItemIndex")]
     pub fn set_selected(&mut self, row: Option<usize>) {
         let row = row.filter(|r| *r < self.core.len());
         self.committed = row;

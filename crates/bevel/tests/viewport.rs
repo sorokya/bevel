@@ -255,7 +255,7 @@ fn a_scroll_box_clips_and_scrolls_it() {
 
 #[test]
 fn twice_the_scale_is_twice_the_texture() {
-    let mut h = Harness::<App>::with_scale(310, 210, 2).unwrap();
+    let mut h = Harness::<App>::scaled(310, 210, 2).unwrap();
     h.render();
     let view = h.app().view;
     assert_eq!(h.ui()[view].renderer().sizes, [(240, 160)]);

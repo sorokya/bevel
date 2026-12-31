@@ -93,7 +93,7 @@ impl ScrollZoom {
                 }
             }
             MouseKind::Zoom { delta, phase } => match phase {
-                GesturePhase::Started | GesturePhase::Ended | GesturePhase::Cancelled => {
+                GesturePhase::Started | GesturePhase::Ended | GesturePhase::Canceled => {
                     self.pinch_accum = 0.0;
                     ScrollZoomAction::None
                 }

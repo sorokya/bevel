@@ -144,12 +144,14 @@ deprecated aliases, because the API is pre-1.0 and may change (see the crate doc
   fallible; named constructors exist only for real variants (`horizontal`/`vertical`,
   `classic`/`try_xp`/`try_vista`). `with_*` is not an alternate constructor.
 - **Builders**: consume `self` and use the bare noun/adjective: `caption(...)`,
-  `enabled(true)`, `bounds(x, y, w, h)`, `with_selected(row)` (getter `selected()` owns the bare noun), `items(...)`, `font(...)`; never
-  `set_*`.
+  `enabled(true)`, `bounds(x, y, w, h)`, `with_selected(row)` (getter `selected()` owns the
+  bare noun), `items(...)`, `font(...)`; never `set_*`.
 - **Runtime setters and getters**: silent `set_<noun>(value)` on handles (or `Ui` methods
-  taking the target); getters `noun()` or `is_<noun>()`; `has_<noun>()` only for
-  content/children. Do not use `get_*`, `_on`, `_value`; if builder and getter collide, keep
-  the bare getter and name the builder `with_<noun>`.
+  taking the target); getters are the bare noun, and booleans read as a sentence: `is_`
+  before an adjective or participle (`is_checked`, `is_snapping`) and `has_` before a thing
+  (`has_word_wrap`, `has_line_numbers`). Do not use `get_*`, `_on`, `_value`; if builder and
+  getter collide, keep the bare getter and name the builder `with_<noun>`. Public names use
+  American spelling (`Center`, `Canceled`, `color`).
 - **Events**: zero-argument events take the message directly, `on_click(Msg::Save)` where
   `Msg: Clone`; value events take a function, `on_change(|text| Msg::TextChanged(text))`;
   a computed zero-argument message uses `on_click_with(|| Msg::Pick(item))`, never a `_msg`
@@ -178,8 +180,10 @@ deprecated aliases, because the API is pre-1.0 and may change (see the crate doc
 - **Dialogs**: `Ui::<name>_dialog` entry points with typed `...DialogOptions` and typed result
   callbacks; a modal dialog returns `FormId`, a modeless controller is returned by value and
   exposes `.form()`.
-- **Geometry**: widget/form rectangles use `bounds(x, y, width, height)`/`set_bounds` (forms
-  use `FormBuilder::bounds` / `Ui::set_form_bounds`); scalar range controls use
+- **Geometry**: `bounds` is position and size; `size` is size only. Widget/form rectangles
+  use `bounds(x, y, width, height)`/`set_bounds`; forms use `FormBuilder::bounds` /
+  `Ui::set_form_bounds`, with size-only `FormBuilder::size` / `Ui::set_form_size` and
+  `DesignSurface::form_size`/`creation_size`; scalar range controls use
   `position(i32)`/`set_position`, `ScrollBox` uses `scroll_position`/`set_scroll_position`.
 - **Generics**: `M` appears only on widgets that actually emit messages (stored callbacks or
   message-carrying menus). Widgets without events stay non-generic, and `MenuBarPreview` is
@@ -1093,7 +1097,7 @@ All drawn in the theme:
 - Browse for Folder (`commdlg`): `FolderDialog::browse` uses the same resizable frame, places
   bar, folder-tree Look in drop-down, Up/New Folder/Views toolbar, report list and
   `FileSystem` providers, but lists folders only and returns a typed
-  `FolderDialogResult::{Folder { path }, Cancelled}`. It works on native and virtual windows
+  `FolderDialogResult::{Folder { path }, Canceled}`. It works on native and virtual windows
   and in WASM with a virtual `FileSystem`; `StdFileSystem` is desktop-only exactly as with
   the file dialog.
 - Find and Replace (`commdlg`): modeless forms matching Win32's `FindText`/`ReplaceText`.

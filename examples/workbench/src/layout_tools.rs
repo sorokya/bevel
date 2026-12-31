@@ -888,7 +888,7 @@ mod tests {
     }
 
     #[test]
-    fn centre_in_form_and_order() {
+    fn center_in_form_and_order() {
         let (mut components, selection) = three();
         apply(
             Command::CenterHorizontally,

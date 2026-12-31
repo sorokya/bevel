@@ -201,7 +201,7 @@ pub struct Ui<M> {
     /// Where a dragged splitter would go, in its form's client coordinates.
     pub(crate) drag_bar: Option<(FormId, Rect)>,
     /// Esc canceled the splitter drag in progress.
-    pub(crate) drag_cancelled: bool,
+    pub(crate) drag_canceled: bool,
     /// The app's timers (`set_timer`).
     pub(crate) app_timers: SlotMap<TimerId, AppTimer<M>>,
     /// Whether forms are virtual windows inside one host (web, tests and
@@ -569,7 +569,7 @@ impl<M: Send + 'static> Ui<M> {
             menu_hover: None,
             menu_button_hover: None,
             drag_bar: None,
-            drag_cancelled: false,
+            drag_canceled: false,
             clock_override: None,
             timers: Vec::new(),
             tooltip: None,
@@ -653,6 +653,7 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// Sets a form's caption.
+    #[doc(alias = "title")]
     pub fn set_caption(&mut self, form: FormId, caption: impl Into<String>) {
         if let Some(form) = self.forms.get_mut(form) {
             form.caption = caption.into();
@@ -660,8 +661,19 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// Resizes a form's outer rectangle, keeping its position, and lays it out again, as a
+    /// window resize does.
+    pub fn set_form_size(&mut self, form: FormId, width: i32, height: i32) {
+        let size = Size::new(width.max(80), height.max(60));
+        if let Some(f) = self.forms.get_mut(form) {
+            f.bounds = Rect::from_origin_size(f.bounds.origin(), size);
+            self.invalidate(form);
+            self.dirty = true;
+        }
+    }
+
     /// Moves and resizes a form's outer rectangle and lays it out again, as a window
-    /// move/resize does.
+    /// move/resize does. [`set_form_size`](Self::set_form_size) is the size-only shorthand.
     pub fn set_form_bounds(&mut self, form: FormId, x: i32, y: i32, width: i32, height: i32) {
         let origin = Point::new(x, y);
         let bounds = Rect::from_origin_size(origin, Size::new(width.max(80), height.max(60)));
@@ -1659,7 +1671,7 @@ impl<M: Send + 'static> Ui<M> {
         panel: crate::DockPanel,
         content: W,
     ) -> (Handle<crate::DockPanel>, Handle<W>) {
-        self.dock_add(host, panel, crate::DockSide::Centre, true, content)
+        self.dock_add(host, panel, crate::DockSide::Center, true, content)
     }
 
     fn dock_add<W: Widget<M>>(
@@ -1743,7 +1755,7 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// Moves a dock panel to `target`'s group or to an edge. `DockSide::Tabbed` joins the
-    /// target panel's group; `DockSide::Centre` makes it a document. Silent.
+    /// target panel's group; `DockSide::Center` makes it a document. Silent.
     pub fn dock_to(
         &mut self,
         panel: Handle<crate::DockPanel>,
@@ -2367,7 +2379,7 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// Shows the modal Palette Properties dialog for `palette`. Every edit sends
-    /// `PalettePropertiesEvent::Changed` through `message`; Cancel sends `Cancelled` so the
+    /// `PalettePropertiesEvent::Changed` through `message`; Cancel sends `Canceled` so the
     /// app can restore the arrangement the palette had.
     pub fn palette_properties(
         &mut self,
@@ -3173,11 +3185,7 @@ impl<M: Send + 'static> Ui<M> {
     /// bounds laid out inside it.
     pub fn set_form_client_size(&mut self, form: FormId, width: i32, height: i32) {
         let (outer_w, outer_h) = self.outer_size_for_client(form, width, height);
-        let origin = self
-            .forms
-            .get(form)
-            .map_or(Point::default(), |f| f.bounds.origin());
-        self.set_form_bounds(form, origin.x, origin.y, outer_w, outer_h);
+        self.set_form_size(form, outer_w, outer_h);
         self.relayout(form);
     }
 
@@ -4429,10 +4437,10 @@ impl<M: Send + 'static> Ui<M> {
             } => {
                 use crate::widget::DragPhase;
                 if phase == DragPhase::Start {
-                    self.drag_cancelled = false;
+                    self.drag_canceled = false;
                 }
                 // Esc ended the drag: ignore the rest of it.
-                if self.drag_cancelled {
+                if self.drag_canceled {
                     self.drag_bar = None;
                     self.request_redraw(form);
                     return;
@@ -4793,6 +4801,7 @@ impl<M: Send + 'static> FormBuilder<'_, M> {
     }
 
     /// The text in the form's caption bar.
+    #[doc(alias = "title")]
     pub fn caption(mut self, caption: impl Into<String>) -> Self {
         self.form().caption = caption.into();
         self
@@ -5190,7 +5199,7 @@ mod tests {
 
         #[cfg(feature = "theme-xp")]
         {
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             assert_eq!(
                 ui.font_for(TextRole::Ui).unwrap().name(),
                 "bevel Classic Sans",
@@ -5207,7 +5216,7 @@ mod tests {
 
         #[cfg(feature = "theme-vista")]
         {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             assert_eq!(
                 ui.font_for(TextRole::Ui).unwrap().name(),
                 "bevel Vista UI Sans"

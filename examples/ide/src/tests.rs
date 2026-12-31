@@ -316,7 +316,7 @@ fn the_view_menu_switches_themes() {
 fn assert_gutter_matches(h: &mut Harness<Ide>, memo: bevel::Handle<bevel::Memo<Msg>>) {
     h.render();
     assert!(
-        !h.ui()[memo].is_line_numbers(),
+        !h.ui()[memo].has_line_numbers(),
         "the C++Builder pane hides line numbers by default"
     );
     assert!(
@@ -733,7 +733,7 @@ fn typed_arguments_open_code_parameters() {
 }
 
 #[test]
-fn the_font_and_colour_dialogs_write_the_inspector() {
+fn the_font_and_color_dialogs_write_the_inspector() {
     let mut h = harness();
     let form_doc = h.app().project_model.units[0]
         .form_doc
@@ -955,7 +955,7 @@ fn cancelling_project_options_discards_the_changes() {
 }
 
 #[test]
-fn editor_options_pick_colours_and_apply_on_ok() {
+fn editor_options_pick_colors_and_apply_on_ok() {
     let mut h = harness();
     h.send(Msg::ShowEditorOptions);
     h.render();
@@ -1004,7 +1004,7 @@ fn editor_options_pick_colours_and_apply_on_ok() {
     h.send(Msg::EditorOptionsResult(bevel::ModalResult::Ok));
     let memo = h.app().code_cpp;
     assert_eq!(h.app().editor_state.font_size, 12);
-    assert!(!h.ui()[memo].is_line_numbers());
+    assert!(!h.ui()[memo].has_line_numbers());
     assert_eq!(
         h.app().editor_state.elements[1].fg,
         super::env_options::PALETTE[9]
@@ -1017,7 +1017,7 @@ fn editor_options_pick_colours_and_apply_on_ok() {
     ));
     h.send(Msg::EditorOptionsResult(bevel::ModalResult::Cancel));
     assert!(!h.app().editor_state.gutter);
-    assert!(!h.ui()[memo].is_line_numbers());
+    assert!(!h.ui()[memo].has_line_numbers());
 }
 
 #[test]
@@ -1072,7 +1072,7 @@ fn set_caret_line(h: &mut Harness<Ide>, line: usize) {
 }
 
 #[test]
-fn f5_and_a_gutter_click_toggle_a_breakpoint_and_colour_the_line() {
+fn f5_and_a_gutter_click_toggle_a_breakpoint_and_color_the_line() {
     let mut h = harness();
     let doc = h.app().cpp_doc;
     h.ui().activate_panel(doc);
@@ -2909,7 +2909,7 @@ fn the_palette_picks_places_and_resets_to_the_pointer() {
     let button = palette_point(&mut h, 0);
     h.click(button);
     assert_eq!(h.app().pending, Some(Kind::Button));
-    assert_eq!(h.ui()[palette].selected(), Some(0));
+    assert_eq!(h.ui()[palette].picked(), Some(0));
     let point = form_point(&mut h, 250, 180);
     h.click(point);
     assert_eq!(h.app().components.len(), 16, "the pick placed a Button");
@@ -2931,7 +2931,7 @@ fn the_palette_picks_places_and_resets_to_the_pointer() {
         Some(Kind::Edit),
         "the shift pick stays armed"
     );
-    assert_eq!(h.ui()[palette].selected(), Some(2));
+    assert_eq!(h.ui()[palette].picked(), Some(2));
 
     // The fixed pointer clears the pick.
     let rect = h.widget_rect(palette).expect("the palette is laid out");
@@ -2959,7 +2959,7 @@ fn a_palette_hint_reaches_the_tooltip() {
 fn palette_scroll_arrows_at_a_narrow_width() {
     let mut h = harness();
     let (form, palette) = (h.app().form, h.app().palette);
-    h.ui().set_form_bounds(form, 0, 0, 300, 600);
+    h.ui().set_form_size(form, 300, 600);
     h.render();
     let rect = h.widget_rect(palette).expect("the palette is laid out");
     assert!(rect.width < 300);
@@ -2980,7 +2980,7 @@ fn palette_scroll_arrows_at_a_narrow_width() {
 fn palette_tab_arrows_at_a_width_the_strip_fits() {
     let mut h = harness();
     let (form, palette) = (h.app().form, h.app().palette);
-    h.ui().set_form_bounds(form, 0, 0, 400, 600);
+    h.ui().set_form_size(form, 400, 600);
     h.render();
     let rect = h.widget_rect(palette).expect("the palette is laid out");
     // The strip fits (no strip arrows), so the tab row scrolls alone.
@@ -2997,7 +2997,7 @@ fn palette_tab_arrows_at_a_width_the_strip_fits() {
 fn palette_rows_wrap_and_hide_from_the_menu() {
     let mut h = harness();
     let (form, palette) = (h.app().form, h.app().palette);
-    h.ui().set_form_bounds(form, 0, 0, 300, 600);
+    h.ui().set_form_size(form, 300, 600);
     let mut layout = h.ui()[palette].layout();
     layout.rows = 2;
     h.send(Msg::PaletteLayoutChanged(layout.clone()));

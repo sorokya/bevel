@@ -567,7 +567,7 @@ impl<M: 'static> ComponentPalette<M> {
     }
 
     /// The chosen component in the active page.
-    pub fn selected(&self) -> Option<usize> {
+    pub fn picked(&self) -> Option<usize> {
         self.picked
     }
 
@@ -1492,13 +1492,13 @@ mod tests {
         assert!(messages.is_empty());
         let (messages, _) = press(&mut p, PointerKind::Up, 37, 29, false);
         assert_eq!(messages, vec![0]);
-        assert_eq!(p.selected(), Some(0));
+        assert_eq!(p.picked(), Some(0));
         assert!(!p.pointer_pressed());
         // The pointer clears it and sends the clear message.
         press(&mut p, PointerKind::Down, 9, 29, false);
         let (messages, _) = press(&mut p, PointerKind::Up, 9, 29, false);
         assert_eq!(messages, vec![200]);
-        assert_eq!(p.selected(), None);
+        assert_eq!(p.picked(), None);
         assert!(p.pointer_pressed());
     }
 
@@ -1509,14 +1509,14 @@ mod tests {
         press(&mut p, PointerKind::Up, 37, 29, true);
         assert!(p.sticky());
         p.clear_pick();
-        assert_eq!(p.selected(), Some(0), "Shift+click stays armed");
+        assert_eq!(p.picked(), Some(0), "Shift+click stays armed");
         // A plain pick clears the sticky state, and then clear_pick resets.
         press(&mut p, PointerKind::Down, 65, 29, false);
         press(&mut p, PointerKind::Up, 65, 29, false);
-        assert_eq!(p.selected(), Some(1));
+        assert_eq!(p.picked(), Some(1));
         assert!(!p.sticky());
         p.clear_pick();
-        assert_eq!(p.selected(), None);
+        assert_eq!(p.picked(), None);
     }
 
     #[test]
@@ -1652,6 +1652,6 @@ mod tests {
         assert_eq!(key(&mut p, Key::Right), vec![]);
         assert_eq!(p.cursor(), Some(1));
         assert_eq!(key(&mut p, Key::Enter), vec![1]);
-        assert_eq!(p.selected(), Some(1));
+        assert_eq!(p.picked(), Some(1));
     }
 }

@@ -730,7 +730,7 @@ mod tests {
 
     #[test]
     fn nine_slice_parts_render_at_two_times() {
-        let mut harness = Harness::<Parts>::with_scale(100, 100, 2).expect("a GPU adapter");
+        let mut harness = Harness::<Parts>::scaled(100, 100, 2).expect("a GPU adapter");
         let image = harness.render();
         let view = harness
             .find::<PartView>("")
@@ -1366,13 +1366,13 @@ mod xp_review {
         }
 
         // A 2× sheet for the default scheme proves the nearest-neighbor path.
-        let mut harness = Harness::<SheetApp>::with_scale(960, 600, 2).expect("a GPU adapter");
+        let mut harness = Harness::<SheetApp>::scaled(960, 600, 2).expect("a GPU adapter");
         save(&mut harness, "xp-blue-sheet-2x");
 
         let mut harness = Harness::<CaptionApp>::new(620, 120).expect("a GPU adapter");
         save(&mut harness, "xp-blue-caption-mock");
 
-        let mut harness = Harness::<CaptionApp>::with_scale(620, 120, 2).expect("a GPU adapter");
+        let mut harness = Harness::<CaptionApp>::scaled(620, 120, 2).expect("a GPU adapter");
         save(&mut harness, "xp-blue-caption-mock-2x");
 
         let mut harness = Harness::<InactiveCaptionApp>::new(620, 120).expect("a GPU adapter");
@@ -3817,12 +3817,12 @@ mod vista_review {
         harness.ui().set_scheme(scheme);
         save(&mut harness, "vista-aero-basic-sheet-1x");
 
-        let mut harness = Harness::<SheetApp>::with_scale(1280, 600, 2).expect("a GPU adapter");
+        let mut harness = Harness::<SheetApp>::scaled(1280, 600, 2).expect("a GPU adapter");
         save(&mut harness, "vista-aero-basic-sheet-2x");
 
         let mut harness = Harness::<CaptionApp>::new(620, 120).expect("a GPU adapter");
         save(&mut harness, "vista-caption-mock");
-        let mut harness = Harness::<CaptionApp>::with_scale(620, 120, 2).expect("a GPU adapter");
+        let mut harness = Harness::<CaptionApp>::scaled(620, 120, 2).expect("a GPU adapter");
         save(&mut harness, "vista-caption-mock-2x");
         let mut harness = Harness::<InactiveCaptionApp>::new(620, 120).expect("a GPU adapter");
         save(&mut harness, "vista-inactive-caption-mock");

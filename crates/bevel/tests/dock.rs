@@ -366,7 +366,7 @@ fn pinned_panels_have_raised_frames_and_face_gaps_at_1x_and_2x() {
         let mut h = if scale == 1 {
             Harness::<DockApp>::new(640, 460).expect("a GPU adapter")
         } else {
-            Harness::<DockApp>::with_scale(640, 460, 2).expect("a GPU adapter")
+            Harness::<DockApp>::scaled(640, 460, 2).expect("a GPU adapter")
         };
         let image = h.render();
         let panel = h
@@ -468,11 +468,11 @@ fn widget_rects_are_window_relative_and_match_the_desktop() {
     let pin = h.ui()[host]
         .pin_rect("inspector")
         .expect("the inspector has a pin");
-    let centre = Point::new(
+    let center = Point::new(
         outer.x + window.x + pin.x + pin.width / 2,
         outer.y + window.y + pin.y + pin.height / 2,
     );
-    h.click(centre);
+    h.click(center);
     assert_eq!(
         h.ui()[host].panel_state("inspector"),
         Some(DockPanelState::AutoHidden),
@@ -674,7 +674,7 @@ fn bottom_auto_hide_tabs_fit_their_captions_at_1x_and_2x() {
         let mut h = if scale == 1 {
             Harness::<DockApp>::new(640, 460).expect("a GPU adapter")
         } else {
-            Harness::<DockApp>::with_scale(640, 460, scale).expect("a GPU adapter")
+            Harness::<DockApp>::scaled(640, 460, scale).expect("a GPU adapter")
         };
         let host = h.app().host;
         pin_panel(&mut h, "messages");
@@ -840,7 +840,7 @@ fn right_edge_auto_hide_tabs_rotate_their_titles() {
 
 #[test]
 fn rotated_auto_hide_labels_render_at_2x() {
-    let mut h = Harness::<DockApp>::with_scale(640, 460, 2).expect("a GPU adapter");
+    let mut h = Harness::<DockApp>::scaled(640, 460, 2).expect("a GPU adapter");
     let host = h.app().host;
     for name in ["inspector", "help"] {
         let pin = h.ui()[host]
@@ -1046,7 +1046,7 @@ fn accessible_roles_and_names() {
 
 #[test]
 fn everything_renders_at_2x() {
-    let mut h = Harness::<DockApp>::with_scale(640, 460, 2).expect("a GPU adapter");
+    let mut h = Harness::<DockApp>::scaled(640, 460, 2).expect("a GPU adapter");
     h.assert_snapshot("dock_2x");
 }
 
@@ -1098,7 +1098,7 @@ fn floating_and_auto_hide_render_in_every_theme() {
 
 #[test]
 fn floating_windows_render_at_2x() {
-    let mut h = Harness::<DockApp>::with_scale(640, 460, 2).expect("a GPU adapter");
+    let mut h = Harness::<DockApp>::scaled(640, 460, 2).expect("a GPU adapter");
     let inspector = h.app().inspector;
     h.ui().float(inspector, Rect::new(130, 55, 240, 260));
     h.assert_snapshot("dock_floating_2x");
@@ -2242,7 +2242,7 @@ fn flyout_panes_harness(scale: u32) -> Harness<FlyoutPanesApp> {
     if scale == 1 {
         Harness::<FlyoutPanesApp>::new(760, 560).expect("a GPU adapter")
     } else {
-        Harness::<FlyoutPanesApp>::with_scale(760, 560, scale).expect("a GPU adapter")
+        Harness::<FlyoutPanesApp>::scaled(760, 560, scale).expect("a GPU adapter")
     }
 }
 
@@ -2262,7 +2262,7 @@ fn reset_flyout_panes(h: &mut Harness<FlyoutPanesApp>) {
     let host = h.app().host;
     let form = h.ui().form_of(host).expect("the host has a form");
     h.ui()
-        .set_form_bounds(form, 0, 0, FLYOUT_PANES_WIDTH, FLYOUT_PANES_HEIGHT);
+        .set_form_size(form, FLYOUT_PANES_WIDTH, FLYOUT_PANES_HEIGHT);
     for side in FLYOUT_PANES_SIDES {
         let id = flyout_side_id(side);
         let panel = h.app().panel(side);
@@ -2344,8 +2344,7 @@ fn pinned_panes_do_not_draw_over_an_open_flyout() {
                     // origins.
                     let form = h.ui().form_of(host).expect("the host has a form");
                     let width = FLYOUT_PANES_WIDTH - host_rect.width + docked_rect.width;
-                    h.ui()
-                        .set_form_bounds(form, 0, 0, width, FLYOUT_PANES_HEIGHT);
+                    h.ui().set_form_size(form, width, FLYOUT_PANES_HEIGHT);
                     h.paint();
                 }
                 let (plain_image, plain_rect) = hover_flyout(&mut h, side);
@@ -2947,7 +2946,7 @@ fn split_document_layout_round_trips_and_keeps_pinned_tabs() {
         saved
             .groups
             .iter()
-            .filter(|group| group.side == DockSide::Centre)
+            .filter(|group| group.side == DockSide::Center)
             .count()
             == 2,
         "a split layout saves both document groups"

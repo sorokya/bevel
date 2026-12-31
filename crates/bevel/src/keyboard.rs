@@ -32,7 +32,7 @@ impl<M: Send + 'static> Ui<M> {
         // Esc cancels a splitter drag.
         if event.pressed && event.key == Key::Escape && self.drag_bar.is_some() {
             self.drag_bar = None;
-            self.drag_cancelled = true;
+            self.drag_canceled = true;
             self.request_redraw(form);
             return;
         }

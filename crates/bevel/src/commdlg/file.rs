@@ -131,6 +131,7 @@ impl FileDialogOptions {
     }
 
     /// Sets the dialog's caption.
+    #[doc(alias = "title")]
     pub fn caption(mut self, caption: impl Into<String>) -> Self {
         self.caption = caption.into();
         self
@@ -241,7 +242,7 @@ pub enum FileDialogResult {
         filter: usize,
     },
     /// The dialog was canceled or closed.
-    Cancelled,
+    Canceled,
     /// The picker could not give a usable answer (for example a path that is not valid
     /// Unicode), or the system picker failed. Cancel is separate.
     Failed {
@@ -373,7 +374,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
             .help(true);
         let result = Rc::new(result);
         let cancel_result = result.clone();
-        form = form.on_result(move |_| cancel_result(FileDialogResult::Cancelled));
+        form = form.on_result(move |_| cancel_result(FileDialogResult::Canceled));
 
         let look_label = if mode == FileDialogMode::Open {
             file_strings.look_in.as_ref()
@@ -693,7 +694,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
             }
             FileDialogAction::Cancel => {
                 ui.close(self.form);
-                let message = (self.result)(FileDialogResult::Cancelled);
+                let message = (self.result)(FileDialogResult::Canceled);
                 ui.sender().send(message);
             }
             FileDialogAction::Noop => {}

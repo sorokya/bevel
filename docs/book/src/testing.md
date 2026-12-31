@@ -24,7 +24,7 @@ fn increment_counts_clicks() {
 ```
 
 `Harness::new(width, height)` starts a desktop of that logical size. Use
-`Harness::with_scale(width, height, scale)` for a 2× display. `app()` borrows the app state,
+`Harness::scaled(width, height, scale)` for a 2× display. `app()` borrows the app state,
 `ui()` the `Ui`, and `send(message)` runs `update` with a message as if a widget had sent it.
 
 ## Input

@@ -199,7 +199,7 @@ fn renders_the_selected_rows_inline_editor() {
 
 #[test]
 fn renders_at_two_times() {
-    let mut h = Harness::<GridApp>::with_scale(400, 360, 2).expect("a GPU adapter");
+    let mut h = Harness::<GridApp>::scaled(400, 360, 2).expect("a GPU adapter");
     h.assert_snapshot("property_grid_2x");
 }
 
@@ -373,7 +373,7 @@ fn integer_rows_reject_letters_and_clamp_on_commit() {
 
     // Typing a letter on a closed integer row does not start an editor.
     h.type_text("x");
-    assert!(!h.ui()[grid].is_drop_down());
+    assert!(!h.ui()[grid].has_drop_down());
     h.type_text("7");
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.ui()[grid].value(LEFT), Some(&Value::Integer(7)));
@@ -388,12 +388,12 @@ fn boolean_rows_show_their_list_only_when_selected() {
     // the list: the button only exists on the selected row's editor.
     click_drop_button(&mut h, 4);
     assert_eq!(h.ui()[grid].selected(), Some(ENABLED));
-    assert!(!h.ui()[grid].is_drop_down());
+    assert!(!h.ui()[grid].has_drop_down());
     h.render();
     click_drop_button(&mut h, 4);
-    assert!(h.ui()[grid].is_drop_down());
+    assert!(h.ui()[grid].has_drop_down());
     click_drop_item(&mut h, 4, 1); // False
-    assert!(!h.ui()[grid].is_drop_down());
+    assert!(!h.ui()[grid].has_drop_down());
     assert_eq!(h.ui()[grid].value(ENABLED), Some(&Value::Bool(false)));
     assert_eq!(h.ui()[grid].value(VISIBLE), Some(&Value::Bool(false)));
     assert_eq!(
@@ -407,7 +407,7 @@ fn boolean_rows_show_their_list_only_when_selected() {
     let y = row_y(&mut h, rect, 4);
     h.double_click(Point::new(x, y));
     assert_eq!(h.ui()[grid].value(ENABLED), Some(&Value::Bool(true)));
-    assert!(!h.ui()[grid].is_drop_down());
+    assert!(!h.ui()[grid].has_drop_down());
 }
 
 #[test]
@@ -427,23 +427,23 @@ fn enum_rows_open_a_list_and_double_click_cycles() {
     h.focus_widget(grid);
     h.ui()[grid].set_selected(ALIGN);
     h.press_key(Key::Down, Modifiers::ALT);
-    assert!(h.ui()[grid].is_drop_down());
+    assert!(h.ui()[grid].has_drop_down());
     h.press_key(Key::Down, Modifiers::NONE);
     h.press_key(Key::Down, Modifiers::NONE);
     h.press_key(Key::Enter, Modifiers::NONE);
-    assert!(!h.ui()[grid].is_drop_down());
+    assert!(!h.ui()[grid].has_drop_down());
     assert_eq!(h.ui()[grid].value(ALIGN), Some(&Value::Enum(4)));
 }
 
 #[test]
-fn colour_rows_pick_from_named_colours() {
+fn color_rows_pick_from_named_colors() {
     let mut h = harness();
     let grid = h.app().grid;
     h.render();
     click_row_name(&mut h, 7);
     h.render();
     click_drop_button(&mut h, 7);
-    assert!(h.ui()[grid].is_drop_down());
+    assert!(h.ui()[grid].has_drop_down());
     // The list opens scrolled to show the current color (Red, tenth of sixteen), so the
     // fifth visible row is Blue.
     click_drop_item(&mut h, 7, 4); // Blue
@@ -774,11 +774,11 @@ fn category_rows_span_the_grid_and_expand() {
 fn the_description_pane_can_be_hidden() {
     let mut h = category_harness();
     let grid = h.app().grid;
-    assert!(h.ui()[grid].is_description_visible());
+    assert!(h.ui()[grid].has_visible_description());
     h.ui()[grid].set_description_visible(false);
-    assert!(!h.ui()[grid].is_description_visible());
+    assert!(!h.ui()[grid].has_visible_description());
     h.ui()[grid].set_description_visible(true);
-    assert!(h.ui()[grid].is_description_visible());
+    assert!(h.ui()[grid].has_visible_description());
 }
 
 // ---------------------------------------------------------------------------
@@ -889,7 +889,7 @@ fn picture_rows_draw_a_fitted_preview_and_activate_the_button() {
 }
 
 #[test]
-fn named_colour_rows_show_their_name_and_offer_other() {
+fn named_color_rows_show_their_name_and_offer_other() {
     let mut h = extra_harness();
     let grid = h.app().grid;
     assert_eq!(
@@ -907,10 +907,10 @@ fn named_colour_rows_show_their_name_and_offer_other() {
     h.click(Point::new(value_x, y));
     h.focus_widget(grid);
     h.press_key(Key::Down, Modifiers::ALT);
-    assert!(h.ui()[grid].is_drop_down());
+    assert!(h.ui()[grid].has_drop_down());
     h.press_key(Key::End, Modifiers::NONE);
     h.press_key(Key::Enter, Modifiers::NONE);
-    assert!(!h.ui()[grid].is_drop_down());
+    assert!(!h.ui()[grid].has_drop_down());
     assert_eq!(h.app().log.last(), Some(&ExtraMsg::Activate(CUSTOM_COLOR)));
     assert_eq!(
         h.ui()[grid].value(CUSTOM_COLOR),
@@ -920,7 +920,7 @@ fn named_colour_rows_show_their_name_and_offer_other() {
 }
 
 #[test]
-fn a_selected_named_colour_row_does_not_clip_its_text() {
+fn a_selected_named_color_row_does_not_clip_its_text() {
     let mut h = extra_harness();
     let grid = h.app().grid;
     let rect = h.widget_rect(grid).unwrap();

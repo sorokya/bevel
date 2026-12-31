@@ -1179,7 +1179,7 @@ mod tests {
     }
 
     #[test]
-    fn editing_a_colour_updates_the_scheme_and_ron() {
+    fn editing_a_color_updates_the_scheme_and_ron() {
         let mut h = harness();
         h.send(Msg::Element(Some(0)));
         h.send(Msg::ColorText(0, "#123456".to_owned()));
@@ -1195,7 +1195,7 @@ mod tests {
     }
 
     #[test]
-    fn palette_sets_the_first_colour() {
+    fn palette_sets_the_first_color() {
         let mut h = harness();
         // Color 1 of "Active Title Bar" is the first element.
         h.send(Msg::Palette(Color::rgb(0xff0000)));

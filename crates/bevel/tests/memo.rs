@@ -641,7 +641,7 @@ impl Application for Sheet {
 }
 
 fn sheet(scale: u32) -> Harness<Sheet> {
-    let mut h = Harness::<Sheet>::with_scale(380, 280, scale).expect("a GPU adapter");
+    let mut h = Harness::<Sheet>::scaled(380, 280, scale).expect("a GPU adapter");
     let wrapped = h.app().wrapped;
     h.ui()[wrapped].set_selection(0, 24);
     h.focus_widget(wrapped);
@@ -666,7 +666,7 @@ mod xp {
         include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
 
     fn themed(scale: u32) -> Harness<Sheet> {
-        let mut h = Harness::<Sheet>::with_scale(380, 280, scale).expect("a GPU adapter");
+        let mut h = Harness::<Sheet>::scaled(380, 280, scale).expect("a GPU adapter");
         h.ui().set_theme_font(
             "bevel XP Sans",
             Font::from_bytes(XP_FONT).expect("the XP UI strike is valid"),
@@ -707,7 +707,7 @@ mod vista {
         include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
 
     fn themed(scale: u32) -> Harness<Sheet> {
-        let mut h = Harness::<Sheet>::with_scale(380, 280, scale).expect("a GPU adapter");
+        let mut h = Harness::<Sheet>::scaled(380, 280, scale).expect("a GPU adapter");
         h.ui().set_theme_font(
             "bevel UI Sans",
             Font::from_bytes(VISTA_FONT).expect("the Vista strike is valid"),

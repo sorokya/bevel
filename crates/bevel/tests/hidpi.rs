@@ -122,10 +122,10 @@ fn differences_from_doubling(one: &Screenshot, two: &Screenshot) -> Vec<(u32, u3
 
 /// Renders `A` at 1× and 2×, returning the device-pixel frames.
 fn render_at_one_and_two<A: Application>() -> (Screenshot, Screenshot) {
-    let one = Harness::<A>::with_scale(DESKTOP.0, DESKTOP.1, 1)
+    let one = Harness::<A>::scaled(DESKTOP.0, DESKTOP.1, 1)
         .expect("a GPU adapter")
         .render();
-    let two = Harness::<A>::with_scale(DESKTOP.0, DESKTOP.1, 2)
+    let two = Harness::<A>::scaled(DESKTOP.0, DESKTOP.1, 2)
         .expect("a GPU adapter")
         .render();
     (one, two)
@@ -145,7 +145,7 @@ fn classic_two_times_is_the_exact_nearest_doubling() {
 
 #[test]
 fn one_twenty_five_percent_stays_one_times_and_one_fifty_is_two_times() {
-    let mut h = Harness::<ClassicText>::with_scale(DESKTOP.0, DESKTOP.1, 1).expect("a GPU adapter");
+    let mut h = Harness::<ClassicText>::scaled(DESKTOP.0, DESKTOP.1, 1).expect("a GPU adapter");
     let one = h.render();
 
     // 125% is 1×: no surface resize, no new pixels.
@@ -160,7 +160,7 @@ fn one_twenty_five_percent_stays_one_times_and_one_fifty_is_two_times() {
         (one.width * 2, one.height * 2),
         "150% must render at 2×"
     );
-    let fresh = Harness::<ClassicText>::with_scale(DESKTOP.0, DESKTOP.1, 2)
+    let fresh = Harness::<ClassicText>::scaled(DESKTOP.0, DESKTOP.1, 2)
         .expect("a GPU adapter")
         .render();
     assert_eq!(two, fresh, "a mid-run 150% must equal a fresh 2× harness");
@@ -246,7 +246,7 @@ mod xp {
         let whole = Rect::new(0, 0, one.width as i32, one.height as i32);
         assert_nearest_double(&one, &two, whole, "the whole XP frame");
 
-        let mut h = Harness::<Frame>::with_scale(DESKTOP.0, DESKTOP.1, 1).expect("a GPU adapter");
+        let mut h = Harness::<Frame>::scaled(DESKTOP.0, DESKTOP.1, 1).expect("a GPU adapter");
         let theme = h.ui().theme().expect("the XP theme").clone();
         let caption = theme
             .resolve("Window.Caption.Active")
@@ -300,11 +300,11 @@ mod xp {
     #[test]
     fn xp_uses_its_two_times_strike_when_one_exists() {
         let mut one_harness =
-            Harness::<Text>::with_scale(DESKTOP.0, DESKTOP.1, 1).expect("a GPU adapter");
+            Harness::<Text>::scaled(DESKTOP.0, DESKTOP.1, 1).expect("a GPU adapter");
         let label = one_harness.app().label;
         let label_rect = one_harness.widget_rect(label).expect("the label is shown");
         let one = one_harness.render();
-        let two = Harness::<Text>::with_scale(DESKTOP.0, DESKTOP.1, 2)
+        let two = Harness::<Text>::scaled(DESKTOP.0, DESKTOP.1, 2)
             .expect("a GPU adapter")
             .render();
 
@@ -332,7 +332,7 @@ mod xp {
 
     #[test]
     fn changing_scale_mid_run_matches_a_fresh_harness() {
-        let mut h = Harness::<Text>::with_scale(DESKTOP.0, DESKTOP.1, 1).expect("a GPU adapter");
+        let mut h = Harness::<Text>::scaled(DESKTOP.0, DESKTOP.1, 1).expect("a GPU adapter");
         let form = h.app().form;
         let label = h.app().label;
         let form_rect = h.form_rect(form).expect("the form is shown");
@@ -349,8 +349,7 @@ mod xp {
             (DESKTOP.0 * 2, DESKTOP.1 * 2)
         );
 
-        let mut fresh =
-            Harness::<Text>::with_scale(DESKTOP.0, DESKTOP.1, 2).expect("a GPU adapter");
+        let mut fresh = Harness::<Text>::scaled(DESKTOP.0, DESKTOP.1, 2).expect("a GPU adapter");
         assert_eq!(
             changed,
             fresh.render(),
@@ -359,11 +358,11 @@ mod xp {
 
         // 200% → 100% as well: the 2× glyph cache entries may stay, but the frame selects the
         // 1× strike and the 1× draw list again.
-        let mut down = Harness::<Text>::with_scale(DESKTOP.0, DESKTOP.1, 2).expect("a GPU adapter");
+        let mut down = Harness::<Text>::scaled(DESKTOP.0, DESKTOP.1, 2).expect("a GPU adapter");
         let _ = down.render();
         down.set_scale_factor(1.0);
         let mut fresh_one =
-            Harness::<Text>::with_scale(DESKTOP.0, DESKTOP.1, 1).expect("a GPU adapter");
+            Harness::<Text>::scaled(DESKTOP.0, DESKTOP.1, 1).expect("a GPU adapter");
         assert_eq!(
             down.render(),
             fresh_one.render(),
@@ -433,7 +432,7 @@ mod vista {
     #[test]
     fn vista_atlas_pixels_double_with_nearest_sampling() {
         let (one, two) = render_at_one_and_two::<Frame>();
-        let mut h = Harness::<Frame>::with_scale(DESKTOP.0, DESKTOP.1, 1).expect("a GPU adapter");
+        let mut h = Harness::<Frame>::scaled(DESKTOP.0, DESKTOP.1, 1).expect("a GPU adapter");
         let theme = h.ui().theme().expect("the Vista theme").clone();
         let metrics = *theme.metrics();
         let caption_height = metrics.caption_height;
@@ -503,11 +502,11 @@ mod vista {
     #[test]
     fn vista_uses_its_two_times_strike_when_one_exists() {
         let mut one_harness =
-            Harness::<Text>::with_scale(DESKTOP.0, DESKTOP.1, 1).expect("a GPU adapter");
+            Harness::<Text>::scaled(DESKTOP.0, DESKTOP.1, 1).expect("a GPU adapter");
         let label = one_harness.app().label;
         let label_rect = one_harness.widget_rect(label).expect("the label is shown");
         let one = one_harness.render();
-        let two = Harness::<Text>::with_scale(DESKTOP.0, DESKTOP.1, 2)
+        let two = Harness::<Text>::scaled(DESKTOP.0, DESKTOP.1, 2)
             .expect("a GPU adapter")
             .render();
 

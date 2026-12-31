@@ -18,7 +18,31 @@ fn old_dock_layout_loads() {
     let layout = DockLayout::load(old).expect("an old dock layout loads");
     assert_eq!(layout.panels.len(), 2);
     assert_eq!(layout.panels[0].id, "inspector");
-    assert!(DockLayout::load(&layout.save()).is_ok());
+    assert_eq!(layout.panels[1].side, bevel::DockSide::Center);
+    let saved = layout.save();
+    assert!(
+        saved.contains("side: Centre"),
+        "the saved name stays Centre"
+    );
+    assert!(DockLayout::load(&saved).is_ok());
+}
+
+#[test]
+fn old_dock_side_centre_name_round_trips() {
+    let old = r#"(
+        panels: [
+            (id: "cpp", side: Centre, document: true, closed: false, active: true, order: 0),
+        ],
+        sizes: (left: 210, right: 220, top: 160, bottom: 150),
+    )"#;
+    let layout = DockLayout::load(old).expect("an old Centre side loads");
+    assert_eq!(layout.panels[0].side, bevel::DockSide::Center);
+    let saved = layout.save();
+    assert!(saved.contains("side: Centre"));
+    assert_eq!(
+        DockLayout::load(&saved).expect("saved Centre loads").panels[0].side,
+        bevel::DockSide::Center
+    );
 }
 
 #[test]

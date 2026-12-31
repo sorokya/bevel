@@ -33,7 +33,7 @@ pub enum PalettePropertiesEvent {
     /// OK: the arrangement stands.
     Applied(PaletteLayout),
     /// Cancel: restore the arrangement the dialog opened with.
-    Cancelled,
+    Canceled,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -431,7 +431,7 @@ impl<M: 'static> PaletteProperties<M> {
             cx.emit(message(if ok {
                 PalettePropertiesEvent::Applied(self.layout.clone())
             } else {
-                PalettePropertiesEvent::Cancelled
+                PalettePropertiesEvent::Canceled
             }));
         }
         cx.notify = Some(Notify::ModalResult(if ok {

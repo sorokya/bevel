@@ -93,6 +93,7 @@ impl<M: 'static> Button<M> {
     common_widget_methods!();
 
     /// Sends `message` when the button is clicked.
+    #[doc(alias = "OnClick")]
     pub fn on_click(mut self, message: M) -> Self
     where
         M: Clone,
@@ -102,6 +103,7 @@ impl<M: 'static> Button<M> {
     }
 
     /// Sends the message `message()` computes when the button is clicked.
+    #[doc(alias = "OnClick")]
     pub fn on_click_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_click = Some(Box::new(message));
         self

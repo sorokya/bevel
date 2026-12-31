@@ -377,7 +377,7 @@ impl BandKind {
     }
 
     /// The label tab's color; each band has its own, as the 2002 designers did.
-    fn colour(self) -> Color {
+    fn color(self) -> Color {
         match self {
             BandKind::PageHeader => Color::rgb(0x3f67a8),
             BandKind::Title => Color::rgb(0x8350a0),
@@ -988,7 +988,7 @@ struct DesignComp {
     text: String,
     text_x: i32,
     bold: bool,
-    colour: Color,
+    color: Color,
     frame: Frame,
 }
 
@@ -2016,7 +2016,7 @@ impl Reports {
                     Alignment::Center => rect.x + (rect.width - width) / 2,
                     Alignment::Right => rect.right() - width - 2,
                 };
-                let colour = match component.kind {
+                let color = match component.kind {
                     Kind::DbField | Kind::Expression | Kind::SystemData => NAVY,
                     Kind::RichText => Color::rgb(0x606060),
                     Kind::ChildBand | Kind::GroupBand => Color::rgb(0x204080),
@@ -2028,7 +2028,7 @@ impl Reports {
                     text,
                     text_x,
                     bold,
-                    colour,
+                    color,
                     frame: component.frame,
                 });
             }
@@ -3077,7 +3077,7 @@ fn draw_design(d: &mut Drawing, paint: &DesignPaint, units: Units) {
             Point::new(band.rect.right(), band.rect.y),
             Color::rgb(0xb8b8b8),
         );
-        d.fill_rect(band.tab, band.kind.colour());
+        d.fill_rect(band.tab, band.kind.color());
         d.frame_rect(band.tab, Color::rgb(0x303030));
         for (index, c) in band.kind.tab().chars().enumerate() {
             let y = band.tab.y + 2 + index as i32 * 10;
@@ -3135,13 +3135,13 @@ fn draw_design(d: &mut Drawing, paint: &DesignPaint, units: Units) {
                             d.bold_text(
                                 Point::new(comp.text_x, comp.rect.y + 2),
                                 &comp.text,
-                                comp.colour,
+                                comp.color,
                             );
                         } else {
                             d.text(
                                 Point::new(comp.text_x, comp.rect.y + 2),
                                 &comp.text,
-                                comp.colour,
+                                comp.color,
                             );
                         }
                         d.pop_clip();
@@ -3154,13 +3154,13 @@ fn draw_design(d: &mut Drawing, paint: &DesignPaint, units: Units) {
                             d.bold_text(
                                 Point::new(comp.text_x, comp.rect.y + 2),
                                 &comp.text,
-                                comp.colour,
+                                comp.color,
                             );
                         } else {
                             d.text(
                                 Point::new(comp.text_x, comp.rect.y + 2),
                                 &comp.text,
-                                comp.colour,
+                                comp.color,
                             );
                         }
                         d.pop_clip();

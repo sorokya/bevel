@@ -1563,7 +1563,7 @@ impl ImageEditor {
                     Err(error) => self.message = format!("Cannot save {path}: {error}"),
                 }
             }
-            FileDialogResult::Cancelled => self.message = "File dialog canceled".to_owned(),
+            FileDialogResult::Canceled => self.message = "File dialog canceled".to_owned(),
             FileDialogResult::Failed { message } => self.message = message,
             _ => {}
         }

@@ -464,11 +464,11 @@ mod xp_snapshots {
     }
 
     fn controls(scale: u32) -> Harness<Controls> {
-        Harness::with_scale(440, 400, scale).expect("a GPU adapter")
+        Harness::scaled(440, 400, scale).expect("a GPU adapter")
     }
 
     fn frames(scale: u32) -> Harness<Frames> {
-        Harness::with_scale(640, 420, scale).expect("a GPU adapter")
+        Harness::scaled(640, 420, scale).expect("a GPU adapter")
     }
 
     #[test]
@@ -884,7 +884,7 @@ mod xp_widgets {
     }
 
     fn widgets(scale: u32) -> Harness<Widgets> {
-        Harness::with_scale(620, 510, scale).expect("a GPU adapter")
+        Harness::scaled(620, 510, scale).expect("a GPU adapter")
     }
 
     fn use_scheme<A: Application>(h: &mut Harness<A>, name: &str) {
@@ -1432,11 +1432,11 @@ mod vista_snapshots {
     }
 
     fn controls(scale: u32) -> Harness<Controls> {
-        Harness::with_scale(440, 400, scale).expect("a GPU adapter")
+        Harness::scaled(440, 400, scale).expect("a GPU adapter")
     }
 
     fn frames(scale: u32) -> Harness<Frames> {
-        Harness::with_scale(640, 420, scale).expect("a GPU adapter")
+        Harness::scaled(640, 420, scale).expect("a GPU adapter")
     }
 
     #[test]
@@ -1831,7 +1831,7 @@ mod vista_widgets {
     }
 
     fn widgets(scale: u32) -> Harness<Widgets> {
-        Harness::with_scale(620, 600, scale).expect("a GPU adapter")
+        Harness::scaled(620, 600, scale).expect("a GPU adapter")
     }
 
     #[test]
@@ -2531,7 +2531,7 @@ mod frame_geometry {
     fn frames<A: Application<Message = ()> + AppWithForm>(
         scale: u32,
     ) -> (Harness<A>, bevel::FormId) {
-        let harness = Harness::<A>::with_scale(320, 200, scale).expect("a GPU adapter");
+        let harness = Harness::<A>::scaled(320, 200, scale).expect("a GPU adapter");
         let form = harness.app().form_id();
         (harness, form)
     }
@@ -2637,7 +2637,7 @@ mod frame_geometry {
     /// the rim and the column inside it continuous through the caption, so both outline
     /// columns are checked for every theme, every caption size and at 2×.
     #[test]
-    fn frame_side_outline_never_shows_the_face_colour() {
+    fn frame_side_outline_never_shows_the_face_color() {
         for scale in [1, 2] {
             let (mut h, form) = frames::<ClassicFrame>(scale);
             let outer = h.form_rect(form).expect("the form's outer rect");

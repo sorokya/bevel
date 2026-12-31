@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-Hard renames from the public API consistency pass (no deprecated aliases). `EO Studio` is
-adapted to the same names.
+People who used the repository before 0.1.0 will find the public API renamed as follows;
+these are hard renames with no deprecated aliases.
 
 | Old name | New name |
 |---|---|
@@ -25,7 +25,6 @@ adapted to the same names.
 | `TabControl::tab_index`/`set_tab_index` | `selected_index`/`set_selected_index` |
 | `PageControl::active_page`/`set_active_page` | `selected_index`/`set_selected_index` |
 | `ComponentPalette::active_page`/`set_active_page` | `selected_index`/`set_selected_index` |
-| `ComponentPalette::picked()`/`pick(...)` | `selected()`/`set_selected(Option<usize>)` |
 | `PaletteProperties::selected_page`/`select_page` | `selected_index`/`set_selected_index` |
 | `PaletteProperties::selected_component`/`select_component` | `selected`/`set_selected` |
 | `ToolBandCustomize::tab`/`set_tab` | `selected_index`/`set_selected_index` |
@@ -42,15 +41,14 @@ adapted to the same names.
 | `GridColumn::get_width/get_alignment/get_edit` / builders | `width`/`alignment`/`edit` / `with_width`/`with_alignment`/`with_edit` |
 | `Header::Column::get_width/get_alignment` / builders | `width`/`alignment` / `with_width`/`with_alignment` |
 | `Grid::get_row_height(row)` / `row_height(builder)` | `row_height(row)` / `with_row_height` |
-| `Memo::word_wrap_on/line_numbers_on` | `is_word_wrap`/`is_line_numbers` |
+| `Memo::word_wrap_on/line_numbers_on` | `has_word_wrap`/`has_line_numbers` |
 | `Memo::scroll_bars_value` / `scroll_bars(builder)` | `scroll_bars()` / `with_scroll_bars(...)` |
 | `Memo::tab_stops_value` / `tab_stops(builder)` | `tab_stops()` / `with_tab_stops(...)` |
-| `Memo::has_window_background` | `is_window_background` |
 | `MenuItem::shortcut_value()` / `shortcut(builder)` | `shortcut()` / `with_shortcut(...)` |
 | `DesignSurface::form_color_value()` / `form_color(builder)` | `form_color()` / `with_form_color(...)` |
 | `DesignSurface::zoom_value()` / `zoom(builder)` | `zoom()` / `with_zoom(...)` |
 | `DesignSurface::grid_value()` / `grid(builder)` | `grid()` / `with_grid(...)` |
-| `DesignSurface::pixel_grid_on()`/`snap_on()` | `is_pixel_grid()`/`is_snap()` |
+| `DesignSurface::pixel_grid_on()`/`snap_on()` | `has_pixel_grid()`/`is_snapping()` |
 | `DesignSurface::background_image()` / `background(builder)` | `background()` / `with_background(...)` |
 | `DropDownPanel::panel_size_value()` / `panel_size(builder)` | `panel_size()` / `with_panel_size(...)` |
 | `DockHost::dirty_marker_style()` / `dirty_marker(builder)` | `dirty_marker()` / `with_dirty_marker(...)` |
@@ -64,7 +62,8 @@ adapted to the same names.
 | `MenuBarPreview::preview_style()` / `style(builder)` | `style()` / `with_style(...)` |
 | `Tooltip::picture()` / `image(builder)` | `image()` / `with_image(...)` |
 | `PropertyRow::description_text()` / `description(builder)` | `description()` / `with_description(...)` |
-| `PropertyGrid::description_visible()` | `is_description_visible()` |
+| `PropertyGrid::is_drop_down()` | `has_drop_down()` |
+| `PropertyGrid::description_visible()` | `has_visible_description()` |
 | `Ui::message_box` | `Ui::message_dialog` |
 | `DockPanel::title`/`set_title` | `caption`/`set_caption` |
 | `Ui::set_panel_title` / `DockHost::panel_title` | `Ui::set_panel_caption` / `DockHost::panel_caption` |
@@ -80,6 +79,12 @@ adapted to the same names.
 | `ComboBox::set_leading_image` | `set_image` |
 | `ToolBar`/`ListView`/`TreeView`/`ComponentPalette::image_list()`/`images_list()` / `images(builder)` | `images()` / `with_images(...)` |
 | `testing::Image` / `Harness::render() -> testing::Image` | `testing::Screenshot` |
+| `Harness::with_scale(w, h, scale)` | `Harness::scaled(w, h, scale)` |
+| `Harness::drag_active()` | `Harness::is_dragging()` |
+| `Harness::caret_blinking()` | `Harness::is_caret_blinking()` |
+| `PickerBackend::available()` | `PickerBackend::is_available()` |
+| `DockSide::Centre` (saved as `Centre`) | `DockSide::Center` (still saved as `Centre`) |
+| `GesturePhase::Cancelled`, `FileDialogResult::Cancelled`, `FolderDialogResult::Cancelled`, `PickerOutcome::Cancelled`, `PalettePropertiesEvent::Cancelled` | `Canceled` |
 | `Harness::fire_due_timers` | `Harness::run_due_timers` |
 | `Theme::xp()` / `Theme::vista()` | `Theme::try_xp()` / `Theme::try_vista()` |
 | `DockLayout::load` / `ToolBandLayout::load` / `PaletteLayout::load` `Result<_, String>` | `Result<_, bevel::Error>` (`ErrorKind::Layout`) |
@@ -91,10 +96,10 @@ adapted to the same names.
 | `ComponentPalette::set_layout` | `apply_layout(&PaletteLayout) -> bool`; added `reset_layout()` |
 | `ToolBand::apply_layout`/`reset_layout` returning `()` | `-> bool` |
 | `Ui::apply_dock_layout`/`reset_dock_layout`/`apply_tool_band_layout`/`reset_tool_band_layout`/`apply_palette_layout` | return `bool`; added `Ui::reset_palette_layout` |
-| `Ui::set_form_size(form, w, h)` | `Ui::set_form_bounds(form, x, y, w, h)` |
+| `Ui::set_form_size(form, w, h)` | Unchanged; added `Ui::set_form_bounds(form, x, y, w, h)` |
 | `FormBuilder::position`/`size` | Kept as shorthands; added `FormBuilder::bounds(x, y, w, h)` |
-| `DesignSurface::form_size`/`set_form_size` | `form_bounds(width, height)`/`set_form_bounds(width, height)` |
-| `DesignSurface::creation_size`/`set_creation_size` | `creation_bounds(width, height)`/`set_creation_bounds(width, height)` |
+| `DesignSurface::form_size`/`set_form_size` | Unchanged (`bounds` means position and size; `size` is size only) |
+| `DesignSurface::creation_size`/`set_creation_size` | Unchanged |
 | `MenuBarPreview<M>` | `MenuBarPreview` (non-generic, message-free menu model; `on_event` stays generic) |
 | `ScrollBox::position()`/`scroll_to(Point)` | `scroll_position()`/`set_scroll_position(Point)` |
 | `BandDragPhase`, `BandEvent`, `ToolButtonStyle`, `HoverHint`, `TextRotation` (public exports) | Internal (no longer public) |

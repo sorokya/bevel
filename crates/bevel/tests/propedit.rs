@@ -296,7 +296,7 @@ fn color_dialog_picks_a_basic_swatch() {
 }
 
 #[test]
-fn color_dialog_defines_and_adds_a_custom_colour() {
+fn color_dialog_defines_and_adds_a_custom_color() {
     let mut h = color_app();
     let rect = color_dialog_rect(&h);
     // Define Custom Colors >> reveals the spectrum.
@@ -322,7 +322,7 @@ fn color_dialog_defines_and_adds_a_custom_colour() {
 }
 
 #[test]
-fn colour_spectrum_adjacent_columns_stay_continuous() {
+fn color_spectrum_adjacent_columns_stay_continuous() {
     let mut h = color_app();
     let rect = color_dialog_rect(&h);
     h.click(Point::new(rect.x + 8 + 71, rect.y + 184 + 10));
@@ -502,7 +502,7 @@ fn defaults_mark_changed_rows_bold() {
 }
 
 #[test]
-fn colour_and_font_rows_activate_their_dialogs() {
+fn color_and_font_rows_activate_their_dialogs() {
     let mut h = grid_harness();
     let grid = h.app().grid;
     // Ctrl+Enter is Command+Enter on macOS, like the other editing shortcuts.

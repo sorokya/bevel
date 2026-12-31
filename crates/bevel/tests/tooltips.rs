@@ -294,7 +294,7 @@ fn snapshots_of_a_shown_tooltip_in_every_theme() {
 
 #[test]
 fn snapshot_of_a_tooltip_at_2x() {
-    let mut h = Harness::<Tooltips>::with_scale(400, 300, 2).expect("a GPU adapter");
+    let mut h = Harness::<Tooltips>::scaled(400, 300, 2).expect("a GPU adapter");
     let options = h.ui().tooltip_options();
     h.ui().set_tooltip_options(options.initial(Duration::ZERO));
     let at = point(&h, |app| app.hint);

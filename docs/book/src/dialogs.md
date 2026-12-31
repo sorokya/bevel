@@ -100,7 +100,7 @@ self.file = Some(FileDialog::open(
 match result {
     FileDialogResult::Open { path, .. } => self.open(ui, &path),
     FileDialogResult::Save { path, .. } => self.save(ui, &path),
-    FileDialogResult::Cancelled => {}
+    FileDialogResult::Canceled => {}
     FileDialogResult::Failed { message } => self.status(ui, &message),
 }
 ```
@@ -128,9 +128,9 @@ opening (as when it could not open), bevel opens its own dialog instead; on Linu
 treats the portal as unavailable and skips the system picker for the rest of the session.
 
 `FileDialogResult::Failed { message }` and `FolderDialogResult::Failed { message }` are
-separate from `Cancelled` and show a clear message box for errors such as a chosen path
+separate from `Canceled` and show a clear message box for errors such as a chosen path
 that is not valid UTF-8. rfd reports a failed system dialog the same as cancel, so cancel
-and system failure share `Cancelled`. Save asks before overwriting when the system does;
+and system failure share `Canceled`. Save asks before overwriting when the system does;
 if the platform did not add a missing filter extension, bevel adds it as before and asks
 before overwriting that resulting name.
 
@@ -167,7 +167,7 @@ self.folder = Some(FolderDialog::browse(
 // Later:
 match result {
     FolderDialogResult::Folder { path } => self.set_project_folder(ui, &path),
-    FolderDialogResult::Cancelled => {}
+    FolderDialogResult::Canceled => {}
     FolderDialogResult::Failed { message } => self.status(ui, &message),
 }
 ```

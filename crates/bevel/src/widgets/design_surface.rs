@@ -23,7 +23,7 @@
 //!     DesignSurface::new()
 //!         .align(bevel::Align::Client)
 //!         .form_caption("Form1")
-//!         .form_bounds(320, 200)
+//!         .form_size(320, 200)
 //!         .on_event(|event| event),
 //! );
 //! ui[surface].set_items(vec![
@@ -493,7 +493,7 @@ pub struct DesignCreate {
     /// The new item's rectangle.
     pub rect: Rect,
     /// True when the user clicked instead of dragging: `rect` is then the app's
-    /// [`creation_bounds`](DesignSurface::creation_bounds).
+    /// [`creation_size`](DesignSurface::creation_size).
     pub clicked: bool,
 }
 
@@ -851,13 +851,13 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// The designed form's client size in logical pixels; the frame is drawn around it.
-    pub fn form_bounds(mut self, width: i32, height: i32) -> Self {
+    pub fn form_size(mut self, width: i32, height: i32) -> Self {
         self.form = Size::new(width.max(16), height.max(16));
         self
     }
 
     /// Sets the designed form's client size, silently.
-    pub fn set_form_bounds(&mut self, width: i32, height: i32) {
+    pub fn set_form_size(&mut self, width: i32, height: i32) {
         self.form = Size::new(width.max(16), height.max(16));
         self.reflow_tray();
     }
@@ -1197,7 +1197,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// Whether the one-pixel grid is enabled.
-    pub fn is_pixel_grid(&self) -> bool {
+    pub fn has_pixel_grid(&self) -> bool {
         self.pixel_grid
     }
 
@@ -1218,7 +1218,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// Whether dragging and resizing round to the grid.
-    pub fn is_snap(&self) -> bool {
+    pub fn is_snapping(&self) -> bool {
         self.snap
     }
 
@@ -1269,13 +1269,13 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// The size a click (rather than a drag) gives a new component.
-    pub fn creation_bounds(mut self, width: i32, height: i32) -> Self {
+    pub fn creation_size(mut self, width: i32, height: i32) -> Self {
         self.creation_size = Size::new(width.max(1), height.max(1));
         self
     }
 
     /// Sets the size a click (rather than a drag) gives a new component.
-    pub fn set_creation_bounds(&mut self, width: i32, height: i32) {
+    pub fn set_creation_size(&mut self, width: i32, height: i32) {
         self.creation_size = Size::new(width.max(1), height.max(1));
     }
 
@@ -3537,7 +3537,7 @@ mod tests {
     }
 
     #[test]
-    fn align_edges_and_centres_use_the_primary_item() {
+    fn align_edges_and_centers_use_the_primary_item() {
         let items = pairs();
         let selection = selection();
         let primary = Rect::new(40, 150, 20, 10);

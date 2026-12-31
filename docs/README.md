@@ -7,6 +7,6 @@
 - [testing.md](testing.md): the test layers, commands, snapshots, browser tests, desktop tests and reference VMs.
 - [performance.md](performance.md): performance targets, how to measure and the current numbers.
 - [book/src/SUMMARY.md](book/src/SUMMARY.md): the user guide (mdBook layout).
-- [api-review.md](api-review.md): the public API naming survey.
+- [api-conventions.md](api-conventions.md): the public API rules, examples and exceptions; [CHANGELOG.md](../CHANGELOG.md) lists the pre-0.1.0 renames.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for building, testing and proposing a change.

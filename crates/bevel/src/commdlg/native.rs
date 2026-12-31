@@ -120,7 +120,7 @@ pub enum PickerOutcome {
     /// The user chose a path.
     Picked(PathBuf),
     /// The user canceled or closed the picker.
-    Cancelled,
+    Canceled,
     /// The picker could not give a usable answer.
     Failed(String),
 }
@@ -133,7 +133,7 @@ pub type PickerFuture = Pin<Box<dyn Future<Output = PickerOutcome> + Send>>;
 pub trait PickerBackend: 'static {
     /// Whether the system picker can open in this environment. When false, bevel falls back
     /// to its own dialog.
-    fn available(&self) -> bool {
+    fn is_available(&self) -> bool {
         true
     }
 
@@ -261,7 +261,7 @@ impl FakePicker {
 }
 
 impl PickerBackend for FakePicker {
-    fn available(&self) -> bool {
+    fn is_available(&self) -> bool {
         self.state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -322,7 +322,7 @@ impl SystemPicker {
 }
 
 impl PickerBackend for SystemPicker {
-    fn available(&self) -> bool {
+    fn is_available(&self) -> bool {
         true
     }
 
@@ -340,7 +340,7 @@ impl PickerBackend for SystemPicker {
                 Box::pin(async move {
                     match future.await {
                         Some(file) => PickerOutcome::Picked(file.path().to_path_buf()),
-                        None => PickerOutcome::Cancelled,
+                        None => PickerOutcome::Canceled,
                     }
                 })
             }
@@ -349,7 +349,7 @@ impl PickerBackend for SystemPicker {
                 Box::pin(async move {
                     match future.await {
                         Some(file) => PickerOutcome::Picked(file.path().to_path_buf()),
-                        None => PickerOutcome::Cancelled,
+                        None => PickerOutcome::Canceled,
                     }
                 })
             }
@@ -358,7 +358,7 @@ impl PickerBackend for SystemPicker {
                 Box::pin(async move {
                     match future.await {
                         Some(folder) => PickerOutcome::Picked(folder.path().to_path_buf()),
-                        None => PickerOutcome::Cancelled,
+                        None => PickerOutcome::Canceled,
                     }
                 })
             }
@@ -665,7 +665,7 @@ impl<M: Send + 'static> Ui<M> {
         }
         let parent = self.native_parent(owner);
         match &self.native_pickers.backend {
-            Some(backend) => backend.available(),
+            Some(backend) => backend.is_available(),
             None => system_available(parent.as_ref()),
         }
     }
@@ -839,7 +839,7 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
-    /// Abandons the system picker waiting on `form`, delivering `Cancelled` to its result
+    /// Abandons the system picker waiting on `form`, delivering `Canceled` to its result
     /// callback and ignoring the picker's late answer. Returns whether one was waiting.
     pub(crate) fn cancel_native_picker(&mut self, form: FormId) -> bool {
         let Some(active) = self.native_pickers.active.take() else {
@@ -853,10 +853,10 @@ impl<M: Send + 'static> Ui<M> {
         let token = active.token;
         match active.state {
             NativePickerState::File(state) => {
-                self.finish_native_file(token, &state, FileDialogResult::Cancelled);
+                self.finish_native_file(token, &state, FileDialogResult::Canceled);
             }
             NativePickerState::Folder(state) => {
-                self.finish_native_folder(token, &state, FolderDialogResult::Cancelled);
+                self.finish_native_folder(token, &state, FolderDialogResult::Canceled);
             }
         }
         true
@@ -947,7 +947,7 @@ impl<M: Send + 'static> Ui<M> {
         outcome: PickerOutcome,
     ) {
         match outcome {
-            PickerOutcome::Cancelled => {
+            PickerOutcome::Canceled => {
                 if self.quick_cancel_needs_fallback(state.borrow().started) {
                     #[cfg(target_os = "linux")]
                     {
@@ -972,7 +972,7 @@ impl<M: Send + 'static> Ui<M> {
                     }
                     return;
                 }
-                self.finish_native_file(token, &state, FileDialogResult::Cancelled);
+                self.finish_native_file(token, &state, FileDialogResult::Canceled);
             }
             PickerOutcome::Failed(message) => {
                 let file_state = state.borrow();
@@ -1084,7 +1084,7 @@ impl<M: Send + 'static> Ui<M> {
     ) {
         let owner = state.borrow().owner;
         match outcome {
-            PickerOutcome::Cancelled => {
+            PickerOutcome::Canceled => {
                 if self.quick_cancel_needs_fallback(state.borrow().started) {
                     #[cfg(target_os = "linux")]
                     {
@@ -1109,7 +1109,7 @@ impl<M: Send + 'static> Ui<M> {
                     }
                     return;
                 }
-                self.finish_native_folder(token, &state, FolderDialogResult::Cancelled);
+                self.finish_native_folder(token, &state, FolderDialogResult::Canceled);
             }
             PickerOutcome::Failed(message) => {
                 let title = self.strings.file_dialog.browse_folder.as_ref().to_owned();
@@ -1160,7 +1160,7 @@ impl<M: Send + 'static> Ui<M> {
                 file_state.pending.take()
             } else {
                 file_state.pending = None;
-                Some(FileDialogResult::Cancelled)
+                Some(FileDialogResult::Canceled)
             };
             (token, pending)
         };

@@ -466,7 +466,7 @@ fn build_document(
                 DesignSurface::new()
                     .auto_size(true)
                     .form_caption(&dialog.caption)
-                    .form_bounds(dialog.width, dialog.height)
+                    .form_size(dialog.width, dialog.height)
                     .with_grid(Some(8))
                     .snap(true)
                     .guides(false)
@@ -1558,7 +1558,7 @@ impl ResourceEditor {
                 self.tool = Some(kind);
                 let (width, height) = kind.creation_size();
                 if let Some(surface) = self.surface(index) {
-                    ui[surface].set_creation_bounds(width, height);
+                    ui[surface].set_creation_size(width, height);
                     ui[surface].set_creating(true);
                 }
                 self.message = format!("Click or drag to place a {}", kind.name());
@@ -1670,7 +1670,7 @@ impl ResourceEditor {
                     Err(error) => self.message = format!("Cannot save {path}: {error}"),
                 }
             }
-            FileDialogResult::Cancelled => self.message = "File dialog canceled".to_owned(),
+            FileDialogResult::Canceled => self.message = "File dialog canceled".to_owned(),
             FileDialogResult::Failed { message } => self.message = message,
             _ => {}
         }

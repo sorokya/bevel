@@ -591,6 +591,10 @@ impl ListCore {
 /// Give it rows with [`items`](Self::items), or let the app produce them on demand with
 /// [`virtual_rows`](Self::virtual_rows): only the visible rows are asked for, so a list can
 /// hold millions.
+///
+/// `ListBox<M>` is generic over the app's message type `M`; a stored handle is
+/// `Handle<ListBox<Msg>>`.
+#[doc(alias = "Listbox")]
 pub struct ListBox<M> {
     base: Base,
     core: ListCore,
@@ -795,6 +799,7 @@ impl<M: 'static> ListBox<M> {
     }
 
     /// The selected row (the first one in a multi-select list).
+    #[doc(alias = "ItemIndex")]
     pub fn selected(&self) -> Option<usize> {
         self.core.selection()
     }
@@ -805,6 +810,7 @@ impl<M: 'static> ListBox<M> {
     }
 
     /// Selects `row` alone (or nothing) and scrolls to it, without sending a message.
+    #[doc(alias = "ItemIndex")]
     pub fn set_selected(&mut self, row: Option<usize>) {
         let row = row.filter(|r| *r < self.core.len());
         self.core.select(row);

@@ -422,6 +422,12 @@ pub(crate) fn text_context_menu_items<M>(
 /// Typing, selection with the mouse and keyboard, the clipboard (Ctrl+X/C/V, Shift+Del,
 /// Ctrl+Ins, Shift+Ins) and single-level undo (Ctrl+Z, which redoes when pressed again) work
 /// as in a Win32 edit control. Tabbing into an edit box selects its text.
+///
+/// `Edit<M>` is generic over the app's message type `M`; when storing a handle in app
+/// state, write `Handle<Edit<Msg>>` (the builder infers it when added to a form).
+#[doc(alias = "textbox")]
+#[doc(alias = "TextBox")]
+#[doc(alias = "TEdit")]
 pub struct Edit<M> {
     base: Base,
     text: EditText,

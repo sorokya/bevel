@@ -242,7 +242,7 @@ fn mark_center(h: &mut Harness<App>, line: usize) -> Point {
 }
 
 #[test]
-fn f5_and_a_gutter_click_toggle_a_mark_and_its_line_colour() {
+fn f5_and_a_gutter_click_toggle_a_mark_and_its_line_color() {
     let mut h = harness();
     h.render();
     let memo = h.app().memo;

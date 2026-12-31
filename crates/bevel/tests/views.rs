@@ -476,7 +476,7 @@ impl Application for SubitemIcons {
 }
 
 #[test]
-fn subitem_icons_centre_alone_and_keep_their_pixels_with_text() {
+fn subitem_icons_center_alone_and_keep_their_pixels_with_text() {
     let mut h = Harness::<SubitemIcons>::new(340, 240).expect("a GPU adapter");
     let image = h.render();
     let border = h.ui().theme_metrics().field_border.max(0);

@@ -400,6 +400,7 @@ impl<M: 'static> TreeView<M> {
 
     /// Sends `message(node)` when the user single-clicks a node's label (including the
     /// first press of a double-click, before [`on_activate`](Self::on_activate)).
+    #[doc(alias = "OnClick")]
     pub fn on_click(mut self, message: impl Fn(NodeId) -> M + 'static) -> Self {
         self.on_click = Some(Box::new(message));
         self

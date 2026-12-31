@@ -125,7 +125,7 @@ fn dark_scheme_list_group_headings_meet_contrast() {
 }
 
 #[test]
-fn light_scheme_list_group_headings_keep_their_colour() {
+fn light_scheme_list_group_headings_keep_their_color() {
     let scheme: Scheme = Theme::classic().scheme("Windows Standard").unwrap().clone();
     assert_eq!(scheme.highlight, bevel::Color::rgb(0x0a246a));
 }

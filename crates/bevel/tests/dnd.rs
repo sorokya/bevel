@@ -180,11 +180,11 @@ fn start_list_drag(h: &mut Harness<App>, dx: i32) -> Point {
 fn drag_starts_only_past_the_win32_threshold() {
     let mut h = harness();
     let to = start_list_drag(&mut h, 4);
-    assert!(!h.drag_active(), "4 px is still a click");
+    assert!(!h.is_dragging(), "4 px is still a click");
     h.pointer_move(Point::new(to.x + 1, to.y));
-    assert!(h.drag_active(), "5 px starts the drag");
+    assert!(h.is_dragging(), "5 px starts the drag");
     h.press_key(Key::Escape, Modifiers::NONE);
-    assert!(!h.drag_active(), "Esc cancels");
+    assert!(!h.is_dragging(), "Esc cancels");
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn a_list_row_drops_its_payload_on_a_tree_node() {
     h.pointer_move(over);
     assert_eq!(h.drag_effect(), DropEffect::Move);
     h.pointer_up();
-    assert!(!h.drag_active());
+    assert!(!h.is_dragging());
     assert_eq!(h.app().drops.len(), 1);
     assert_eq!(h.app().drops[0].0, vec![0]);
     assert_eq!(h.app().drops[0].1, h.app().root);
@@ -223,7 +223,7 @@ fn esc_cancels_a_drag_without_dropping() {
     let rect = h.widget_rect(tree).unwrap();
     h.pointer_move(Point::new(rect.x + 30, rect.y + 10));
     h.press_key(Key::Escape, Modifiers::NONE);
-    assert!(!h.drag_active());
+    assert!(!h.is_dragging());
     h.pointer_up();
     assert!(h.app().drops.is_empty());
 }

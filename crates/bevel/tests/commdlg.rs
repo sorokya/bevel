@@ -260,7 +260,7 @@ macro_rules! dialog_app {
                         dialogs.messages.push(match &result {
                             FileDialogResult::Open { path, .. } => format!("open {path}"),
                             FileDialogResult::Save { path, .. } => format!("save {path}"),
-                            FileDialogResult::Cancelled => "canceled".to_owned(),
+                            FileDialogResult::Canceled => "canceled".to_owned(),
                             FileDialogResult::Failed { message } => format!("failed {message}"),
                             _ => String::new(),
                         });
@@ -278,7 +278,7 @@ macro_rules! dialog_app {
                     Msg::FolderResult(result) => {
                         dialogs.messages.push(match &result {
                             FolderDialogResult::Folder { path } => format!("folder {path}"),
-                            FolderDialogResult::Cancelled => "canceled".to_owned(),
+                            FolderDialogResult::Canceled => "canceled".to_owned(),
                             FolderDialogResult::Failed { message } => format!("failed {message}"),
                             _ => String::new(),
                         });
@@ -440,7 +440,7 @@ fn folder_dialog_creates_and_selects_a_new_folder_and_cancels() {
     h.press_key(Key::Escape, Modifiers::NONE);
     assert_eq!(
         h.app().dialogs.folder_results,
-        [FolderDialogResult::Cancelled]
+        [FolderDialogResult::Canceled]
     );
     assert!(h.app().dialogs.folder.is_none());
 }
@@ -623,7 +623,7 @@ fn open_as_read_only_and_escape_cancel() {
     let mut h = harness::<ClassicDialogs>();
     h.send(Msg::ShowOpen);
     h.press_key(Key::Escape, Modifiers::NONE);
-    assert_eq!(h.app().dialogs.results, [FileDialogResult::Cancelled]);
+    assert_eq!(h.app().dialogs.results, [FileDialogResult::Canceled]);
     assert!(h.app().dialogs.file.is_none());
 }
 

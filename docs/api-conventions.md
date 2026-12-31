@@ -10,13 +10,15 @@ item. Renames are hard renames, not deprecated aliases: bevel is pre-1.0.
   variants. Example: `Image::from_png(bytes)?`, `ProgressBar::horizontal()`,
   `Theme::classic()`, `Theme::try_xp()?`.
 - **Builders, getters and setters.** Builders consume `self` and use the bare noun or
-  adjective; runtime setters are silent `set_<noun>(value)`; getters are the bare noun, or
-  `is_<noun>()` for booleans and `has_<noun>()` for content/children. If a builder and a
-  getter want the same bare noun, the getter keeps it and the builder takes `with_<noun>`.
-  Example: `label.caption()`, `Label::new("").with_tooltip(...)`, `check.is_checked()`,
-  `check.set_checked(true)`, `panel.with_caption("...")`.
+  adjective; runtime setters are silent `set_<noun>(value)`; getters are the bare noun, and
+  booleans must read as a sentence: `is_` before an adjective or participle, `has_` before a
+  thing. If a builder and a getter want the same bare noun, the getter keeps it and the
+  builder takes `with_<noun>`. Example: `label.caption()`,
+  `Label::new("").with_tooltip(...)`, `check.is_checked()`, `check.set_checked(true)`,
+  `panel.with_caption("...")`; `memo.has_word_wrap()`, `memo.has_line_numbers()`,
+  `surface.has_pixel_grid()`, `surface.is_snapping()`, `grid.has_visible_description()`.
 - **No suffix workarounds.** There is no public `get_*`, `_value`, or `_on` getter. Example:
-  `spin.value()`, `memo.is_word_wrap()`, `scrollbar.position()`, `dock.dirty_marker()`.
+  `spin.value()`, `memo.has_word_wrap()`, `scrollbar.position()`, `dock.dirty_marker()`.
 - **Events.** Zero-argument events take the message directly, `on_click(M) where M: Clone`.
   Events that carry a value take `impl Fn(T) -> M + 'static`. A computed zero-argument
   message uses the `_with` builder, `on_click_with(impl Fn() -> M + 'static)`. Callbacks are
@@ -55,12 +57,14 @@ item. Renames are hard renames, not deprecated aliases: bevel is pre-1.0.
   methods and typed `impl Fn(ResultType) -> M + 'static` callbacks. Modal dialogs return
   `FormId`; modeless controllers return a value with `.form()`. Example:
   `ui.message_dialog(...)` and `FileDialog::open(ui, owner, FileDialogOptions::new().caption("Open"), fs, Msg::Action, Msg::Result)`.
-- **Geometry.** Widget and form rectangles use `bounds(x, y, width, height)` /
-  `set_bounds`; forms use `FormBuilder::bounds` / `Ui::set_form_bounds(form, x, y, w, h)`.
-  Scalar range controls use `position(i32)` / `set_position(i32)`;
-  `ScrollBox` uses `scroll_position()` / `set_scroll_position(Point)`. Example:
-  `ui.form().bounds(0, 0, 640, 480)` and
-  `ui.set_form_bounds(form, 0, 0, 640, 480)`.
+- **Geometry.** `bounds` means position and size; `size` means size only. Widget and form
+  rectangles use `bounds(x, y, width, height)` / `set_bounds`; forms use
+  `FormBuilder::bounds` / `Ui::set_form_bounds(form, x, y, w, h)` and their size-only
+  shorthands `FormBuilder::size` / `Ui::set_form_size(form, w, h)`. `DesignSurface` uses
+  `form_size`/`set_form_size` and `creation_size`/`set_creation_size`. Scalar range controls
+  use `position(i32)` / `set_position(i32)`; `ScrollBox` uses `scroll_position()` /
+  `set_scroll_position(Point)`. Example: `ui.form().bounds(0, 0, 640, 480)`,
+  `ui.set_form_bounds(form, 0, 0, 640, 480)` and `ui.set_form_size(form, 640, 480)`.
 - **Generic `M`.** `M` appears only on types that actually emit messages (stored callbacks or
   message-carrying menus). Non-message widgets and the menu painter stay non-generic.
   Example: `Handle<Label>`, `Handle<ListView<Msg>>`, `Handle<MenuBarPreview>` with
@@ -71,6 +75,8 @@ item. Renames are hard renames, not deprecated aliases: bevel is pre-1.0.
   weekdays, styles with a fixed set) are not marked. Example:
   `TooltipOptions::default().initial(delay).max_width(320)`;
   `Error::new(ErrorKind::Io, "message")`.
+- **Spelling.** Public names use American spelling (`Center`, `Canceled`, `color`), even
+  where an older saved file keeps its original spelling.
 - **Privacy.** Internal helpers stay `pub(crate)` (or `#[doc(hidden)]` only when a
   workspace tool needs them); apps use the documented root and module surface.
 
@@ -78,8 +84,6 @@ item. Renames are hard renames, not deprecated aliases: bevel is pre-1.0.
 
 These remain on purpose, with their reasons:
 
-- `Harness::with_scale(width, height, scale)` is a named constructor for a scaled headless
-  desktop (a second constructor rather than a builder).
 - `Image::with_color_key`, `Image::with_auto_color_key` and `Font::with_fallback_symbols`
   return a derived copy (`with ...` reads as "a copy with this property"); no getter owns
   the bare noun, and they are transformations, not builders of an existing value.
@@ -91,10 +95,6 @@ These remain on purpose, with their reasons:
   `MenuItem` has no bitmap image content, so `image` is not ambiguous there.
 - `ProgressBar::step_by(delta)` and `step_it()` are actions (VCL `StepBy`/`StepIt`), not
   scalar position getters/setters.
-- `DesignSurface::form_bounds(width, height)` / `set_form_bounds(width, height)` and
-  `creation_bounds(width, height)` / `set_creation_bounds(width, height)` take only a size:
-  the designed form sits at the surface origin and the creation value is a default size, so
-  there is no position to carry.
 - `PropertyRow::default_value` is a noun phrase (a builder setting the value a property
   resets to), not a suffixed getter.
 - `PropertyRow::display_text` is the formatted value text; the bare `text` constructor owns

@@ -276,7 +276,7 @@ fn flat_menu_shadow_starts_below_the_popup_top() {
 
 #[test]
 fn flat_menu_shadow_starts_below_the_popup_top_at_two_times() {
-    let mut h = Harness::<FlatMenu>::with_scale(360, 260, 2).expect("a GPU adapter");
+    let mut h = Harness::<FlatMenu>::scaled(360, 260, 2).expect("a GPU adapter");
     assert_shadow_starts_below_the_top(&mut h);
 }
 
@@ -310,7 +310,7 @@ fn flat_menu_checks_disabled_items_and_radios() {
 
 #[test]
 fn flat_menu_is_drawn_at_two_times() {
-    let mut h = Harness::<FlatMenu>::with_scale(360, 260, 2).expect("a GPU adapter");
+    let mut h = Harness::<FlatMenu>::scaled(360, 260, 2).expect("a GPU adapter");
     h.press_key(Key::Alt, Modifiers::NONE);
     h.press_key(Key::Down, Modifiers::NONE);
     h.assert_snapshot("flat_menu_file_2x");

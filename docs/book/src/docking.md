@@ -112,7 +112,7 @@ tab of a group collapses the split. `DockPanel::tab_pinned(true)` (or
 their group, show a pin marker, keep their relative order while dragging, and can never be
 previews (pinning a preview promotes it). The split, group membership, active tabs and
 pinned flags round-trip through `DockLayout` and `DockPanelLayout::pinned` (with
-`DockGroupLayout` entries for `DockSide::Centre` carrying the group weights).
+`DockGroupLayout` entries for `DockSide::Center` carrying the group weights).
 
 ## Auto-hide flyouts
 

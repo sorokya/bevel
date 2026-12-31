@@ -1163,7 +1163,7 @@ mod tests {
     }
 
     #[test]
-    fn render_line_matches_the_measured_cell_and_carries_colour() {
+    fn render_line_matches_the_measured_cell_and_carries_color() {
         let font = Font::from_bytes(&font::tests::tiny_font_bytes()).unwrap();
         let color = Color::rgb(0x123456);
         let image = font.render_line("AA", 8, false, color);

@@ -152,6 +152,8 @@ impl<M: Send + 'static> Ui<M> {
     /// `on_result` with the button chosen. The box sizes itself to its text and is centered
     /// on the screen; the first button is the default, and Esc and the close button give
     /// [`MessageButtons::cancel`].
+    #[doc(alias = "MessageBox")]
+    #[doc(alias = "message_box")]
     pub fn message_dialog(
         &mut self,
         owner: FormId,

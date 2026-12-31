@@ -165,7 +165,7 @@ Apps keep writing 96-DPI coordinates. Canvas and Viewport receive logical sizes;
 The headless harness can test at 2×:
 
 ```rust,ignore
-let mut harness = Harness::<App>::with_scale(320, 240, 2).expect("a GPU adapter");
+let mut harness = Harness::<App>::scaled(320, 240, 2).expect("a GPU adapter");
 ```
 
 Next: [background work](background.md).

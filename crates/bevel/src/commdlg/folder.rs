@@ -62,6 +62,7 @@ impl FolderDialogOptions {
     }
 
     /// Sets the dialog's caption.
+    #[doc(alias = "title")]
     pub fn caption(mut self, caption: impl Into<String>) -> Self {
         self.caption = caption.into();
         self
@@ -122,7 +123,7 @@ pub enum FolderDialogResult {
         path: String,
     },
     /// The dialog was canceled or closed.
-    Cancelled,
+    Canceled,
     /// The picker could not give a usable answer (for example a path that is not valid
     /// Unicode), or the system picker failed. Cancel is separate.
     Failed {
@@ -221,7 +222,7 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
             .help(true);
         let result = Rc::new(result);
         let cancel_result = result.clone();
-        form = form.on_result(move |_| cancel_result(FolderDialogResult::Cancelled));
+        form = form.on_result(move |_| cancel_result(FolderDialogResult::Canceled));
 
         form.add(
             Label::new(file_strings.look_in.as_ref())
@@ -446,7 +447,7 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
             FolderDialogAction::Accept => self.accept(ui),
             FolderDialogAction::Cancel => {
                 ui.close(self.form);
-                let message = (self.result)(FolderDialogResult::Cancelled);
+                let message = (self.result)(FolderDialogResult::Canceled);
                 ui.sender().send(message);
             }
             FolderDialogAction::Noop => {}

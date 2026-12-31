@@ -68,12 +68,12 @@ pub struct Screenshot {
 impl<A: Application> Harness<A> {
     /// Starts the app on a `width × height` logical-pixel desktop at scale 1.
     pub fn new(width: u32, height: u32) -> Result<Self, Error> {
-        Self::with_scale(width, height, 1)
+        Self::scaled(width, height, 1)
     }
 
     /// Starts the app on a `width × height` logical-pixel desktop drawn at a whole-number
     /// `scale` (DESIGN.md §8).
-    pub fn with_scale(width: u32, height: u32, scale: u32) -> Result<Self, Error> {
+    pub fn scaled(width: u32, height: u32, scale: u32) -> Result<Self, Error> {
         let scale = scale.max(1);
         let mut runner = Runner::<A>::new(None, Mode::Headless, Rc::new(RefCell::new(None)));
         let window = WindowId::from_raw(1);
@@ -408,7 +408,7 @@ impl<A: Application> Harness<A> {
     }
 
     /// Sends a pinch gesture event at `point` with an explicit phase (`Started`, `Moved`,
-    /// `Ended` or `Cancelled`).
+    /// `Ended` or `Canceled`).
     pub fn pinch_gesture(&mut self, point: Point, delta: f64, phase: crate::input::GesturePhase) {
         self.pointer_move(point);
         self.runner.zoom(self.window, delta, phase);
@@ -520,7 +520,7 @@ impl<A: Application> Harness<A> {
 
     /// Whether the active form's focused widget blinks a caret: false when the focus is
     /// elsewhere or the window is not active.
-    pub fn caret_blinking(&self) -> bool {
+    pub fn is_caret_blinking(&self) -> bool {
         self.runner.caret_window().is_some()
     }
 
@@ -877,7 +877,7 @@ impl<A: Application> Harness<A> {
     }
 
     /// Whether an in-app drag is under way.
-    pub fn drag_active(&self) -> bool {
+    pub fn is_dragging(&self) -> bool {
         self.runner.ui.drag_active()
     }
 

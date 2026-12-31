@@ -641,7 +641,7 @@ impl Gallery {
                     }
                 }
             }
-            FileDialogResult::Cancelled => {
+            FileDialogResult::Canceled => {
                 ui[self.status].set_caption("File dialog canceled");
             }
             FileDialogResult::Failed { message } => {
@@ -1356,7 +1356,7 @@ mod tests {
     /// the desktop-drive screenshot comparison (see docs/themes.md).
     #[test]
     fn classic_colors_are_exact_in_offscreen_readback() {
-        let mut h = Harness::<Gallery>::with_scale(740, 420, 2).expect("a GPU adapter");
+        let mut h = Harness::<Gallery>::scaled(740, 420, 2).expect("a GPU adapter");
         let image = h.render();
         let has = |rgb: [u8; 3]| {
             image

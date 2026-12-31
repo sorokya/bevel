@@ -38,7 +38,7 @@ impl Application for Design {
             DesignSurface::new()
                 .bounds(8, 8, 520, 420)
                 .form_caption("Form1")
-                .form_bounds(FORM.0, FORM.1)
+                .form_size(FORM.0, FORM.1)
                 .on_event(|event| event),
         );
         ui[surface].set_items(surface_items());
@@ -324,7 +324,7 @@ fn delete_clears_the_selection_and_reports_the_ids() {
 fn palette_creation_uses_the_default_size_for_a_click() {
     let mut h = harness();
     let surface = h.app().surface;
-    h.ui()[surface].set_creation_bounds(60, 24);
+    h.ui()[surface].set_creation_size(60, 24);
     h.ui()[surface].set_creating(true);
     let origin = client_origin(&mut h);
     let point = local_point(&h, Point::new(origin.x + 27, origin.y + 27));
@@ -372,7 +372,7 @@ impl Application for ScrollDesign {
             scroll,
             DesignSurface::new()
                 .auto_size(true)
-                .form_bounds(600, 500)
+                .form_size(600, 500)
                 .form_caption("BigForm")
                 .on_event(|event| event),
         );
@@ -499,7 +499,7 @@ impl Application for SmallScrollDesign {
             scroll,
             DesignSurface::new()
                 .auto_size(true)
-                .form_bounds(80, 60)
+                .form_size(80, 60)
                 .form_caption("SmallForm")
                 .on_event(|event| event),
         );
@@ -794,7 +794,7 @@ fn bare_form_paints_a_hard_pixel_background_at_zoom() {
     )
     .unwrap();
     h.ui()[surface].set_bare(true);
-    h.ui()[surface].set_form_bounds(16, 16);
+    h.ui()[surface].set_form_size(16, 16);
     h.ui()[surface].set_background(Some(image));
     h.ui()[surface].set_items(Vec::new());
     h.ui()[surface].set_zoom(4);
@@ -827,7 +827,7 @@ fn fractional_zoom_area_averages_the_background_while_whole_zoom_stays_exact() {
     }
     let image = bevel::Image::from_rgba(4, 4, rgba).unwrap();
     h.ui()[surface].set_bare(true);
-    h.ui()[surface].set_form_bounds(4, 4);
+    h.ui()[surface].set_form_size(4, 4);
     h.ui()[surface].set_view_offset(Point::default());
     h.ui()[surface].set_background(Some(image));
     h.ui()[surface].set_items(Vec::new());
@@ -862,7 +862,7 @@ fn the_pixel_grid_is_off_by_default_and_thin_only_from_6x() {
     let surface = h.app().surface;
     let face = h.ui().scheme().button_face;
     h.ui()[surface].set_bare(true);
-    h.ui()[surface].set_form_bounds(16, 16);
+    h.ui()[surface].set_form_size(16, 16);
     h.ui()[surface].set_items(Vec::new());
     h.ui()[surface].set_zoom(6);
     let origin = surface_rect(&h).origin();
@@ -873,7 +873,7 @@ fn the_pixel_grid_is_off_by_default_and_thin_only_from_6x() {
         let i = ((sy * image.width as i32 + sx) * 4) as usize;
         (image.pixels[i], image.pixels[i + 1], image.pixels[i + 2])
     };
-    assert!(!h.ui()[surface].is_pixel_grid());
+    assert!(!h.ui()[surface].has_pixel_grid());
     // Off by default: a logical pixel boundary (x = 6 at 6×) stays plain face.
     assert_eq!(pixel(&mut h, 6, 7), (face.r, face.g, face.b));
     // Below 6× the option still draws nothing.
@@ -948,7 +948,7 @@ fn fit_and_scroll_to_adjust_the_view() {
                 DesignSurface::new()
                     .bounds(0, 0, 480, 360)
                     .bare(true)
-                    .form_bounds(100, 80)
+                    .form_size(100, 80)
                     .on_event(|event| event),
             );
             ui[surface].set_items(vec![DesignItem::component(

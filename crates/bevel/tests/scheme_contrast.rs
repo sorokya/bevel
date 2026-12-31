@@ -130,7 +130,7 @@ fn built_in_schemes_meet_the_contrast_bar_or_are_known_light_exceptions() {
 }
 
 #[test]
-fn dark_schemes_have_fitting_link_error_gray_and_info_colours() {
+fn dark_schemes_have_fitting_link_error_gray_and_info_colors() {
     for (_theme, scheme) in builtin_schemes() {
         if !scheme.is_dark() {
             continue;
