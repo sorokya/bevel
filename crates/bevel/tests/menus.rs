@@ -253,7 +253,7 @@ fn moving_into_the_submenu_cancels_the_delayed_close() {
     h.pointer_move(exit_item());
     h.run_timers_after(std::time::Duration::from_millis(200));
 
-    // Into the submenu: the pending close is cancelled, even long after the delay.
+    // Into the submenu: the pending close is canceled, even long after the delay.
     h.pointer_move(Point::new(180, recent.y + 17));
     h.run_timers_after(std::time::Duration::from_secs(1));
     assert_eq!(

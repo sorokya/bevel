@@ -82,4 +82,4 @@ cargo xtask web-test --project=chromium-2x
 The specs live in `tests/web/`; they load the built examples, drive them and compare
 screenshots. See `docs/testing.md` for the full matrix.
 
-Next: [behaviour and look references](references.md).
+Next: [behavior and look references](references.md).

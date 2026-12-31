@@ -1,4 +1,4 @@
-//! Menus (docs/milestones/M2.md item 4): a form's menu bar and popup (context) menus.
+//! Menus: a form's menu bar and popup (context) menus.
 //!
 //! Menus are plain data the app builds ([`Menu`], [`MenuItem`]) and hands to the UI with
 //! [`FormBuilder::menu`](crate::FormBuilder::menu), [`Ui::set_menu`] or [`Ui::popup_menu`].
@@ -474,7 +474,7 @@ impl fmt::Display for Shortcut {
 }
 
 // --- Geometry (Classic, 8-point MS Sans Serif) ----------------------------------------------
-// Measured on Windows 98 screenshots; see docs/milestones/M2.md.
+// Measured on Windows 98 screenshots; see docs/themes.md.
 
 /// A popup menu's frame: a raised edge and one pixel of face.
 pub(crate) const POPUP_BORDER: i32 = 3;

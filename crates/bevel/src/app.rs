@@ -115,8 +115,13 @@ pub struct Ui<M> {
     /// Fonts supplied for theme font families, e.g. `"bevel XP Sans"`. The app's `font`
     /// remains the fallback when a theme asks for a family that is not here.
     pub(crate) theme_fonts: Vec<(String, Font)>,
+    /// Set by `set_font` or `set_theme_font`: the app supplies its own fonts, so the
+    /// bundled defaults stay out of the way and keep today's fallback behaviour.
+    app_fonts: bool,
     /// Font families already warned about; a missing face logs once, never per frame.
     warned_fonts: HashSet<String>,
+    /// Whether the "no font is available" warning was logged.
+    warned_no_font: bool,
     /// How many missing-font warnings have been logged (tests only).
     #[cfg(all(test, not(target_arch = "wasm32")))]
     font_warnings: u64,
@@ -195,7 +200,7 @@ pub struct Ui<M> {
     pub(crate) menu_button_hover: Option<(FormId, usize)>,
     /// Where a dragged splitter would go, in its form's client coordinates.
     pub(crate) drag_bar: Option<(FormId, Rect)>,
-    /// Esc cancelled the splitter drag in progress.
+    /// Esc canceled the splitter drag in progress.
     pub(crate) drag_cancelled: bool,
     /// The app's timers (`set_timer`).
     pub(crate) app_timers: SlotMap<TimerId, AppTimer<M>>,
@@ -229,6 +234,9 @@ pub(crate) struct AppTimer<M> {
 
 /// The shortest timer interval, as in Win32 (`USER_TIMER_MINIMUM`).
 const TIMER_MINIMUM: web_time::Duration = web_time::Duration::from_millis(10);
+
+/// The bundled monospace role's point size: Courier New's 10 pt document default.
+pub(crate) const MONO_POINT_SIZE: u16 = 10;
 
 pub(crate) struct WidgetEntry<M> {
     pub form: FormId,
@@ -525,7 +533,9 @@ impl<M: Send + 'static> Ui<M> {
             theme: None,
             font: None,
             theme_fonts: Vec::new(),
+            app_fonts: false,
             warned_fonts: HashSet::new(),
+            warned_no_font: false,
             #[cfg(all(test, not(target_arch = "wasm32")))]
             font_warnings: 0,
             font_changed: false,
@@ -1033,7 +1043,7 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
-    /// The colour the theme's `role` names in the active scheme, or `classic` when the role
+    /// The color the theme's `role` names in the active scheme, or `classic` when the role
     /// names none.
     pub fn text_color(&self, role: crate::TextRole, classic: Color) -> Color {
         self.theme
@@ -1044,11 +1054,54 @@ impl<M: Send + 'static> Ui<M> {
 
     /// The font the theme's `role` asks for, or the app's default font when that family was
     /// not supplied (Classic face), as `set_theme_font` documents.
+    ///
+    /// With the default `bundled-fonts` feature, an app that sets no font gets the free
+    /// face for the active theme: Classic's UI/menu/caption face, XP's menu and caption
+    /// faces (with the free Classic face for its MS Sans Serif UI), and Vista's UI, menu and
+    /// caption faces. A runtime [`Ui::set_theme`] switches them with the theme. An app that
+    /// calls [`Ui::set_font`] or [`Ui::set_theme_font`] keeps the historical behaviour, and
+    /// with `default-features = false` nothing is bundled.
     pub fn font_for(&self, role: crate::TextRole) -> Option<&Font> {
-        self.theme
-            .as_ref()
-            .and_then(|theme| self.theme_font(theme.fonts().get(role).family.as_str()))
-            .or(self.font.as_ref())
+        if let Some(theme) = &self.theme
+            && let Some(font) = self.theme_font(theme.fonts().get(role).family.as_str())
+        {
+            return Some(font);
+        }
+        #[cfg(feature = "bundled-fonts")]
+        if !self.app_fonts {
+            return Some(crate::bundled::font_for(self.theme.as_ref(), role));
+        }
+        self.font.as_ref()
+    }
+
+    /// The bundled fixed-width face when the app set no fonts, or `None` when the app
+    /// supplies its own fonts or the feature is off (today's Memo fallback).
+    pub(crate) fn default_mono_font(&self) -> Option<&'static Font> {
+        #[cfg(feature = "bundled-fonts")]
+        {
+            if !self.app_fonts {
+                return Some(crate::bundled::mono(self.theme.as_ref()));
+            }
+        }
+        None
+    }
+
+    /// The face and point-size override a widget's `base` draws with. An explicit widget
+    /// font wins; a `Memo` with no explicit face gets the bundled monospace face at 10 pt
+    /// when the app set no fonts.
+    pub(crate) fn widget_font<'b>(
+        &self,
+        base: &'b crate::widget::Base,
+    ) -> (Option<&'b Font>, Option<u16>) {
+        if let Some(font) = &base.font {
+            return (Some(font), base.font_size);
+        }
+        if base.monospace
+            && let Some(font) = self.default_mono_font()
+        {
+            return (Some(font), Some(base.font_size.unwrap_or(MONO_POINT_SIZE)));
+        }
+        (None, base.font_size)
     }
 
     /// The UI face, for layout measurements.
@@ -1094,6 +1147,17 @@ impl<M: Send + 'static> Ui<M> {
             .into_iter()
             .map(|role| theme.fonts().get(role).family.clone())
             .filter(|family| self.theme_font(family).is_none())
+            .filter(|family| {
+                #[cfg(feature = "bundled-fonts")]
+                {
+                    !(!self.app_fonts && crate::bundled::provides(Some(theme), family))
+                }
+                #[cfg(not(feature = "bundled-fonts"))]
+                {
+                    let _ = family;
+                    true
+                }
+            })
             // The app's default face may be that family already; using it is not a fallback
             // worth warning about (Classic's roles name "MS Sans Serif", the usual default).
             .filter(|family| {
@@ -1115,12 +1179,27 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
+    /// Logs once when no text can be drawn at all and says how to supply a face. Called
+    /// before painting, after the app's `init` has had its chance to set a font.
+    pub(crate) fn warn_no_font(&mut self) {
+        if self.warned_no_font || self.ui_font().is_some() {
+            return;
+        }
+        self.warned_no_font = true;
+        log::warn!(
+            "bevel: no font is available, so no text will be drawn; embed a .bvf face (for \
+             example from the bevel-fonts crate) and call Ui::set_font(Font::from_bytes(..)), \
+             or enable bevel's default `bundled-fonts` feature"
+        );
+    }
+
     /// Supplies a font for a theme font family, for example `"bevel XP Sans"`. Call it after
     /// [`Ui::set_theme`] or before; the theme's `fonts` roles name the family they need.
     ///
     /// A theme whose family is not supplied falls back to the font from [`Ui::set_font`]
-    /// (Classic's face) and logs a warning once. Fonts are not part of the MIT `bevel` crate
-    /// (DESIGN.md §9.2): the app embeds the strike files it has licenses for.
+    /// (Classic's face) and logs a warning once. An app that calls this (or [`Ui::set_font`])
+    /// supplies its own fonts, so bevel's default bundled faces are not used; embed the
+    /// strike files you are licensed for (the `bevel-fonts` crate has the free ones).
     pub fn set_theme_font(&mut self, family: impl Into<String>, font: Font) {
         let family = family.into();
         if let Some((_, existing)) = self
@@ -1132,6 +1211,7 @@ impl<M: Send + 'static> Ui<M> {
         } else {
             self.theme_fonts.push((family, font));
         }
+        self.app_fonts = true;
         self.font_changed = true;
         self.dirty = true;
         self.warn_missing_fonts();
@@ -1167,10 +1247,12 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// Sets the fallback font all text is drawn with when the active theme's family is not
-    /// supplied. bevel ships without fonts (DESIGN.md §9.2): until one is set, no text is
-    /// drawn.
+    /// supplied. Calling this supplies the app's own font, so the default `bundled-fonts`
+    /// faces are not mixed in. Without `bundled-fonts` and without a font set, no text is
+    /// drawn and bevel logs what to do.
     pub fn set_font(&mut self, font: Font) {
         self.font = Some(font);
+        self.app_fonts = true;
         self.font_changed = true;
         self.dirty = true;
         self.warn_missing_fonts();
@@ -1179,14 +1261,25 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
-    /// The fallback font set with [`Ui::set_font`], if any.
+    /// The fallback font set with [`Ui::set_font`], if any, or with the default
+    /// `bundled-fonts` feature the Classic/active-theme UI face when the app set none.
     pub fn font(&self) -> Option<&Font> {
-        self.font.as_ref()
+        if let Some(font) = &self.font {
+            return Some(font);
+        }
+        #[cfg(feature = "bundled-fonts")]
+        if !self.app_fonts {
+            return Some(crate::bundled::font_for(
+                self.theme.as_ref(),
+                crate::TextRole::Ui,
+            ));
+        }
+        None
     }
 
     /// The faces the app supplied, for a font chooser: the default face and every theme
-    /// font, with the point sizes their `.bvf` strikes contain. bevel ships no fonts, so this
-    /// is exactly what the app registered.
+    /// font, with the point sizes their `.bvf` strikes contain. bevel's default bundled
+    /// faces are not listed here; an app that wants them in a chooser registers them.
     pub fn font_families(&self) -> Vec<crate::font_dialog::FontFamily> {
         let mut out: Vec<crate::font_dialog::FontFamily> = Vec::new();
         let mut add = |name: &str, font: &Font| {
@@ -1276,7 +1369,7 @@ impl<M: Send + 'static> Ui<M> {
     /// opt-in [`CommandBarStyle::Flat`] gives the 2001–2002 flat command-bar look to every
     /// form's menu bar, every popup menu and every [`ToolBar`](crate::ToolBar): a flat menu
     /// bar with an attached open title, a near-white popup with an icon gutter and a hot
-    /// highlight, flat toolbar buttons and a dotted gripper. Colours are derived from the
+    /// highlight, flat toolbar buttons and a dotted gripper. Colors are derived from the
     /// active [`Scheme`], so it follows Classic schemes and the XP/Vista themes.
     ///
     /// Menu items show their icon when the app also supplies a shared image list with
@@ -1403,7 +1496,7 @@ impl<M: Send + 'static> Ui<M> {
     /// Removes a widget and its children. Their handles become stale: [`Ui::get`] returns
     /// `None` for them and indexing with `ui[handle]` panics, as for any removed widget.
     ///
-    /// Popups, menus, timers and drags owned by the subtree are closed or cancelled, a
+    /// Popups, menus, timers and drags owned by the subtree are closed or canceled, a
     /// removed dock panel is taken out of its host and floating window, and the keyboard
     /// focus moves to the form's next tab stop (or clears when none is left).
     pub fn remove<W: Widget<M>>(&mut self, handle: Handle<W>) {
@@ -4224,11 +4317,24 @@ impl<M: Send + 'static> Ui<M> {
             }
             false
         });
+        let mono_font = self.default_mono_font().cloned();
         let entry = self.widgets.get_mut(id)?;
         let (form, parent) = (entry.form, entry.parent);
         let widget_origin = entry.rect.origin();
-        let font = entry.widget.base().font.clone().or(ui_font);
-        let style = entry.widget.base().text_style(ui_style);
+        let (font, style) = {
+            let base = entry.widget.base();
+            if let Some(font) = &base.font {
+                (Some(font.clone()), base.text_style(ui_style))
+            } else if base.monospace && mono_font.is_some() {
+                let size = base.font_size.unwrap_or(MONO_POINT_SIZE);
+                (
+                    mono_font.clone(),
+                    base.text_style(crate::text::TextStyle { size, ..ui_style }),
+                )
+            } else {
+                (ui_font.clone(), base.text_style(ui_style))
+            }
+        };
         let mut cx = EventCx::new(&mut self.queue);
         cx.font = font.as_ref();
         cx.style = style;
@@ -5038,6 +5144,7 @@ impl<M> Sender<M> {
 mod tests {
     use super::*;
 
+    #[cfg(not(feature = "bundled-fonts"))]
     #[test]
     fn a_missing_theme_font_falls_back_and_warns_once() {
         let mut ui = Ui::<()>::new(None);
@@ -5051,6 +5158,116 @@ mod tests {
         assert_eq!(ui.missing_font_warning_count(), 1);
         assert!(ui.font_for(crate::TextRole::Ui).is_some());
         ui.set_theme(Theme::classic());
+        assert_eq!(ui.missing_font_warning_count(), 1);
+    }
+
+    #[cfg(feature = "bundled-fonts")]
+    #[test]
+    fn bundled_fonts_fill_every_role_and_follow_theme_switches() {
+        use crate::TextRole;
+
+        let mut ui = Ui::<()>::new(None);
+        assert_eq!(
+            ui.font_for(TextRole::Ui).unwrap().name(),
+            "bevel Classic Sans"
+        );
+        assert_eq!(
+            ui.font_for(TextRole::Menu).unwrap().name(),
+            "bevel Classic Sans"
+        );
+        assert_eq!(
+            ui.font_for(TextRole::Caption).unwrap().name(),
+            "bevel Classic Sans"
+        );
+        assert_eq!(ui.default_mono_font().unwrap().name(), "bevel Mono");
+        assert_eq!(ui.font().unwrap().name(), "bevel Classic Sans");
+        ui.set_theme(Theme::classic());
+        assert_eq!(
+            ui.font_for(TextRole::Ui).unwrap().name(),
+            "bevel Classic Sans"
+        );
+        assert_eq!(ui.missing_font_warning_count(), 0);
+
+        #[cfg(feature = "theme-xp")]
+        {
+            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            assert_eq!(
+                ui.font_for(TextRole::Ui).unwrap().name(),
+                "bevel Classic Sans",
+                "XP's MS Sans Serif UI role uses the free Classic face"
+            );
+            assert_eq!(ui.font_for(TextRole::Menu).unwrap().name(), "bevel XP Sans");
+            assert_eq!(
+                ui.font_for(TextRole::Caption).unwrap().name(),
+                "bevel Caption Sans"
+            );
+            assert_eq!(ui.default_mono_font().unwrap().name(), "bevel Mono");
+            assert_eq!(ui.missing_font_warning_count(), 0);
+        }
+
+        #[cfg(feature = "theme-vista")]
+        {
+            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            assert_eq!(
+                ui.font_for(TextRole::Ui).unwrap().name(),
+                "bevel Vista UI Sans"
+            );
+            assert_eq!(ui.font_for(TextRole::Menu).unwrap().name(), "bevel UI Sans");
+            assert_eq!(
+                ui.font_for(TextRole::Caption).unwrap().name(),
+                "bevel UI Sans"
+            );
+            assert_eq!(ui.default_mono_font().unwrap().name(), "bevel Mono Smooth");
+            assert_eq!(ui.missing_font_warning_count(), 0);
+        }
+
+        // A runtime switch back to Classic selects the Classic faces again.
+        ui.set_theme(Theme::classic());
+        assert_eq!(
+            ui.font_for(TextRole::Ui).unwrap().name(),
+            "bevel Classic Sans"
+        );
+        assert_eq!(
+            ui.font_for(TextRole::Caption).unwrap().name(),
+            "bevel Classic Sans"
+        );
+        assert_eq!(ui.default_mono_font().unwrap().name(), "bevel Mono");
+    }
+
+    #[cfg(feature = "bundled-fonts")]
+    #[test]
+    fn bundled_mono_is_the_default_memo_face_until_the_app_sets_a_font() {
+        use crate::widget::Base;
+
+        let base = Base {
+            monospace: true,
+            ..Base::default()
+        };
+        let mut ui = Ui::<()>::new(None);
+        let (font, size) = ui.widget_font(&base);
+        assert_eq!(font.unwrap().name(), "bevel Mono");
+        assert_eq!(size, Some(crate::app::MONO_POINT_SIZE));
+
+        ui.set_font(crate::text::tiny_font());
+        let (font, size) = ui.widget_font(&base);
+        assert!(font.is_none(), "an app font keeps the UI inheritance");
+        assert_eq!(size, None);
+    }
+
+    #[cfg(feature = "bundled-fonts")]
+    #[test]
+    fn an_app_font_keeps_the_historical_fallback_behaviour() {
+        use crate::TextRole;
+
+        let mut ui = Ui::<()>::new(None);
+        ui.set_font(crate::text::tiny_font());
+        assert_eq!(ui.font_for(TextRole::Ui).unwrap().name(), "Tiny");
+        assert!(
+            ui.default_mono_font().is_none(),
+            "no bundled mono for app fonts"
+        );
+        ui.set_theme(Theme::classic());
+        assert_eq!(ui.font_for(TextRole::Ui).unwrap().name(), "Tiny");
         assert_eq!(ui.missing_font_warning_count(), 1);
     }
 
@@ -5119,7 +5336,7 @@ mod tests {
     fn a_default_font_that_is_the_theme_family_is_not_a_warning() {
         // Classic's roles name "MS Sans Serif"; an app whose fallback face is that same
         // family is using the requested face, not a fallback, so switching to Classic must
-        // not log "no font supplied" (M4 item 16).
+        // not log "no font supplied".
         const CLASSIC: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
         let mut ui = Ui::<()>::new(None);
         ui.set_font(Font::from_bytes(CLASSIC).expect("the Classic strike"));

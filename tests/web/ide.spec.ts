@@ -15,7 +15,7 @@ async function andFrame(page: Page, action: () => Promise<void>) {
 // The window is 1040×760 at (8, 8), as in the harness snapshots.
 test.use({ viewport: { width: 1060, height: 780 } });
 
-/** Button1's centre in the designer, in window coordinates. */
+/** Button1's center in the designer, in window coordinates. */
 const BUTTON1 = { x: 382, y: 232 };
 
 test("ide: designer selection and theme switching", async ({ page }) => {

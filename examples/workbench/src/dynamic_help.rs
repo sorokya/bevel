@@ -267,7 +267,7 @@ Solution Explorer. The object box names the current subject. Categorized groups 
 Appearance, Behavior, Layout and Misc bands; Alphabetic shows one flat name-ordered list.
 
 Editing a value updates the designed control immediately. Location and Size move and resize the
-control on the design surface, BackColor and ForeColor open the colour dialog, Font opens the
+control on the design surface, BackColor and ForeColor open the color dialog, Font opens the
 font dialog, and Text changes the control's caption. A value that differs from the original is
 drawn bold. The description pane under the grid explains the selected property.
 
@@ -332,10 +332,10 @@ topics, including [[projects-files|Projects and files]] and
         parent: Some("workbench-home"),
         body: "
 Form1.cs is edited in a live Memo with a VS-style indicator margin, line-number gutter and C#
-colouring. Keywords are blue, comments green and strings dark red. The fixed-width bevel Mono
+coloring. Keywords are blue, comments green and strings dark red. The fixed-width bevel Mono
 face gives the code its 2002 look.
 
-Typing a dot after an identifier opens a member list with 16x16 kind glyphs and a grey type
+Typing a dot after an identifier opens a member list with 16x16 kind glyphs and a gray type
 column; an opening parenthesis shows parameter information. The caret's line and column stay in
 the status bar. F9 toggles a breakpoint on the caret line, F5 starts the scripted run, and the
 gutter's maroon dot is the breakpoint marker.
@@ -384,7 +384,7 @@ The Properties window shows the button's design-time members in categories:
 
 Changing Text or Font repaints the designer button immediately. Location and Size edit the
 same rectangle the surface's drag and resize handles use, so the grid and the form never
-disagree. BackColor and ForeColor open the colour dialog, and Font opens the font dialog.
+disagree. BackColor and ForeColor open the color dialog, and Font opens the font dialog.
 
 The (Name) member is the identifier the generated code uses. Rename it before writing event
 handlers so the handler's name and the designer's code stay in step.
@@ -436,7 +436,7 @@ messages its controls send.
 
 ## Properties and events
 
-[[form-members|Form Members]] covers the caption, size, colour and menu the Properties window
+[[form-members|Form Members]] covers the caption, size, color and menu the Properties window
 edits. [[form-events|Handling Form Events]] describes the load, closing and resize path a form
 follows.
 ",
@@ -449,7 +449,7 @@ follows.
 The form's design-time members are grouped in the Properties window:
 
 - **Appearance**: Text is the caption shown in the title bar; BackColor and ForeColor set the
-  client colours; Font is inherited by controls that do not set their own.
+  client colors; Font is inherited by controls that do not set their own.
 - **Behavior**: the border style chooses a normal, dialog or tool-window frame.
 - **Layout**: the client size and the start position.
 - **Misc**: (Name), the main menu and the form's icon.
@@ -492,7 +492,7 @@ to the event loop.
         parent: Some("workbench-home"),
         body: "
 The designer can place a `Label`, `TextBox`, `CheckBox`, `Timer` or `MainMenu` as well as a
-button. They share the base control members: name, text, bounds, colours, font and enabled and
+button. They share the base control members: name, text, bounds, colors, font and enabled and
 visible state.
 
 - A **Label** draws one line of static text and does not take focus.

@@ -188,14 +188,14 @@ impl<M: 'static> WidgetImpl<M> for GroupBox {
                 cx.scheme.gray_text
             } else {
                 // XP's group captions are scheme-tinted (blue on Blue/Silver, brown on
-                // Olive); the role wins over the part's literal fallback colour.
+                // Olive); the role wins over the part's literal fallback color.
                 cx.role_color("groupbox_text")
                     .unwrap_or_else(|| cx.text_color_named(PART, cx.scheme.button_text))
             };
             let origin = Point::new(
                 text_x,
                 if caption_in_frame {
-                    // Centre the caption's text cell on the frame line; the XP capture's
+                    // Center the caption's text cell on the frame line; the XP capture's
                     // glyph cells straddle it (the top line runs through their middle).
                     let configured = cx.metrics().group_box_line_offset;
                     let line = if configured > 0 {

@@ -1,6 +1,6 @@
-//! Bevel Data Desk: a 2002-era table browser built from the M6 data grid.
+//! Bevel Data Desk: a 2002-era table browser built from the `Grid` widget.
 //!
-//! An alias tree on the left lists a made-up catalogue (Customers, Orders, Parts, a few
+//! An alias tree on the left lists a made-up catalog (Customers, Orders, Parts, a few
 //! thousand generated rows); the main area shows the table in a `Grid` with a DB-grid
 //! indicator column, a DBNavigator-style toolbar whose buttons follow the browse/edit/insert
 //! mode, field properties in a `PropertyGrid`, a status bar with the record count, and a SQL
@@ -51,7 +51,7 @@ impl ThemeChoice {
 }
 
 /// Theme faces are not part of the MIT `bevel` crate (`assets/fonts/README.md`). Native builds
-/// read them from `assets/fonts`; the browser embeds them.
+/// read them from `crates/bevel-fonts/fonts`; the browser embeds them.
 #[cfg(not(target_arch = "wasm32"))]
 mod theme_fonts {
     use std::path::PathBuf;
@@ -70,15 +70,15 @@ mod theme_fonts {
         if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
             dirs.push(PathBuf::from(dir));
         }
-        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
         dirs.push(PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/fonts"
+            "/../../crates/bevel-fonts/fonts"
         )));
         if let Ok(exe) = std::env::current_exe()
             && let Some(dir) = exe.parent()
         {
-            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("crates/bevel-fonts/fonts"));
             dirs.push(dir.join("fonts"));
         }
         dirs.into_iter().map(|dir| dir.join(file)).collect()
@@ -108,19 +108,19 @@ mod theme_fonts {
         let families = [
             (
                 "bevel XP Sans",
-                &include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf")[..],
             ),
             (
                 "bevel UI Sans",
-                &include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf")[..],
             ),
             (
                 "bevel Vista UI Sans",
-                &include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf")[..],
             ),
             (
                 "bevel Caption Sans",
-                &include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf")[..],
             ),
         ];
         for (family, bytes) in families {
@@ -720,7 +720,7 @@ impl Application for DataDesk {
             Msg::About => {
                 ui.message_dialog(
                     self.main,
-                    "Bevel Data Desk\nA browser for the demo catalogue.\n\nAll names and numbers are made up.",
+                    "Bevel Data Desk\nA browser for the demo catalog.\n\nAll names and numbers are made up.",
                     "About Data Desk",
                     MessageIcon::Information,
                     MessageButtons::Ok,
@@ -903,7 +903,7 @@ impl DataDesk {
                     }
                     self.inserted = None;
                     self.mode = Mode::Browse;
-                    self.message = "Insert cancelled".to_owned();
+                    self.message = "Insert canceled".to_owned();
                     self.refresh(ui, row.saturating_sub(1));
                 } else if self.mode == Mode::Edit {
                     if let (Some(snapshot), Some(index)) = (self.snapshot.take(), self.current(ui))
@@ -912,7 +912,7 @@ impl DataDesk {
                         *record = snapshot;
                     }
                     self.mode = Mode::Browse;
-                    self.message = "Edit cancelled".to_owned();
+                    self.message = "Edit canceled".to_owned();
                     self.refresh(ui, row);
                 } else {
                     self.message = "Nothing to cancel".to_owned();

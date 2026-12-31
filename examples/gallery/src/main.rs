@@ -1,4 +1,4 @@
-//! Every M1 widget on one form: buttons, check boxes, radio buttons, edit boxes, group
+//! Every core widget on one form: buttons, check boxes, radio buttons, edit boxes, group
 //! boxes, panels and labels, laid out with Align, Anchors, AutoSize (the labels) and
 //! Constraints, with a theme and scheme switcher.
 //!
@@ -126,7 +126,7 @@ pub enum Msg {
 }
 
 /// The extra form opened by Help → New widgets..., showing `PickList`, `LinkLabel` (with
-/// images), coloured text and grid cells, tree details and push-like toggle buttons.
+/// images), colored text and grid cells, tree details and push-like toggle buttons.
 struct DemoWidgets {
     form: FormId,
     pick: Handle<PickList<Msg>>,
@@ -187,7 +187,7 @@ impl ClassicRow {
 /// The theme faces the examples use. Fonts are not part of the MIT `bevel` crate
 /// (`assets/fonts/README.md`); an app that embeds one must ship its license.
 ///
-/// Native builds read the `.bvf` strikes from `assets/fonts/` (the current directory, the
+/// Native builds read the `.bvf` strikes from `crates/bevel-fonts/fonts/` (the current directory, the
 /// workspace beside this source tree, or next to the executable). The browser build embeds
 /// them with `include_bytes!` because it has no file system.
 #[cfg(not(target_arch = "wasm32"))]
@@ -211,15 +211,15 @@ mod theme_fonts {
         if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
             dirs.push(PathBuf::from(dir));
         }
-        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
         dirs.push(PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/fonts"
+            "/../../crates/bevel-fonts/fonts"
         )));
         if let Ok(exe) = std::env::current_exe()
             && let Some(dir) = exe.parent()
         {
-            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("crates/bevel-fonts/fonts"));
             dirs.push(dir.join("fonts"));
         }
         dirs.into_iter().map(|dir| dir.join(file)).collect()
@@ -248,10 +248,11 @@ mod theme_fonts {
 mod theme_fonts {
     use bevel::Font;
 
-    const XP: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-    const UI: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-    const VISTA: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
-    const CAPTION: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const XP: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+    const UI: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+    const VISTA: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
+    const CAPTION: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
 
     pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
         for (family, bytes) in [
@@ -519,7 +520,7 @@ impl Gallery {
                 form.add(Label::new("Pick a row or click the link.").bounds(300, 12, 220, 13));
 
             let text_group =
-                form.add(GroupBox::new("Text colours and toggles").bounds(12, 132, 516, 104));
+                form.add(GroupBox::new("Text colors and toggles").bounds(12, 132, 516, 104));
             form.add_to(
                 text_group,
                 Label::new("Error: missing reference")
@@ -528,13 +529,13 @@ impl Gallery {
             );
             form.add_to(
                 text_group,
-                Label::new("Explicit colour")
+                Label::new("Explicit color")
                     .text_color(Color::rgb(0x0000aa))
                     .bounds(206, 20, 140, 14),
             );
             form.add_to(
                 text_group,
-                Label::new("Secondary grey")
+                Label::new("Secondary gray")
                     .text_color(ColorRole::GrayText)
                     .bounds(360, 20, 140, 14),
             );
@@ -641,7 +642,7 @@ impl Gallery {
                 }
             }
             FileDialogResult::Cancelled => {
-                ui[self.status].set_caption("File dialog cancelled");
+                ui[self.status].set_caption("File dialog canceled");
             }
             FileDialogResult::Failed { message } => {
                 ui[self.status].set_caption(message);
@@ -765,7 +766,7 @@ impl Application for Gallery {
             "Tab, arrows, Alt+letters, Enter and Esc all work.".to_string()
         } else {
             format!(
-                "Fonts not found ({}); using MS Sans Serif. See assets/fonts/.",
+                "Fonts not found ({}); using MS Sans Serif. See crates/bevel-fonts/fonts/.",
                 missing_fonts.join(", ")
             )
         };
@@ -948,7 +949,7 @@ impl Application for Gallery {
             .bounds(150, 60, 138, 48),
         );
 
-        // Appended to the right of the M1 widgets so no existing control moves: the
+        // Appended to the right of the core widgets so no existing control moves: the
         // calendar at the measured 160x147, the three picker styles and a DTS_SHOWNONE box.
         let dates = form.add_to(
             client,
@@ -1024,7 +1025,7 @@ impl Application for Gallery {
             files: MemoryFileSystem::demo(),
             demo: None,
         };
-        // Measurement hook (docs/measurements.md): let `cargo xtask measure` start with XP or
+        // Measurement hook (docs/performance.md): let `cargo xtask measure` start with XP or
         // Vista active so idle memory and CPU can be sampled with a theme uploaded. Ignored
         // in normal runs and on the web, where the variable is unset.
         if let Ok(theme) = std::env::var("BEVEL_GALLERY_THEME") {
@@ -1148,9 +1149,9 @@ impl Application for Gallery {
             Msg::DemoCancel => {
                 if let Some(demo) = &self.demo {
                     let status = demo.status;
-                    ui[status].set_caption("Pick list cancelled.");
+                    ui[status].set_caption("Pick list canceled.");
                 }
-                "Pick list cancelled.".into()
+                "Pick list canceled.".into()
             }
             Msg::DemoLink => {
                 if let Some(demo) = &self.demo {
@@ -1352,7 +1353,7 @@ mod tests {
     /// The Classic frame readback is byte-exact sRGB, independent of the OS display profile
     /// or compositor color management: the fixed button face and the calendar's highlight
     /// title band must come out as their scheme values. This is the readback counterpart of
-    /// the desktop-drive screenshot comparison (M6 notes).
+    /// the desktop-drive screenshot comparison (see docs/themes.md).
     #[test]
     fn classic_colors_are_exact_in_offscreen_readback() {
         let mut h = Harness::<Gallery>::with_scale(740, 420, 2).expect("a GPU adapter");

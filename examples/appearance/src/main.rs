@@ -1,10 +1,10 @@
 //! The Appearance editor: a sample form in the middle, and the Win32 Display Properties →
 //! Appearance → Advanced controls beside it. Pick a theme (Classic, XP or Vista), pick an
-//! element, change its two colours or its metrics, then save the scheme as RON and load it
+//! element, change its two colors or its metrics, then save the scheme as RON and load it
 //! back. The browser build shows the RON in a read-only edit box instead of writing a file.
 //!
 //! Fonts: the XP and Vista faces are not part of the MIT `bevel` crate. Native builds read the
-//! `.bvf` strikes from `assets/fonts` (the current directory, the workspace source tree, or
+//! `.bvf` strikes from `crates/bevel-fonts/fonts` (the current directory, the workspace source tree, or
 //! beside the executable); the browser embeds them. See `README.md` for the license duty.
 
 use std::path::Path;
@@ -55,7 +55,7 @@ const METRICS: [&str; 5] = [
     "Menu",
 ];
 
-/// A small palette in the spirit of the Win32 colour picker.
+/// A small palette in the spirit of the Win32 color picker.
 const PALETTE: [Color; 14] = [
     Color::rgb(0x000000),
     Color::rgb(0x808080),
@@ -90,10 +90,10 @@ pub enum Msg {
     Save,
 }
 
-/// How one colour field reads and writes a [`Scheme`].
+/// How one color field reads and writes a [`Scheme`].
 #[derive(Clone)]
 enum Access {
-    /// A Classic system colour, through a getter and setter pair.
+    /// A Classic system color, through a getter and setter pair.
     Classic {
         get: fn(&Scheme) -> Color,
         set: fn(&mut Scheme, Color),
@@ -120,7 +120,7 @@ impl Access {
     }
 }
 
-/// One Appearance "item": a label and the one or two colours it edits.
+/// One Appearance "item": a label and the one or two colors it edits.
 #[derive(Clone)]
 struct Element {
     label: String,
@@ -184,15 +184,15 @@ mod theme_fonts {
         if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
             dirs.push(PathBuf::from(dir));
         }
-        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
         dirs.push(PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/fonts"
+            "/../../crates/bevel-fonts/fonts"
         )));
         if let Ok(exe) = std::env::current_exe()
             && let Some(dir) = exe.parent()
         {
-            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("crates/bevel-fonts/fonts"));
             dirs.push(dir.join("fonts"));
         }
         dirs.into_iter().map(|dir| dir.join(file)).collect()
@@ -218,10 +218,11 @@ mod theme_fonts {
 mod theme_fonts {
     use bevel::Font;
 
-    const XP: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-    const UI: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-    const VISTA: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
-    const CAPTION: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const XP: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+    const UI: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+    const VISTA: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
+    const CAPTION: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
 
     pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
         for (family, bytes) in [
@@ -239,7 +240,7 @@ mod theme_fonts {
     }
 }
 
-/// The Classic system colours, Win98 Appearance order and labels.
+/// The Classic system colors, Win98 Appearance order and labels.
 fn classic_elements() -> Vec<Element> {
     let gradient = |field: fn(&Scheme) -> Color, set: fn(&mut Scheme, Color)| Access::Classic {
         get: field,
@@ -372,7 +373,7 @@ fn classic_elements() -> Vec<Element> {
 }
 
 /// The theme's own roles, as Appearance items. Their default values come from the theme's
-/// default scheme, so a role the current scheme does not override still shows a colour.
+/// default scheme, so a role the current scheme does not override still shows a color.
 fn role_elements(theme: &Theme) -> Vec<Element> {
     let defaults = &theme.default_scheme().roles;
     theme
@@ -675,7 +676,7 @@ impl Application for Appearance {
         let missing_fonts = theme_fonts::register(ui);
         if !missing_fonts.is_empty() {
             log::warn!(
-                "theme fonts not found ({}); falling back to MS Sans Serif (assets/fonts)",
+                "theme fonts not found ({}); falling back to MS Sans Serif (crates/bevel-fonts/fonts)",
                 missing_fonts.join(", ")
             );
         }
@@ -826,7 +827,7 @@ impl Application for Appearance {
                 .simple_text("Ready"),
         );
 
-        // Right: the Appearance item, size, colour and scheme controls.
+        // Right: the Appearance item, size, color and scheme controls.
         let theme_box = form.add(GroupBox::new("Theme").bounds(372, 34, 340, 64));
         let classic_theme = form.add_to(
             theme_box,

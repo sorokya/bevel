@@ -1,5 +1,5 @@
 //! A selected large-icon label stays inside its own cell instead of
-//! overwriting its neighbours.
+//! overwriting its neighbors.
 
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -29,7 +29,7 @@ impl Application for LargeIcons {
                 .hide_selection(false)
                 .items([
                     ListItem::new("Short").image(0),
-                    ListItem::new("Neighbour").image(0),
+                    ListItem::new("Neighbor").image(0),
                 ])
                 .bounds(4, 4, 160, 100),
         );
@@ -57,16 +57,15 @@ fn selected_large_icon_caption_stays_inside_its_cell() {
     let image = h.render();
     let baseline = region(image.width, &image.pixels);
     h.ui()[list].set_items([
-        ListItem::new("A very very long selected caption that used to cover its neighbour")
-            .image(0),
-        ListItem::new("Neighbour").image(0),
+        ListItem::new("A very very long selected caption that used to cover its neighbor").image(0),
+        ListItem::new("Neighbor").image(0),
     ]);
     h.ui()[list].set_selected(Some(0));
     let after = h.render();
     let current = region(after.width, &after.pixels);
     assert_eq!(
         baseline, current,
-        "a long selected label must not paint into the neighbouring cell"
+        "a long selected label must not paint into the neighboring cell"
     );
 }
 

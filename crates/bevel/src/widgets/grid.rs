@@ -14,7 +14,7 @@
 //! example opening a [`PickList`](crate::PickList) anchored to the cell.
 //!
 //! Measured against archived C++Builder 5 / Delphi 5 captures of `TStringGrid`, `TDBGrid` and
-//! `TDBNavigator` (see docs/milestones/M6.md): 24 px rows, a 1 px silver line between cells,
+//! `TDBNavigator` (see docs/themes.md): 24 px rows, a 1 px silver line between cells,
 //! the focused cell's dotted rectangle, and the DB grid's whole-row highlight.
 
 use std::{
@@ -264,7 +264,7 @@ pub struct Grid<M> {
     cells: Cells,
     /// Optional per-cell images drawn left of the cell text, keyed by `(row, col)`.
     images: HashMap<(usize, usize), Image>,
-    /// Optional per-cell text colours, keyed by `(row, col)`.
+    /// Optional per-cell text colors, keyed by `(row, col)`.
     colors: HashMap<(usize, usize), TextColor>,
     /// Optional per-cell hover tooltips, keyed by `(row, col)`.
     hints: HashMap<(usize, usize), String>,
@@ -659,7 +659,7 @@ impl<M: 'static> Grid<M> {
     }
 
     /// Replaces the cells: row `r` has column `c` in `cells[r][c]`. Also clears the cell
-    /// images and text colours. No message.
+    /// images and text colors. No message.
     pub fn set_cells(&mut self, cells: impl IntoIterator<Item = Vec<String>>) {
         self.cells = Cells::Owned(cells.into_iter().collect());
         self.images.clear();
@@ -670,7 +670,7 @@ impl<M: 'static> Grid<M> {
     }
 
     /// Rows `count` tall, with `cell(row, col)` asked only for the visible cells. Also clears
-    /// the cell images and text colours. No message.
+    /// the cell images and text colors. No message.
     pub fn set_virtual_cells(
         &mut self,
         count: usize,
@@ -709,7 +709,7 @@ impl<M: 'static> Grid<M> {
     }
 
     /// Sets or clears a cell's image, drawn at its own pixel size to the left of the text and
-    /// vertically centred. Silent, and does not change the selection, caret or scroll, so a
+    /// vertically centered. Silent, and does not change the selection, caret or scroll, so a
     /// background decoder can fill images in as they arrive. Works for both owned and virtual
     /// cells.
     pub fn set_cell_image(&mut self, row: usize, col: usize, image: Option<Image>) {
@@ -728,11 +728,11 @@ impl<M: 'static> Grid<M> {
         self.images.get(&(row, col))
     }
 
-    /// Sets or clears a cell's text colour: a scheme role or an explicit RGB colour.
+    /// Sets or clears a cell's text color: a scheme role or an explicit RGB color.
     /// Silent, and works for both owned and virtual cells. Selected cells keep the
-    /// selection text colour (Win32 behaviour) instead of this colour, and a disabled grid
+    /// selection text color (Win32 behavior) instead of this color, and a disabled grid
     /// draws its cells in `gray_text`. Clearing the cells with [`set_cells`](Self::set_cells)
-    /// or [`set_virtual_cells`](Self::set_virtual_cells) clears the colours too.
+    /// or [`set_virtual_cells`](Self::set_virtual_cells) clears the colors too.
     pub fn set_cell_color(&mut self, row: usize, col: usize, color: Option<TextColor>) {
         match color {
             Some(color) => {
@@ -744,7 +744,7 @@ impl<M: 'static> Grid<M> {
         }
     }
 
-    /// The text colour set on a cell, if any.
+    /// The text color set on a cell, if any.
     pub fn cell_color(&self, row: usize, col: usize) -> Option<TextColor> {
         self.colors.get(&(row, col)).copied()
     }
@@ -2804,7 +2804,7 @@ mod tests {
         assert_eq!(
             grid.cell_color(2, 0),
             Some(TextColor::Role(ColorRole::ErrorText)),
-            "colours follow inserted rows"
+            "colors follow inserted rows"
         );
         grid.remove_cells(0);
         assert_eq!(
@@ -2814,7 +2814,7 @@ mod tests {
         grid.set_cell_color(2, 0, None);
         assert_eq!(grid.cell_color(2, 0), None);
         grid.set_cells([vec!["new".into()]]);
-        assert_eq!(grid.cell_color(1, 0), None, "new cells clear colours");
+        assert_eq!(grid.cell_color(1, 0), None, "new cells clear colors");
     }
 
     #[test]

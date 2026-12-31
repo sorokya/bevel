@@ -130,13 +130,15 @@ impl Application for XpFlatMenu {
         ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
         ui.set_theme_font(
             "bevel XP Sans",
-            Font::from_bytes(include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf"))
-                .expect("the XP strike is valid"),
+            Font::from_bytes(include_bytes!(
+                "../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf"
+            ))
+            .expect("the XP strike is valid"),
         );
         ui.set_theme_font(
             "bevel Caption Sans",
             Font::from_bytes(include_bytes!(
-                "../../../assets/fonts/bevel-caption-sans.bvf"
+                "../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf"
             ))
             .expect("the caption strike is valid"),
         );
@@ -167,18 +169,22 @@ impl Application for VistaFlatMenu {
         ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
         ui.set_theme_font(
             "bevel UI Sans",
-            Font::from_bytes(include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf"))
-                .expect("the Vista UI strike is valid"),
+            Font::from_bytes(include_bytes!(
+                "../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf"
+            ))
+            .expect("the Vista UI strike is valid"),
         );
         ui.set_theme_font(
             "bevel Vista UI Sans",
-            Font::from_bytes(include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf"))
-                .expect("the Vista strike is valid"),
+            Font::from_bytes(include_bytes!(
+                "../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf"
+            ))
+            .expect("the Vista strike is valid"),
         );
         ui.set_theme_font(
             "bevel Caption Sans",
             Font::from_bytes(include_bytes!(
-                "../../../assets/fonts/bevel-caption-sans.bvf"
+                "../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf"
             ))
             .expect("the caption strike is valid"),
         );

@@ -38,7 +38,7 @@ pub enum Command {
     MemoryColumns(usize),
 }
 
-/// Values that changed since the last step, in VS.NET's red. An original colour chosen to
+/// Values that changed since the last step, in VS.NET's red. An original color chosen to
 /// read like the 2002 IDE, not sampled from a screenshot.
 const CHANGED: Color = Color::rgb(0xC0_00_00);
 

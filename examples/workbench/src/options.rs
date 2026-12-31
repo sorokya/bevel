@@ -56,7 +56,7 @@ pub const PROJECTS: [(&str, &str); 2] = [
 
 pub const WINDOWS_FORMS: [(&str, &str); 2] = [("forms_general", "General"), ("forms_data", "Data")];
 
-/// The display elements the code pane can colour.
+/// The display elements the code pane can color.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Element {
     Plain = 0,
@@ -217,7 +217,7 @@ pub struct OptionsDialog {
     state: WorkbenchOptionsState,
     selected: usize,
     page: Page,
-    /// A status line for the app after an action (the custom-colour choices).
+    /// A status line for the app after an action (the custom-color choices).
     pub message: Option<String>,
 }
 
@@ -421,7 +421,7 @@ impl OptionsDialog {
         );
         form.add_to(
             fonts,
-            CheckBox::new("&Custom colours...")
+            CheckBox::new("&Custom colors...")
                 .bounds(180, 178, 150, 17)
                 .on_change(|_| Msg::Options(OptionsAction::CustomForeground)),
         );
@@ -657,7 +657,7 @@ impl OptionsDialog {
             OptionsAction::Foreground(row) => {
                 if let Some(row) = row {
                     if row >= PALETTE.len() {
-                        self.message = Some("Custom foreground: open the colour dialog".to_owned());
+                        self.message = Some("Custom foreground: open the color dialog".to_owned());
                     } else {
                         self.state.elements[self.selected].fg = PALETTE[row].1;
                         self.refresh_fonts(ui);
@@ -667,7 +667,7 @@ impl OptionsDialog {
             OptionsAction::Background(row) => {
                 if let Some(row) = row {
                     if row >= PALETTE.len() {
-                        self.message = Some("Custom background: open the colour dialog".to_owned());
+                        self.message = Some("Custom background: open the color dialog".to_owned());
                     } else {
                         self.state.elements[self.selected].bg = PALETTE[row].1;
                         self.refresh_fonts(ui);
@@ -861,7 +861,7 @@ fn build_tree(ui: &mut Ui<Msg>, tree: Handle<TreeView<Msg>>) {
     }
 }
 
-/// A status line the dialog wants the app to show (the custom-colour choices).
+/// A status line the dialog wants the app to show (the custom-color choices).
 pub fn take_message(dialog: &mut OptionsDialog) -> Option<String> {
     dialog.message.take()
 }

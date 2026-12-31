@@ -2,17 +2,16 @@
 //!
 //! The window recreates the *shape* of Visual Studio .NET 2002 — flat menus and toolbars, an
 //! auto-hidden Toolbox and Server Explorer on the left, a Start Page and C# designer/code
-//! documents in the centre, a tabbed Solution Explorer and Class View above a categorized
+//! documents in the center, a tabbed Solution Explorer and Class View above a categorized
 //! Properties window on the right, and Output, Task List and Find Results 1 at the bottom —
 //! without any product art or product names. It is deliberately a showcase and a gap finder:
-//! `GAPS.md` lists what bevel still lacks, and `README.md` records the measurements behind the
-//! layout.
+//! `README.md` records the measurements behind the layout and the demo's limits.
 //!
 //! The toolbar glyphs and Start Page are original drawings. The form designer is a real
 //! [`DesignSurface`] hosting VS.NET-style white handles, a component tray and Toolbox-armed
 //! creation; its controls are live bevel widgets painted at design size. The code pages are
 //! live widgets (a [`Memo`] with a line-number gutter, the fixed-width bevel Mono face and C#
-//! colouring). Classic is the default theme; View → Theme switches the window to XP or Vista
+//! coloring). Classic is the default theme; View → Theme switches the window to XP or Vista
 //! and back.
 
 mod browser;
@@ -617,7 +616,7 @@ pub enum Msg {
     Options(OptionsAction),
     /// The Options dialog closed with OK or Cancel.
     OptionsResult(bevel::ModalResult),
-    /// The nested Color dialog picked a colour for the Options dialog.
+    /// The nested Color dialog picked a color for the Options dialog.
     OptionsColorPicked(Color),
     OpenProject,
     Save,
@@ -675,7 +674,7 @@ pub enum Msg {
     PropertyActivated(PropertyId),
     /// The font dialog picked a face.
     FontPicked(FontChoice),
-    /// The colour dialog picked a colour for the row stored in `color_target`.
+    /// The color dialog picked a color for the row stored in `color_target`.
     ColorPicked(Color),
     /// The Categorized/Alphabetic toolbar chose a sort order.
     Sort(bool),
@@ -923,7 +922,7 @@ pub struct Workbench {
     menu_item_count: usize,
     menu_glyph: Option<bevel::Image>,
     selected: usize,
-    /// The row whose colour dialog is open.
+    /// The row whose color dialog is open.
     color_target: Option<PropertyId>,
     categorized: bool,
     output_lines: Vec<String>,
@@ -956,7 +955,7 @@ pub struct Workbench {
     /// The committed Options settings and the modal dialog editing a copy.
     options_state: WorkbenchOptionsState,
     options: Option<OptionsDialog>,
-    /// The Options colour target: true for the foreground, false for the background.
+    /// The Options color target: true for the foreground, false for the background.
     options_color: Option<bool>,
     created_docs: Vec<Handle<DockPanel>>,
     next_project: u32,
@@ -985,7 +984,7 @@ pub struct Workbench {
 }
 
 /// The theme faces are not part of the MIT `bevel` crate. Native builds read the strikes
-/// from `assets/fonts`; the browser embeds them. See `README.md` for the license duty.
+/// from `crates/bevel-fonts/fonts`; the browser embeds them. See `README.md` for the license duty.
 #[cfg(not(target_arch = "wasm32"))]
 mod theme_fonts {
     use std::path::PathBuf;
@@ -1004,15 +1003,15 @@ mod theme_fonts {
         if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
             dirs.push(PathBuf::from(dir));
         }
-        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
         dirs.push(PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/fonts"
+            "/../../crates/bevel-fonts/fonts"
         )));
         if let Ok(exe) = std::env::current_exe()
             && let Some(dir) = exe.parent()
         {
-            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("crates/bevel-fonts/fonts"));
             dirs.push(dir.join("fonts"));
         }
         dirs.into_iter().map(|dir| dir.join(file)).collect()
@@ -1045,11 +1044,12 @@ mod theme_fonts {
 mod theme_fonts {
     use bevel::Font;
 
-    const XP: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-    const UI: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-    const VISTA: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
-    const CAPTION: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
-    const MONO: &[u8] = include_bytes!("../../../assets/fonts/bevel-mono.bvf");
+    const XP: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+    const UI: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+    const VISTA: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
+    const CAPTION: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
+    const MONO: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-mono.bvf");
 
     pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
         for (family, bytes) in [
@@ -1724,7 +1724,7 @@ const ASSEMBLY_SOURCE: &[&str] = &[
     "[assembly: AssemblyVersion(\"1.0.0.0\")]",
 ];
 
-/// C# words for the editor's simple colouring. Not a parser: it covers the sample source
+/// C# words for the editor's simple coloring. Not a parser: it covers the sample source
 /// and the common language words, which is all a 2002 editor's basic token pass did.
 const CS_KEYWORDS: &[&str] = &[
     "abstract",
@@ -1805,7 +1805,7 @@ const CS_KEYWORDS: &[&str] = &[
     "while",
 ];
 
-/// VS2002's default C# editor colours: keywords blue, comments green and strings dark red,
+/// VS2002's default C# editor colors: keywords blue, comments green and strings dark red,
 /// on white paper. **Derived**, not measured from a capture: the 2002 defaults are the ones
 /// every Visual Studio C# editor shipped with, and bevel has no italic strike for comments.
 const CS_KEYWORD: Color = Color::rgb(0x0000ff);
@@ -2887,7 +2887,7 @@ impl Workbench {
                 .category_of("Appearance")
                 .dialog()
                 .default_value(Value::Color(d.back_color))
-                .with_description("The background colour of the object."),
+                .with_description("The background color of the object."),
             PropertyRow::choice("BorderStyle", BORDERS, c.border)
                 .id(prop::BORDER)
                 .category_of("Appearance")
@@ -2921,7 +2921,7 @@ impl Workbench {
                 .category_of("Appearance")
                 .dialog()
                 .default_value(Value::Color(d.fore_color))
-                .with_description("The foreground colour of the object's text."),
+                .with_description("The foreground color of the object's text."),
             PropertyRow::text("Text", c.text.clone())
                 .id(prop::TEXT)
                 .category_of("Appearance")
@@ -5097,7 +5097,7 @@ impl Workbench {
     }
 
     /// Logs the pushpin of every docked left pane, in window pixels, for `desktop-drive`
-    /// (docs/testing.md). With `BEVEL_DOCK_PIN=1` the driver clicks the pin's real centre
+    /// (docs/testing.md). With `BEVEL_DOCK_PIN=1` the driver clicks the pin's real center
     /// instead of guessing the layout.
     fn log_dock_pins(&self, ui: &Ui<Msg>) {
         if std::env::var_os("BEVEL_DOCK_PIN").is_none() {
@@ -5465,7 +5465,7 @@ impl Workbench {
                 }
             }
             FileDialogResult::Cancelled => {
-                ui[self.status].set_text(2, "File dialog cancelled");
+                ui[self.status].set_text(2, "File dialog canceled");
             }
             FileDialogResult::Failed { message } => {
                 ui[self.status].set_text(2, &message);
@@ -5508,7 +5508,7 @@ impl Workbench {
     }
 
     /// Pushes the simulated run into the caption, the Debug toolbar, the gutter and the debug
-    /// windows. The status bar is deliberately untouched: VS2002's does not change colour or
+    /// windows. The status bar is deliberately untouched: VS2002's does not change color or
     /// text just because the app is broken.
     fn sync_debug(&mut self, ui: &mut Ui<Msg>) {
         let current = self
@@ -6068,7 +6068,7 @@ impl Application for Workbench {
         if !missing_fonts.is_empty() {
             log::warn!(
                 target: "workbench",
-                "theme fonts not found ({}); falling back to the classic UI face (assets/fonts)",
+                "theme fonts not found ({}); falling back to the classic UI face (crates/bevel-fonts/fonts)",
                 missing_fonts.join(", ")
             );
         }
@@ -6490,7 +6490,7 @@ impl Application for Workbench {
         let server_explorer =
             server_explorer::ServerExplorer::build(&mut form, outer, images.clone());
         let server_panel = server_explorer.panel;
-        // Centre: Start Page, Form1.cs [Design] and Form1.cs.
+        // Center: Start Page, Form1.cs [Design] and Form1.cs.
         let (start_doc, start) = form.ui().dock_document(
             outer,
             DockPanel::new("Start Page").id("start"),

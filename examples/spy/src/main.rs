@@ -3,7 +3,7 @@
 //! The desktop it inspects is a fixed, invented model (`model.rs`): four processes, five
 //! threads and forty-odd windows with original class names and captions. The MDI-style frame
 //! shows window, process and thread trees, a finder with a live preview, property pages and a
-//! deterministic message log driven by an app timer. Every glyph, colour and name is original.
+//! deterministic message log driven by an app timer. Every glyph, color and name is original.
 
 mod glyphs;
 mod model;
@@ -117,15 +117,15 @@ mod theme_fonts {
         if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
             dirs.push(PathBuf::from(dir));
         }
-        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
         dirs.push(PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/fonts"
+            "/../../crates/bevel-fonts/fonts"
         )));
         if let Ok(exe) = std::env::current_exe()
             && let Some(dir) = exe.parent()
         {
-            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("crates/bevel-fonts/fonts"));
             dirs.push(dir.join("fonts"));
         }
         dirs.into_iter().map(|dir| dir.join(file)).collect()
@@ -156,15 +156,19 @@ mod theme_fonts {
 
     pub fn load(file: &str) -> Option<Font> {
         let bytes: &[u8] = match file {
-            "bevel-xp-sans.bvf" => include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf"),
-            "bevel-ui-sans.bvf" => include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf"),
+            "bevel-xp-sans.bvf" => {
+                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf")
+            }
+            "bevel-ui-sans.bvf" => {
+                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf")
+            }
             "bevel-vista-sans.bvf" => {
-                include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf")
+                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf")
             }
             "bevel-caption-sans.bvf" => {
-                include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf")
+                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf")
             }
-            "bevel-mono.bvf" => include_bytes!("../../../assets/fonts/bevel-mono.bvf"),
+            "bevel-mono.bvf" => include_bytes!("../../../crates/bevel-fonts/fonts/bevel-mono.bvf"),
             _ => return None,
         };
         Font::from_bytes(bytes).ok()
@@ -783,7 +787,7 @@ fn toolbar(images: bevel::ImageList) -> ToolBar<Msg> {
     bar
 }
 
-/// Blends two colours, for the child-window caption bands.
+/// Blends two colors, for the child-window caption bands.
 fn mix(a: Color, b: Color, t: f32) -> Color {
     let blend = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * t).round() as u8;
     Color::new(blend(a.r, b.r), blend(a.g, b.g), blend(a.b, b.b), 255)
@@ -2124,7 +2128,7 @@ impl Spy {
     }
 }
 
-/// Paints a child window's caption: a two-colour band, the title and three small buttons.
+/// Paints a child window's caption: a two-color band, the title and three small buttons.
 fn paint_caption(
     ui: &mut Ui<Msg>,
     caption: Handle<Canvas<Msg>>,

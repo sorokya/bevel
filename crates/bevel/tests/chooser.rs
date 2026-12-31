@@ -1,4 +1,4 @@
-//! The chooser-facing API and runtime theme/scheme switching without stale colours.
+//! The chooser-facing API and runtime theme/scheme switching without stale colors.
 
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -10,10 +10,12 @@ use bevel::{
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
-const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
-const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+const XP_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+const CAPTION_FONT: &[u8] =
+    include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
+const VISTA_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+const VISTA_UI_FONT: &[u8] =
+    include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
 
 fn register_fonts(ui: &mut Ui<()>) {
     ui.set_font(Font::from_bytes(FONT).expect("valid Classic font"));
@@ -158,7 +160,7 @@ fn classic_light_dark_light_matches_a_fresh_start() {
     assert_eq!(
         h.render(),
         baseline.render(),
-        "switching Classic light -> dark -> light leaves no stale colours"
+        "switching Classic light -> dark -> light leaves no stale colors"
     );
 }
 
@@ -177,7 +179,7 @@ fn xp_light_dark_light_matches_a_fresh_start() {
         .expect("Luna Dark");
     h.ui().set_scheme(dark);
     let dark_frame = h.render();
-    assert_ne!(dark_frame, light, "Luna Dark must recolour the atlas");
+    assert_ne!(dark_frame, light, "Luna Dark must recolor the atlas");
     let blue = h
         .ui()
         .theme()
@@ -188,7 +190,7 @@ fn xp_light_dark_light_matches_a_fresh_start() {
     assert_eq!(
         h.render(),
         baseline.render(),
-        "switching XP light -> dark -> light leaves no stale colours"
+        "switching XP light -> dark -> light leaves no stale colors"
     );
 
     // Returning from a dark data theme to Classic (and then back) is a fresh frame too.
@@ -222,7 +224,7 @@ fn vista_light_dark_light_matches_a_fresh_start() {
         .expect("Aero Dark");
     h.ui().set_scheme(dark);
     let dark_frame = h.render();
-    assert_ne!(dark_frame, light, "Aero Dark must recolour the atlas");
+    assert_ne!(dark_frame, light, "Aero Dark must recolor the atlas");
     let basic = h
         .ui()
         .theme()
@@ -233,6 +235,6 @@ fn vista_light_dark_light_matches_a_fresh_start() {
     assert_eq!(
         h.render(),
         baseline.render(),
-        "switching Vista light -> dark -> light leaves no stale colours"
+        "switching Vista light -> dark -> light leaves no stale colors"
     );
 }

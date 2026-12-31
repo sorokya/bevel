@@ -1,15 +1,15 @@
 //! Opt-in flat command bars: the Office XP-era look Visual Studio .NET 2002 used for its
 //! menu bar, popup menus and toolbars.
 //!
-//! The style is original art: every colour is derived from the active [`Scheme`] with the
-//! blends in [`flat_colors`], so it follows Classic system colours and the XP/Vista Luna and
+//! The style is original art: every color is derived from the active [`Scheme`] with the
+//! blends in [`flat_colors`], so it follows Classic system colors and the XP/Vista Luna and
 //! Aero schemes. The default is [`CommandBarStyle::Native`], the theme's own menu and toolbar
 //! drawing, so existing apps and snapshots do not change.
 //!
-//! Measurements are recorded in [docs/milestones/M6.md](../../../docs/milestones/M6.md):
+//! Measurements are recorded in [docs/themes.md](../../../docs/themes.md):
 //! a 1 px dark popup frame, a near-white body, a 24 px icon gutter whose captions start 32 px
 //! in, 22 px items, 3 px separators that start at the caption column, and a 16×16 icon cell.
-//! The hot fill is `lerp(highlight, window, 0.7)` and its border is the highlight colour;
+//! The hot fill is `lerp(highlight, window, 0.7)` and its border is the highlight color;
 //! the checked fill is the same blend at 0.87 and the pressed fill at 0.50.
 
 use crate::{color::Color, theme::classic::Scheme};
@@ -32,7 +32,7 @@ impl CommandBarStyle {
     }
 }
 
-/// The colours a flat command bar derives from a scheme.
+/// The colors a flat command bar derives from a scheme.
 ///
 /// The formulas are integer blends, with the second argument's weight in 0–255:
 ///
@@ -62,7 +62,7 @@ pub(crate) struct FlatColors {
     pub hot: Color,
     /// A hot item's 1 px selection border.
     pub hot_border: Color,
-    /// A hot item's text: the normal menu colour, which stays readable on the pale fill.
+    /// A hot item's text: the normal menu color, which stays readable on the pale fill.
     pub hot_text: Color,
     /// A pressed toolbar button's deeper fill.
     pub pressed: Color,
@@ -85,7 +85,7 @@ pub(crate) fn lerp(a: Color, b: Color, t: u8) -> Color {
     Color::new(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a))
 }
 
-/// Derives the flat command bar colours from a Classic or theme scheme.
+/// Derives the flat command bar colors from a Classic or theme scheme.
 pub(crate) fn flat_colors(s: &Scheme) -> FlatColors {
     let frame = lerp(s.button_shadow, s.button_text, 77);
     let body = lerp(s.window, s.button_face, 15);

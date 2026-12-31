@@ -3,7 +3,7 @@
 //!
 //! The dialog is example code, not a bevel common dialog: it builds a modal form from the
 //! public widget API, keeps its state in [`NewItemsDialog`], and reports the chosen item to
-//! the app. Measurements and derived details are in `README.md` and `docs/milestones/M6.md`.
+//! the app. Measurements and derived details are in `README.md` and `docs/themes.md`.
 
 use bevel::{
     Align, Button, FormId, Handle, ListItem, ListView, ListViewStyle, ModalResult, PageControl,
@@ -65,7 +65,7 @@ pub struct Item {
 /// Which repository choices a page allows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Access {
-    /// The New page: all three are greyed and Copy is applied automatically.
+    /// The New page: all three are grayed and Copy is applied automatically.
     None,
     /// The current project's page: only Inherit can reuse its own objects.
     Inherit,

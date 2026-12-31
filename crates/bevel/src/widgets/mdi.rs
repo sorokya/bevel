@@ -423,7 +423,7 @@ impl<M: 'static> MdiHost<M> {
         }
         let count_i = count as i32;
         // Windows tiles into a nearly square grid: columns lead a vertical tiling, rows a
-        // horizontal one. (Derived from the documented MDITILE behaviour.)
+        // horizontal one. (Derived from the documented MDITILE behavior.)
         let (cols, rows) = if vertical {
             let cols = (count as f64).sqrt().ceil() as i32;
             (cols, (count_i + cols - 1) / cols)
@@ -1091,7 +1091,7 @@ pub struct MdiChild {
     base: Base,
     title: String,
     icon: Image,
-    /// Whether `icon` is the built-in window glyph, painted in scheme colours.
+    /// Whether `icon` is the built-in window glyph, painted in scheme colors.
     icon_is_default: bool,
     state: MdiWindowState,
     active: bool,
@@ -1440,7 +1440,7 @@ impl<M: 'static> Widget<M> for MdiChild {}
 impl crate::Container for MdiChild {}
 
 /// A 16×16 window glyph for MDI child captions: an original drawing, not copied art. The
-/// default paints in the active scheme's icon colours; this image backs `icon_image()`.
+/// default paints in the active scheme's icon colors; this image backs `icon_image()`.
 fn default_icon() -> Image {
     const ROWS: [&str; 14] = [
         "................",

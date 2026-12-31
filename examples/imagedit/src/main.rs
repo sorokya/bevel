@@ -1,6 +1,6 @@
 //! Bevel Image Editor: a 2002-era icon and bitmap editor.
 //!
-//! A menu, a standard toolbar, a two-column tool palette, a colour palette strip and a status
+//! A menu, a standard toolbar, a two-column tool palette, a color palette strip and a status
 //! bar around a zoomed canvas in a scroll box, with an actual-size preview. The document is an
 //! in-app RGBA buffer with real tools (pencil, brush, eraser, bucket, picker, line, rectangle,
 //! ellipse, text and a rectangular selection with move/cut/copy/paste), per-stroke undo, and
@@ -49,7 +49,7 @@ impl ThemeChoice {
 }
 
 /// Theme faces are not part of the MIT `bevel` crate (`assets/fonts/README.md`). Native builds
-/// read them from `assets/fonts`; the browser embeds them.
+/// read them from `crates/bevel-fonts/fonts`; the browser embeds them.
 #[cfg(not(target_arch = "wasm32"))]
 mod theme_fonts {
     use std::path::PathBuf;
@@ -68,15 +68,15 @@ mod theme_fonts {
         if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
             dirs.push(PathBuf::from(dir));
         }
-        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
         dirs.push(PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/fonts"
+            "/../../crates/bevel-fonts/fonts"
         )));
         if let Ok(exe) = std::env::current_exe()
             && let Some(dir) = exe.parent()
         {
-            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("crates/bevel-fonts/fonts"));
             dirs.push(dir.join("fonts"));
         }
         dirs.into_iter().map(|dir| dir.join(file)).collect()
@@ -106,19 +106,19 @@ mod theme_fonts {
         let families = [
             (
                 "bevel XP Sans",
-                &include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf")[..],
             ),
             (
                 "bevel UI Sans",
-                &include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf")[..],
             ),
             (
                 "bevel Vista UI Sans",
-                &include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf")[..],
             ),
             (
                 "bevel Caption Sans",
-                &include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf")[..],
             ),
         ];
         for (family, bytes) in families {
@@ -214,7 +214,7 @@ impl Tool {
     }
 }
 
-/// The 28 colours of the palette strip: two rows of fourteen, as in the paint programs of
+/// The 28 colors of the palette strip: two rows of fourteen, as in the paint programs of
 /// the era. The values are an original palette, not a copy of any product's.
 pub const PALETTE: [Color; 28] = [
     Color::rgb(0x000000),
@@ -306,7 +306,7 @@ pub enum Msg {
     Exit,
 }
 
-/// Which palette swatch a colour dialog is editing.
+/// Which palette swatch a color dialog is editing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Slot {
     Primary,
@@ -581,7 +581,7 @@ fn standard_toolbar(images: bevel::ImageList) -> ToolBar<Msg> {
 }
 
 /// The 5×7 pixel letter the Text tool stamps. A full text-entry tool with a caret and a face
-/// picker is out of scope (see GAPS.md).
+/// picker is out of scope.
 const TEXT_GLYPH: [&str; 7] = [
     "01110", "10001", "10001", "11111", "10001", "10001", "10001",
 ];
@@ -1563,7 +1563,7 @@ impl ImageEditor {
                     Err(error) => self.message = format!("Cannot save {path}: {error}"),
                 }
             }
-            FileDialogResult::Cancelled => self.message = "File dialog cancelled".to_owned(),
+            FileDialogResult::Cancelled => self.message = "File dialog canceled".to_owned(),
             FileDialogResult::Failed { message } => self.message = message,
             _ => {}
         }

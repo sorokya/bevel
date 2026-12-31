@@ -3,7 +3,7 @@
 //!
 //! Measured on the Windows 98 Display Properties dialog for the tabs (the same
 //! [`TabStrip`](crate::widgets::tabs::TabStrip) they share) and on Bevel Studio's archived
-//! 2002 frames for the strip: 28×28 flat buttons in a flat toolbar, a 16×16 image centred,
+//! 2002 frames for the strip: 28×28 flat buttons in a flat toolbar, a 16×16 image centered,
 //! the toolbar's 2 px etched top line and 3 px of face under the buttons. The strip scroll
 //! arrows and the pointer's pressed frame are **Derived** from the C++Builder 5 brief; no
 //! archived capture shows them.

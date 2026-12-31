@@ -1,6 +1,6 @@
 # Explorer
 
-A file-browser demo built from the M2 app widgets: menus, a toolbar with images, an address
+A file-browser demo built from the app widgets: menus, a toolbar with images, an address
 combo box, a folder tree, a report-mode list view, a splitter, a status bar, context menus,
 message boxes, a Properties dialog and an Options dialog with pages and a scroll box. The
 files are imaginary, so the same demo runs everywhere, including the browser.
@@ -22,9 +22,9 @@ the list is the drag source, the tree a drop target, and the app applies the mov
 ## Theme fonts
 
 bevel is MIT and ships no font data. This example enables `theme-xp` and `theme-vista` and
-loads the strikes from `assets/fonts/` (`bevel-xp-sans.bvf`, `bevel-vista-sans.bvf`,
+loads the strikes from `crates/bevel-fonts/fonts/` (`bevel-xp-sans.bvf`, `bevel-vista-sans.bvf`,
 `bevel-ui-sans.bvf`, `bevel-caption-sans.bvf`). Native builds search `$BEVEL_FONTS`, the current directory's
-`assets/fonts/`, the workspace's `assets/fonts/`, and the executable's `assets/fonts/` or
+`crates/bevel-fonts/fonts/`, the workspace's `crates/bevel-fonts/fonts/`, and the executable's `crates/bevel-fonts/fonts/` or
 `fonts/`; a missing family falls back to MS Sans Serif and is logged. The browser build embeds
 the same strikes with `include_bytes!`.
 

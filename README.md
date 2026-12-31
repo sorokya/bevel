@@ -18,8 +18,8 @@ classic 2002-era Win32 applications, the kind built with:
 - [DESIGN.md](DESIGN.md) — the architecture and the design rules.
 - [docs/api-conventions.md](docs/api-conventions.md) and [CHANGELOG.md](CHANGELOG.md) — the
   public API conventions and the pre-0.1.0 rename table.
-- [docs/milestones/](docs/milestones/) — what each milestone built, its decisions and its
-  measurements.
+- [docs/README.md](docs/README.md) — the documentation index: theme measurements, behavior
+  rules, testing and performance.
 - [docs/testing.md](docs/testing.md) — the test matrix and how to run it.
 - The [examples](examples/README.md) are the executable reference.
 
@@ -45,7 +45,7 @@ cargo run -p reports                  # the Bevel Reports banded report designer
 cargo xtask web --serve               # build it for the browser, serve on http://127.0.0.1:8080/
 cargo xtask web --release --serve     # optimized browser build (runs wasm-opt if installed)
 cargo xtask size                      # report native and wasm artifact sizes
-cargo xtask measure                   # startup, idle memory and idle CPU vs. baselines (docs/measurements.md)
+cargo xtask measure                   # startup, idle memory and idle CPU vs. baselines (docs/performance.md)
 cargo xtask measure --web             # the same for the browser build in Chromium
 ```
 

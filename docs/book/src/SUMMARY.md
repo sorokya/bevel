@@ -16,4 +16,4 @@
 - [Background work](background.md)
 - [Testing apps](testing.md)
 - [Web and WASM deployment](web.md)
-- [Behaviour and look references](references.md)
+- [Behavior and look references](references.md)

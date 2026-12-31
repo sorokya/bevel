@@ -101,7 +101,7 @@ pub enum DirtyMarker {
 /// The look of a dock tab's count badge: quiet neutral, error red, or warning amber.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum BadgeKind {
-    /// A quiet badge in the tab's own colours.
+    /// A quiet badge in the tab's own colors.
     #[default]
     Neutral,
     /// An error badge (red).
@@ -134,7 +134,7 @@ impl DockBadge {
         Self::new(count.to_string())
     }
 
-    /// Sets the badge colour kind.
+    /// Sets the badge color kind.
     pub fn kind(mut self, kind: BadgeKind) -> Self {
         self.kind = kind;
         self
@@ -152,7 +152,7 @@ impl DockBadge {
         &self.text
     }
 
-    /// The badge's colour kind.
+    /// The badge's color kind.
     pub fn badge_kind(&self) -> BadgeKind {
         self.kind
     }
@@ -261,7 +261,7 @@ pub struct DockPanel {
     document: bool,
     /// The document's content has unsaved changes (shown per the host's [`DirtyMarker`]).
     dirty: bool,
-    /// Set by the host while it lays the panel out: the active caption colour.
+    /// Set by the host while it lays the panel out: the active caption color.
     active: bool,
     /// The host's pin state; the pushpin points down when pinned, left when not.
     pinned: bool,
@@ -673,7 +673,7 @@ impl<M: 'static> WidgetImpl<M> for DockPanel {
         let metrics = *cx.metrics();
         let height = tool_caption_height(&metrics).min(rect.height).max(0);
         let bar = Rect::new(rect.x, rect.y, rect.width, height);
-        // Active tool captions use the theme's caption colours (a left-to-right ramp, the
+        // Active tool captions use the theme's caption colors (a left-to-right ramp, the
         // tool-window shape) or Classic's solid active caption. Inactive captions are the
         // face with a border, as VS2002 drew them.
         if self.active {
@@ -1162,7 +1162,7 @@ struct FlyoutHover {
 pub struct DockPanelLayout {
     /// The panel's stable id.
     pub id: String,
-    /// The zone or the centre it docks to.
+    /// The zone or the center it docks to.
     pub side: DockSide,
     /// Whether it is a document tab.
     pub document: bool,
@@ -1445,7 +1445,7 @@ impl<M: 'static> DockHost<M> {
     /// or ignores the message to keep it open (for example after a "Save changes?" prompt).
     ///
     /// When set, this replaces [`on_close`](Self::on_close)'s automatic hide-and-report
-    /// behaviour. User closers (the caption `×`, document strip close button, per-tab close
+    /// behavior. User closers (the caption `×`, document strip close button, per-tab close
     /// glyph, middle click, Ctrl+F4 and a floating window's close button) all send this
     /// message. Like every programmatic setter, `remove_panel` sends no message and raises no
     /// `on_layout_changed`.
@@ -1523,7 +1523,7 @@ impl<M: 'static> DockHost<M> {
         self
     }
 
-    /// Closes a tab on a middle-click. VS2003 and later behaviour, and off by default.
+    /// Closes a tab on a middle-click. VS2003 and later behavior, and off by default.
     /// Derived, not seen: no reference capture of a VS2002 middle-click exists.
     pub fn middle_click_closes(mut self, closes: bool) -> Self {
         self.middle_click_closes = closes;
@@ -3626,7 +3626,7 @@ impl<M: 'static> DockHost<M> {
         cx.set_timer(std::time::Duration::from_millis(delay));
     }
 
-    /// Moves to the next (or previous) visible pane, in layout order: left, top, centre,
+    /// Moves to the next (or previous) visible pane, in layout order: left, top, center,
     /// bottom, right, then the auto-hidden strips. VS2002's F6 order. Every group counts as
     /// its own stop, so F6 visits each tabbed group's active pane.
     fn cycle_pane(&mut self, back: bool, cx: &mut EventCx<'_, M>) {
@@ -5973,7 +5973,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
                 cx.list().fill_rect(line, highlight);
             }
         }
-        // The centre cross and four edge markers of the VS2002 drop guide.
+        // The center cross and four edge markers of the VS2002 drop guide.
         let arm = (rect.width.min(rect.height) / 6).clamp(6, 16);
         let mid = Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2);
         cx.list()
@@ -6402,7 +6402,7 @@ fn paint_badge(cx: &mut PaintCx<'_>, badge: &DockBadge, at: Point, style: TextSt
             (tint(scheme.window, border, 28), border, scheme.warning_text)
         }
     };
-    // A small rounded box: one-pixel inset corners over a solid centre.
+    // A small rounded box: one-pixel inset corners over a solid center.
     let list = cx.list();
     if rect.width <= 2 || rect.height <= 2 {
         return Size::new(0, 0);
@@ -6705,7 +6705,7 @@ fn paint_auto_tab(cx: &mut PaintCx<'_>, tab: &AutoTab, origin: Point, active: bo
         .map(|badge| badge_size(font, style, badge));
     if vertical {
         // Text rotated a quarter turn clockwise, so it reads top-to-bottom on both the
-        // left and right strips. The block's thickness is one line; centre it in the tab.
+        // left and right strips. The block's thickness is one line; center it in the tab.
         let badge_space = badge_box.map_or(0, |size| BADGE_GAP + size.height);
         let room = (rect.height - AUTO_VERTICAL_EXTRA - badge_space).max(0);
         let title = crate::text::ellipsize(font, &title, room, style);
@@ -6837,7 +6837,7 @@ fn paint_zone_tabs(
         let text_y = rect.y + (tab_height - size.height) / 2;
         let badge_x = rect.x + metrics.tab_pad + title_room + BADGE_GAP;
         if selected {
-            // The active tab is face-coloured, rises into the pane above and has the dark
+            // The active tab is face-colored, rises into the pane above and has the dark
             // left/bottom/right outline of a VS2002 tool tab.
             let raised = Rect::new(rect.x, rect.y - 2, rect.width, rect.height + 2);
             cx.list().fill_rect(raised, scheme.button_face);

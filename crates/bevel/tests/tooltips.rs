@@ -1,5 +1,5 @@
 //! Tooltips: Win32 timing, placement, dismissal, look in every theme and the toolbar-button
-//! hints the examples use (M6).
+//! hints the examples use.
 
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -16,13 +16,15 @@ use bevel::{
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
-const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
+const XP_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
 #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
-const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+const CAPTION_FONT: &[u8] =
+    include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
 #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
-const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+const VISTA_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
 #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
-const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+const VISTA_UI_FONT: &[u8] =
+    include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
 
 #[derive(Clone, PartialEq)]
 enum Msg {

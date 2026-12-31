@@ -1,4 +1,4 @@
-//! Wiring bevel's accessibility data to AccessKit (DESIGN.md §11, docs/milestones/M6.md).
+//! Wiring bevel's accessibility data to AccessKit (DESIGN.md §11).
 //!
 //! The tree is built lazily from the retained widget tree on the platform adapter's first
 //! request, and only rebuilt when something in the window changed. Updates are diffs against
@@ -225,7 +225,7 @@ struct PlatformAdapter {
 }
 
 // macOS needs accesskit_macos's `SubclassingAdapter::new(*mut c_void, ...)`, which is unsafe;
-// bevel denies unsafe code. The blocker and the options are recorded in M6.md.
+// bevel denies unsafe code, so macOS stays unwired.
 #[cfg(not(any(
     windows,
     target_os = "linux",

@@ -8,7 +8,7 @@ windows (the SysEdit/Word 97 model). Both are ordinary widgets added to a form.
 
 Add a `DockHost` that fills the form, then add panels with `Ui::dock_tool` (a tool window
 with a small caption, pinnable and closable) or `Ui::dock_document` (a document tab in the
-centre group, no tool caption). Each call returns the panel handle and the content handle.
+center group, no tool caption). Each call returns the panel handle and the content handle.
 
 ```rust,ignore
 let mut form = ui.form().caption("Workbench").size(1024, 700);

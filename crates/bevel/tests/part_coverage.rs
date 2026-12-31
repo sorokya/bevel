@@ -1,12 +1,12 @@
-//! Part coverage: every theme part the widgets request must exist in XP and Vista (M4 item
+//! Part coverage: every theme part the widgets request must exist in XP and Vista (see
+//! docs/testing.md).
 //! 16).
 //!
 //! `theme_features.rs` proves that every part XP defines has a Vista counterpart. This test
 //! closes the other end: it renders the whole widget set, in every state it can reach, and
 //! records the full `Class.Part.State` names the widgets actually ask for. A name that neither
 //! XP nor Vista defines would silently fall back to Classic drawing, which is exactly the bug
-//! the milestone's "a test fails if a widget asks for a part the active theme lacks" sentence
-//! asks for.
+//! rule that "a test fails if a widget asks for a part the active theme lacks" asks for.
 //!
 //! The recorder is `bevel::testing::record_requests`; it is inert outside the capture.
 
@@ -27,10 +27,12 @@ use bevel::{
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
-const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
-const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+const XP_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+const CAPTION_FONT: &[u8] =
+    include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
+const VISTA_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+const VISTA_UI_FONT: &[u8] =
+    include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
 
 fn register_fonts(ui: &mut Ui<()>) {
     ui.set_font(Font::from_bytes(FONT).expect("valid Classic font"));
@@ -52,7 +54,7 @@ fn register_fonts(ui: &mut Ui<()>) {
     );
 }
 
-/// The widget sheet: one resizable form with every M1–M3 control and the states a pointer,
+/// The widget sheet: one resizable form with every themed control and the states a pointer,
 /// the keyboard or a setter can reach.
 struct Widgets {
     hot_button: Handle<Button<()>>,
@@ -144,7 +146,7 @@ impl Application for Widgets {
                 .bounds(0, 0, 0, 20),
         );
 
-        // M1 controls, with one instance per state.
+        // Core controls, with one instance per state.
         let hot_button = form.add(Button::new("Hot").bounds(8, 36, 70, 23));
         let pressed_button = form.add(Button::new("Pressed").bounds(84, 36, 70, 23));
         form.add(Button::new("Normal").bounds(160, 36, 70, 23));
@@ -321,7 +323,7 @@ impl Application for Widgets {
         );
 
         // Six track bars, one per thumb shape, each with the same centered position so a
-        // pointer at the control's centre is on the thumb.
+        // pointer at the control's center is on the thumb.
         let track = |form: &mut bevel::FormBuilder<()>, orientation: &str, ticks, x, y, w, h| {
             let bar = if orientation == "h" {
                 TrackBar::horizontal()

@@ -219,7 +219,7 @@ Every `Form` is backed by one of the following:
   (`drag_window`, `drag_resize_window`). The window is transparent so the texels outside the
   XP/Vista rounded frame show the desktop or the window behind; the surface prefers a
   premultiplied then postmultiplied alpha mode, and an opaque surface falls back to the
-  active/inactive border colour in those corner pixels. On X11 the window also gets a SHAPE
+  active/inactive border color in those corner pixels. On X11 the window also gets a SHAPE
   bounding region that cuts out the same corner pixels the caption art leaves transparent at
   the current `ui_scale` (the equivalent of Win32's `SetWindowRgn`), because a non-composited
   X11 server ignores surface alpha and paints them black; the region is cleared for Classic,
@@ -275,16 +275,16 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
 - Dock targets (guides and highlights) are drawn by the library while a panel is dragged.
 - The library serializes the dock layout (`DockLayout::save() -> String`, `load(&str)`, plus
   serde). The app decides where to store it.
-- **M5 phase 1** implements the in-window host: `DockHost` fills a client area with left,
-  right, top and bottom tool zones around a central document area, with host-drawn
-  splitters. A zone holds one or more groups (stacked vertically in left/right zones,
-  side-by-side in top/bottom zones), each group a tabbed set with its own caption and bottom
-  tabs; group splitters resize them, and a drop on a group edge inserts a group. `DockPanel`s
-  have VS2002 tool captions (title, close, pin), share a group as bottom tabs, or open as
-  top-tabbed documents. Dragging a caption or tab shows the library's translucent target,
-  centre cross and edge markers. `DockLayout` is RON keyed by `DockPanel::id`, with group
-  indices/weights and defaults that keep old layouts loading.
-- **M5 phase 2** adds floating panes and auto-hide. A floating pane moves into a small `Form`
+  The in-window host (`DockHost`) fills a client area with left, right, top and bottom tool
+  zones around a central document area, with host-drawn splitters. A zone holds one or more
+  groups (stacked vertically in left/right zones, side-by-side in top/bottom zones), each
+  group a tabbed set with its own caption and bottom tabs; group splitters resize them, and a
+  drop on a group edge inserts a group. `DockPanel`s have VS2002 tool captions (title, close,
+  pin), share a group as bottom tabs, or open as top-tabbed documents. Dragging a caption or
+  tab shows the library's translucent target, center cross and edge markers. `DockLayout` is
+  RON keyed by `DockPanel::id`, with group indices/weights and defaults that keep old layouts
+  loading.
+- Floating panes and auto-hide. A floating pane moves into a small `Form`
   with `BorderStyle::ToolWindow` (thin border, small title, one close button): a native
   frameless window owned by the main window on desktop, a virtual window under WASM, tests
   and `BEVEL_VIRTUAL_WINDOWS=1`. The frame is a WM_SMALLCAPTION-style strip (Classic 16 px
@@ -301,9 +301,9 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
   its edge tab starts the 300 ms hide delay, while a click outside, Esc, focus leaving or
   the window losing focus closes it at once. `DockPanelState` is
   `Docked`/`Floating`/`AutoHidden`; user actions send `on_state_changed`. `DockLayout` gains
-  defaulted `floating` and `auto_hidden` fields, so phase-1 strings still load. F6/Shift+F6
-  cycle panes and Ctrl+F6 cycles documents. The window menu (Alt+-) remains out of scope.
-- **M6 document tabs** fill the M5 strip gaps. A document tab drag reorders live at the tab
+  defaulted `floating` and `auto_hidden` fields, so earlier strings still load. F6/Shift+F6
+  cycle panes and Ctrl+F6 cycles documents. The window menu (Alt+-) is not implemented.
+- **Document tabs.** A document tab drag reorders live at the tab
   midpoints after the Win32 4 px drag threshold; Esc restores the original order and
   `on_document_order_changed` reports the committed order, while leaving the strip vertically
   falls back to the existing dock/float drag. `DockPanel::dirty` plus `Ui::set_dirty`
@@ -325,8 +325,8 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
   and saved initial layout). A host can set `on_close_requested` instead of `on_close`: a
   user close then sends only the request and leaves the panel open until the app answers
   with `remove_panel` (or ignores it, for a "Save changes?" prompt).
-- **M6 MDI** uses the virtual-window path inside one form: `MdiHost<M>` is a sunken client
-  area (Classic's `COLOR_APPWORKSPACE` `#808080`, XP/Vista's scheme workspace colour, with a
+- **MDI** uses the virtual-window path inside one form: `MdiHost<M>` is a sunken client
+  area (Classic's `COLOR_APPWORKSPACE` `#808080`, XP/Vista's scheme workspace color, with a
   2 px sunken edge) holding `MdiChild` widgets. Each child is a real framed window painted
   with the current theme's resizable caption and frame (`Window.Caption`, `Window.Frame.*`,
   the caption buttons), a 16×16 system-menu icon and active/inactive captions; only the active
@@ -340,7 +340,7 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
   client. `cascade()` offsets each child by one caption plus frame and sizes it to three
   quarters of the client; `tile_horizontal()`/`tile_vertical()` split the client into a nearly
   square grid; `arrange_icons()` lays the bars out left to right. These Win32 geometry values
-  are Derived (the caption+frame step and 3/4 size are documented Win32 behaviour, not a
+  are Derived (the caption+frame step and 3/4 size are documented Win32 behavior, not a
   measured table) until a reference capture records them. Ctrl+F6/Ctrl+Shift+F6 cycle children
   and Ctrl+F4 sends the active child's close request. User actions send typed messages
   (`on_activate`, `on_close`, `on_state_changed`, `on_bounds_changed`); programmatic
@@ -360,7 +360,7 @@ popups and docking:
   (anchor, gravity, constraint adjustment) maps to `xdg_popup` on Wayland and is emulated on
   Windows and macOS. It is *not* implemented on X11 or the web, which can use absolute
   positioning and in-canvas drawing respectively.
-  - **M0 spike (`examples/spike-popup`, 2026-12-11, KDE Plasma 6.8):** on Wayland a 200×150
+  - **Spike (`examples/spike-popup`, 2026-12-11, KDE Plasma 6.8):** on Wayland a 200×150
     popup anchored below a button near the parent's bottom edge was created as an `xdg_popup`
     in under 1 ms at the expected parent-relative position, extending past the parent. On X11
     (XWayland) winit returns "not supported", and an override-redirect window with
@@ -383,7 +383,7 @@ popups and docking:
 - If winit can't cover this, options include a custom Wayland backend using
   `smithay-client-toolkit` for popups and toplevel drag, with winit for everything else.
 
-**M5 outcome:** `xdg-toplevel-drag-v1` is not used. winit 0.31.0-beta.5 has no binding for
+**Outcome:** `xdg-toplevel-drag-v1` is not used. winit 0.31.0-beta.5 has no binding for
 it and adding `smithay-client-toolkit` would add a dependency, so bevel takes the documented
 fallback. Floating panes open where the compositor puts them, their screen positions are not
 read or restored, and the guaranteed re-dock gestures are dragging a pane's **tab** inside
@@ -434,8 +434,8 @@ widget tree ──paint──▶ draw list ──backend──▶ pixels
 - The **wgpu backend** batches the list into as few draw calls as possible: textured quads
   from a small number of atlases (theme atlas, glyph atlas, image atlas or separate textures).
 - The backend sits behind a small trait so a CPU backend can be added if wgpu's startup time
-  or memory proves too high. M0 measured it and keeps wgpu as the default; a CPU backend is
-  an option for tiny utilities (`docs/measurements.md`). One wgpu `Device` is shared by all
+  or memory proves too high. Measurements keep wgpu as the default; a CPU backend is an
+  option for tiny utilities (`docs/performance.md`). One wgpu `Device` is shared by all
   windows.
 - bevel starts only the platform's native GPU API (DX12, Metal, Vulkan) and falls back to the
   others (GL) when it finds no GPU there, because wgpu initializes every backend it is given:
@@ -526,7 +526,7 @@ Visual elements are named after the uxtheme model (class, part, state), for exam
 `Button.PushButton.{Normal, Hot, Pressed, Disabled, Default}`,
 `ScrollBar.ArrowBtn.UpHot`, `Window.Caption.Active`. Tool windows add
 `Window.SmallCaption.{Active, Inactive}` and
-`Window.SmallCloseButton.{Normal, Hot, Pressed, Disabled}` (M5), while Classic draws the
+`Window.SmallCloseButton.{Normal, Hot, Pressed, Disabled}`, while Classic draws the
 small caption in code. A state may combine two dimensions when
 one piece of art covers both (`Button.CheckBox.CheckedHot`). Each part has an atlas rectangle,
 9-slice margins, content margins and optional per-state text colors; the theme stores them in
@@ -543,9 +543,9 @@ theme lacks, so a new widget cannot silently look Classic in a themed app.
   `ButtonHighlight`, `ButtonShadow`, `3DDarkShadow`, `ActiveCaption`, `GradientActiveCaption`,
   …) and metrics (border width, caption height, scrollbar width, menu fonts). This is the
   Win98/2000 "Appearance" model, and a scheme file is exactly that table. Extra roles shared
-  with data themes — `link` and `error_text`, plus the general UI colours `secondary_text`,
-  `warning`/`warning_text`, the code-insight colours, `value_text`, the capacity progress
-  colours and the built-in MDI icon colours — are serialized with defaults so older scheme
+  with data themes — `link` and `error_text`, plus the general UI colors `secondary_text`,
+  `warning`/`warning_text`, the code-insight colors, `value_text`, the capacity progress
+  colors and the built-in MDI icon colors — are serialized with defaults so older scheme
   files load. Widgets select them (or `button_text`, `window_text`, `gray_text`,
   `highlight_text`) through `TextColor::Role(ColorRole)`, or use an explicit
   `TextColor::Rgb(Color)`. Built-in schemes: Windows Standard, Windows Classic and Classic
@@ -580,7 +580,7 @@ theme lacks, so a new widget cannot silently look Classic in a themed app.
   copies of the atlas. A re-used palette is recolored for free but still uploaded once,
   because the GPU currently holds the other texture.
 - Missing roles fall back by name: the theme's default scheme, then the matching Classic
-  system color, then the neutral control grey. A warning is logged once per (scheme, role),
+  system color, then the neutral control gray. A warning is logged once per (scheme, role),
   never per pixel or frame.
 - The role table is capped at 255 one-based entries, so a drawn part has to be expressible
   with those roles and linear primitives; a many-tone 2-D gloss (see §18) does not fit.
@@ -627,7 +627,7 @@ command-bar look with `Ui::set_command_bar_style(CommandBarStyle::Flat)`. The se
 app-wide because menus are plain data with nested submenus; a per-menu flag would have to
 travel through every level and every toolbar.
 
-The flat style is original drawing, not theme data, and every colour is derived from the
+The flat style is original drawing, not theme data, and every color is derived from the
 active `Scheme`, so Classic Standard, the three Luna schemes and Aero Basic all work:
 
 | Part | Formula |
@@ -647,8 +647,8 @@ with captions 32 px in, 22 px items, 3 px separators aligned with the captions, 
 and a 5 px soft shadow. The menu bar's open title is framed on three sides, its fill continues
 through a gap in the popup's top border, and a hot bar item is a pale rectangle with a 1 px
 highlight border. Flat toolbars reserve 9 px for a two-column dotted gripper and draw bare
-buttons with the same pale/deep/checked tints. Details and sources are in
-[docs/milestones/M6.md](docs/milestones/M6.md); the app supplies menu icons with
+buttons with the same pale/deep/checked tints. Measurements and sources are in
+[docs/themes.md](docs/themes.md); the app supplies menu icons with
 `Ui::set_menu_images` and `MenuItem::image`. No Microsoft artwork, names or icons enter the
 API or the crate.
 
@@ -661,7 +661,7 @@ every band and opens the modal two-tab Customize dialog. `ToolBandLayout` is RON
 `DockLayout`; `Ui::tool_band_layout`/`apply_tool_band_layout`/`save_tool_band_layout`/`reset_tool_band_layout`
 wrap it. Only user actions send `on_layout_change`/`on_customize` messages. The flat style keeps
 its measured dotted grip; Classic's raised grip is drawn on hover so existing 2002 frames stay
-pixel-identical. Measurements and Derived details are in M6.
+pixel-identical. Measurements and Derived details are in [docs/themes.md](docs/themes.md).
 
 `ComponentPalette` is the VCL component palette: page tabs (the tab strip's own painting and
 scroll arrows) over a flat strip of 28×28 component buttons with the fixed pointer at the
@@ -674,7 +674,7 @@ dialog with page and component editing, drag to reorder or move), Show Hints and
 wrap it; only user actions send messages. Hints use the app-wide tooltip, and the widget
 exposes tab-list, toolbar and button roles. The default Bevel Studio frame stays
 pixel-identical by asking for `PointerStyle::Flat`; the widget's default draws the pointer
-pressed. Measurements and Derived details are in M6.
+pressed. Measurements and Derived details are in [docs/themes.md](docs/themes.md).
 
 
 ### 7.7 Tooltips
@@ -701,7 +701,7 @@ leaves), while `Ui::hovered()` reports the hovered widget. Setters remain silent
 tooltip content is compared on every pointer move so moving within one item does not restart
 its delay.
 
-The tooltip is a popup from the M2 popup stack, shown below-right of the pointer (2 px right,
+The tooltip is a popup from the common popup stack, shown below-right of the pointer (2 px right,
 20 px down) and slid to stay inside the window/monitor. A press, a key, the wheel, leaving
 the widget, opening a menu or starting a drag closes it. It is unused during a menu loop or a
 drag, as in Win32.
@@ -712,8 +712,8 @@ atlases: XP keeps the yellow face with a black frame and adds the `CS_DROPSHADOW
 ramp; Vista Basic uses the light `#ffffff` → `#e5e6f0` rounded box with a 1 px `#767676`
 frame. XP and Vista tooltip text uses the menu text role (Tahoma-like 8 pt and Segoe-like
 9 pt); Classic uses its 8 pt UI/menu face. The soft shadow is the same measured five-step
-alpha ramp as menus and is drawn on the CPU. Measurements and the VMs' capture names are in
-[docs/milestones/M6.md](docs/milestones/M6.md); no Microsoft art is copied.
+alpha ramp as menus and is drawn on the CPU. Measurements and the VM capture names are in
+[docs/themes.md](docs/themes.md); no Microsoft art is copied.
 
 ## 8. HiDPI
 
@@ -756,7 +756,7 @@ Because UI scaling uses whole numbers only (§8), a theme needs only a few font 
   coverage for grayscale antialiasing. Vista's strikes are unhinted and pass through a fitted
   gamma/contrast curve: ClearType hints to a 3× horizontal grid, so whole-pixel hinted stems
   sit at the wrong phase, and the curve approximates the capture's six-level per-channel ramp
-  without modelling the horizontal filter. Bitmap fonts (`.fon`) are converted directly;
+  without modeling the horizontal filter. Bitmap fonts (`.fon`) are converted directly;
   outline fonts (`.ttf`/`.otf`) are rasterized and optionally hinted by the tool (`skrifa`
   reads the font and runs the hinting bytecode or its automatic hinter, `zeno` rasterizes),
   with `--hint none|light|normal` and a mono path that thresholds the 8-bit mask for 1-bit
@@ -765,7 +765,7 @@ Because UI scaling uses whole numbers only (§8), a theme needs only a few font 
   are skipped and reported.
 - At runtime no font rasterizer is needed. Strikes are copied into the glyph atlas on first
   use. This keeps binaries small and startup fast.
-- Each theme's `fonts` roles name the family, point size, weight, colour role and (for XP
+- Each theme's `fonts` roles name the family, point size, weight, color role and (for XP
   captions) drop shadow. An app supplies strikes by family with
   `Ui::set_theme_font("bevel XP Sans", font)`; `Ui::set_font` is the fallback used, with a
   one-time log, when a theme's family is not supplied. `TextRole` and `TextStyle` are public so
@@ -797,18 +797,20 @@ upstream source, and the source needed to rebuild it.
 
 | Theme | Original | Look-alike | License |
 |---|---|---|---|
-| Classic | MS Sans Serif 8pt (bitmap) | Wine's `sserife.fon` replacement | LGPL-2.1-or-later |
+| Classic (free, bundled) | MS Sans Serif 8pt (bitmap) | Liberation Sans 8pt → "bevel Classic Sans" (1-bit) | OFL-1.1 |
 | XP UI | Tahoma 8pt (1-bit) | Droid Sans 8pt → "bevel XP Sans" | Apache-2.0 |
 | XP caption | Trebuchet MS Bold 10pt | Fira Sans Bold 10pt → "bevel Caption Sans" | OFL-1.1 |
-| Vista | Segoe UI 9pt | Selawik (Microsoft's open Segoe UI fallback) → "bevel UI Sans" | OFL-1.1, Reserved Font Name "Selawik" |
-| (apps) | Arial | Liberation Sans | OFL-1.1 |
+| Vista dialog/control text | Tahoma 8pt (ClearType) | Droid Sans 8pt → "bevel Vista UI Sans" | Apache-2.0 |
+| Vista caption/menu | Segoe UI 9pt | Selawik (Microsoft's open Segoe UI fallback) → "bevel UI Sans" | OFL-1.1, Reserved Font Name "Selawik" |
+| (apps) | Arial | Liberation Sans → "bevel Metric Sans" | OFL-1.1 |
 | Documents/IDE | Lucida Console 10pt (Notepad), Courier New 10pt (C++Builder/VS2002) | Cousine 10pt → "bevel Mono" (1-bit) / "bevel Mono Smooth" (8-bit) | OFL-1.1 |
+| Workspace examples/snapshots | MS Sans Serif 8pt (bitmap) | Wine's `sserife.fon` replacement (not in `bevel-fonts`) | LGPL-2.1-or-later |
 
 "MS Sans Serif", "Tahoma", "Trebuchet MS", "Segoe UI", "Droid", "Fira Sans", "Selawik",
 "Arial", "Lucida Console", "Courier New" and "Cousine" are trademarks of their owners, used
 only to describe what a face stands in for, never as branding.
 
-**Verified (M4 item 11, 2026-12-12):**
+**Verified (2026-12-12):**
 
 - **XP UI text is Droid Sans, 1-bit hinted.** Wine's `tahoma.ttf` is not used: its outlines
   render 15–20% too wide (File/Edit/Format/View/Help 18/20/36/23/23 versus XP's 15/17/33/21/20
@@ -818,17 +820,18 @@ only to describe what a face stands in for, never as branding.
   regular measures 99.6% of Tahoma's width with an exact 13/11/−3 cell, cap 8, x-height 6 and
   1 px stems; bold is ~91.5% wide with 2 px stems. The strikes are hinted with
   `fontgen --bits 1` at 11 px and 22 px, because the XP screenshots contain no grayscale
-  antialiasing. See `docs/milestones/M4.md` Notes for the per-word numbers.
+  antialiasing. See [docs/themes.md](docs/themes.md) for the per-word numbers.
 - Several XP dialogs (Display Properties, Mouse) use MS Sans Serif through the "MS Shell Dlg"
-  alias rather than Tahoma, so the Classic `wine-ms-sans-serif.bvf` remains the right face for
-  them. Notepad's menu is Tahoma. The theme font roles may point different dialogs at either
-  face; M4 item 12 chooses.
+  alias rather than Tahoma, so the free Classic face `bevel-classic-sans.bvf` supplies that
+  role in the bundled fonts; the Wine `wine-ms-sans-serif.bvf` stays in `assets/fonts/` for
+  the workspace examples and snapshots and is never part of `bevel-fonts`. Notepad's menu is
+  Tahoma. The theme font roles choose per dialog.
 - Wine's Tahoma replacement also credits Larry Snyder / Bitstream Vera for its outlines and is
   LGPL-2.1-or-later, but none of it is shipped. Wine's `marlett.ttf` (caption and scroll-bar
   glyphs) is LGPL too; the Classic theme already draws those glyphs as pixel patterns.
 - Selawik is OFL-1.1 with Reserved Font Name "Selawik"
   ([Microsoft](https://learn.microsoft.com/en-us/typography/font-list/selawik),
-  [source](https://github.com/Microsoft/Selawik)). The OFL FAQ treats format conversion as
+  [source](https://github.com/Microsoft/Selawik/releases/tag/1.01)). The OFL FAQ treats format conversion as
   creating a Modified Version, so our converted strikes must **not** be called Selawik: they
   ship as "bevel UI Sans, derived from Selawik", with the OFL text, 8-bit coverage at 12 px and
   24 px.
@@ -848,18 +851,35 @@ only to describe what a face stands in for, never as branding.
   strike serves XP and Classic; the 8-bit "bevel Mono Smooth" strike lowers the Vista Notepad
   error because that capture is ClearType text, and it uses the same unhinted outlines and
   fitted curve as the other Vista faces.
-- The Classic font is done: `assets/fonts/wine-ms-sans-serif.bvf` with its provenance in
-  `assets/fonts/README.md`.
+- **Vista's control text is an 8 pt Tahoma-metric face.** The reference line "Select this
+  check box to make the button on the" measures 216 px; `bevel-vista-sans.bvf` is the same
+  Droid Sans source as XP's face, rasterized with 8-bit coverage because Vista smooths text.
+  Captions and menus stay `bevel-ui-sans.bvf` (Selawik 9 pt). The Vista strikes use unhinted
+  outlines with a fitted grayscale curve (`--hint none --gamma 0.783 --darken 0.86`).
+- **The free Classic face (2026-12-31):** `bevel-classic-sans.bvf` is Liberation Sans 2.1.5
+  rasterized at 8 pt, 1-bit, 1×/2× (WGL4, regular and bold, 13 px cell, 10 px ascent, cap 8,
+  x-height 6), with its 1× regular and bold glyphs hand-patched from
+  `crates/bevel-fonts/fonts/bevel-classic-sans.patch` (printable ASCII, Latin-1 and Polish
+  letters; see `assets/fonts/README.md`). Candidates from Droid Sans, Liberation Sans and Selawik were rendered in a
+  Classic dialog beside the Wine face; Liberation matched the compact MS Sans Serif dialog
+  texture, has all 650 WGL4 glyphs and avoids the reserved name "Liberation". The Wine
+  `wine-ms-sans-serif.bvf` remains in `assets/fonts/` for existing examples, EO Studio and
+  snapshots that name it; its provenance is in `assets/fonts/README.md`.
 
-**Licensing and distribution (decided in M4):** the converted faces stay in `assets/fonts/`
-with their license texts, provenance, input and output SHA-256 hashes and exact rebuild
-commands. Shipped strikes are subset to WGL4 (`fontgen --charset wgl4`) so an app embeds only
-the ~650 characters XP-era UI fonts covered; characters a face lacks are skipped. The
-`bevel` crate stays MIT and does not package the font data; there is no `bevel-fonts` crate. An app that embeds a strike must ship that strike's license text with its
-program. The Apache-2.0 (Droid) and OFL (Selawik, Fira) faces require no source offer; the LGPL
-Wine face used by Classic additionally requires offering its corresponding source (Wine's
-`fonts/ms_sans_serif.sfd` and build rules, plus `tools/fontgen`). This replaces the earlier
-`bevel-fonts` plan and settles the legal question.
+**Licensing and distribution (updated 2026-12-31 for `bevel-fonts`):** the converted free
+faces live in `crates/bevel-fonts/fonts/` with their license texts, provenance, input and
+output SHA-256 hashes and exact rebuild commands; the Wine face stays in `assets/fonts/` and
+is never part of `bevel-fonts` (LGPL, source offer required). Shipped strikes are subset to
+WGL4 (`fontgen --charset wgl4`) so an app embeds only the ~650 characters XP-era UI fonts
+covered; characters a face lacks are skipped. The `bevel` crate stays MIT; the separate
+`bevel-fonts` crate (MIT code, `MIT AND Apache-2.0 AND OFL-1.1` package expression) holds the
+free faces under per-face Cargo features and offers their license texts as constants and
+helper functions. `bevel` has a default `bundled-fonts` feature that embeds only the faces of
+compiled-in themes (Classic and mono always; XP and Vista faces only with
+`theme-xp`/`theme-vista`) and uses them when the app sets no font; `default-features = false`
+embeds nothing and logs how to supply a face. An app that embeds a strike must ship that
+strike's license text with its program. The Apache-2.0 (Droid) and OFL (Liberation, Selawik,
+Fira, Cousine) faces require no source offer.
 
 ### 9.3 Editing
 
@@ -877,12 +897,12 @@ after the position is updated, and `first_visible_line`/`line_height`/`visible_l
 gutter follow it; user caret moves send `on_caret(caret)` (programmatic setters send
 nothing), and `caret_rect_at` gives an app the caret's line rectangle.
 
-`Memo::highlighter(|line, spans| …)` is the minimal syntax-colouring hook: the app fills
-`Span`s (character ranges with an optional colour and a bold flag) for one logical line. The
+`Memo::highlighter(|line, spans| …)` is the minimal syntax-coloring hook: the app fills
+`Span`s (character ranges with an optional color and a bold flag) for one logical line. The
 results are cached per logical line, computed lazily only when a line is painted and cleared
 by any edit, so steady-state painting does no highlighting work and allocates nothing for it.
-The API is language-agnostic; Bevel Studio's C++ token pass is app code. See the "After M4"
-notes in [M4.md](docs/milestones/M4.md).
+The API is language-agnostic; Bevel Studio's C++ token pass is app code. See
+[docs/themes.md](docs/themes.md) for the measured details.
 
 ### 9.4 Code insight
 
@@ -901,10 +921,10 @@ case-insensitively by the word at the caret, keeps an exact-or-shortest match se
 navigates with Up/Down/PageUp/PageDown/Home/End. Enter, Tab or a click replaces the typed
 word with the item (or a template's body) and sends `on_completion`; Esc, a click outside, a
 non-identifier character, Backspace before the word's start or losing the focus closes it.
-`CompletionStyle::CodeInsight` is the 2002 Borland look (bold names, a coloured kind word on
+`CompletionStyle::CodeInsight` is the 2002 Borland look (bold names, a colored kind word on
 the right); `CompletionStyle::IntelliSense` is the VS.NET look (an original 16×16 kind glyph
-and a grey type column). Row heights and paddings are listed in
-[M6.md](docs/milestones/M6.md).
+and a gray type column). Row heights and paddings are listed in
+[docs/themes.md](docs/themes.md).
 
 The parameter hint is a non-interactive annotation popup (`PopupOwner::Hint`) in the tooltip's
 box: the signature with the current argument bold, commas at the call's own nesting level
@@ -1007,7 +1027,7 @@ scripts and does no bidi. See `docs/book/src/translation.md`.
   `can_drop` and receive `drop_data(data, point, effect, from)`; the pointer shows Copy with
   Ctrl, Move otherwise, and NoDrop over a refusing target. Esc cancels. Moving is the default;
   Ctrl copies. A text control moves its own selection and copies between controls.
-  Drop-target feedback uses the theme: the selection colour on a tree node, the insertion
+  Drop-target feedback uses the theme: the selection color on a tree node, the insertion
   caret in a memo or edit. List views and trees opt into dragging; a tree's `on_drop` reports
   `Before`/`On`/`After` so an app can reorder. Memo (RichEdit-like) has text drag and drop on
   by default; Edit is opt-in because a plain EDIT control had none.
@@ -1021,7 +1041,7 @@ scripts and does no bidi. See `docs/book/src/translation.md`.
   has no hidden input and reports IME as unsupported; bevel adds a transparent `<textarea>`
   at the caret, forwards its key events to the canvas and turns its composition events into
   the same preedit/commit path.
-- The precise rules for all of the above are catalogued with their Win32/VCL source, status
+- The precise rules for all of the above are cataloged with their Win32/VCL source, status
   and test in [docs/behavior.md](docs/behavior.md); `crates/bevel/tests/behavior.rs` has one
   test per rule.
 
@@ -1051,8 +1071,8 @@ edits and combo boxes, Expand/Collapse for tree items and submenus, and ScrollIn
 feasible, so they emit the same messages as clicks, typing and keys. Per-platform adapters
 are used directly because `accesskit_winit` 0.34.3 requires winit 0.30.5 while bevel pins
 0.31.0-beta.5: Linux uses `accesskit_unix` 0.24.2 and Windows `accesskit_windows` 0.35.3 with
-no unsafe code in bevel. macOS's adapter requires an unsafe constructor call; the blocker and
-options are recorded in docs/milestones/M6.md.
+no unsafe code in bevel. macOS's adapter requires an unsafe constructor call and stays
+unwired.
 
 ## 12. Dialogs
 
@@ -1087,11 +1107,11 @@ All drawn in the theme:
   app registered (so no unsupported italic face), and the Color dialog computes its
   hue/saturation spectrum and luminosity bar in paint code (no copied pixels).
 - Vista's Notepad uses the newer shell file dialog; bevel keeps the XP layout with Vista art
-  (recorded as Derived in the M6 notes).
+  (recorded as Derived in [docs/themes.md](docs/themes.md)).
 
 ## 13. Widget set (v1)
 
-Form, Label (with image and text colour), LinkLabel (with image and text colour), Button
+Form, Label (with image and text color), LinkLabel (with image and text color), Button
 (with image and push-like toggle state), CheckBox, RadioButton, GroupBox,
 Panel, Edit, Memo, ComboBox, **PickList** (searchable picker popup), **MonthCalendar**
 (`SysMonthCal32`), **DateTimePicker** (`SysDateTimePick32` with
@@ -1165,7 +1185,7 @@ changes (`set_items`, like `PropertyGrid::set_rows`, sends no message).
   Ctrl+plus/minus/0, pinch, `fit`, event `Zoom`) keeps model rectangles, events and snapping
   in unzoomed form coordinates while handles, dots and guides stay their screen size; the
   optional one-pixel grid (`pixel_grid(true)`) is off by default and appears thin from 6×. Panning works with right/middle drag and two-finger scroll
-  (the surrounding scroll box scrolls when it can), `scroll_to(item)` centres an item, and a
+  (the surrounding scroll box scrolls when it can), `scroll_to(item)` centers an item, and a
   right click without drag sends `DesignEvent::ContextMenu(point, item)`. A bare form
   (`bare(true)`) is just its client area; `background(Image)` paints hard pixels behind items.
   `DesignItem::outline`/`area` draw nothing, a thin hover/selection outline, or a click-area
@@ -1182,12 +1202,12 @@ changes (`set_items`, like `PropertyGrid::set_rows`, sends no message).
 `PropertyGrid` is the shared CB5/VS2002 inspector grid. An app supplies a flat list of
 `PropertyRow`s; each row may carry a kind/value, children, an expansion flag, a description,
 a category (`category_of`), a default (`default_value`), a 16×16 value image, an opt-in
-inline spin, and a colour-dialog ellipsis. `PropertyGrid::sort(PropertySort::{Name,
+inline spin, and a color-dialog ellipsis. `PropertyGrid::sort(PropertySort::{Name,
 Category})` is a stable order: Name sorts alphabetically, Category groups rows into
 synthetic bands (categories and rows alphabetically, ties keeping the app's order). A row
 whose value differs from its default draws its name bold, as VS2002 does, and changed rows
 offer Reset in their context menu (`on_reset`). Picture rows (`PropertyRow::picture`,
-`Value::Picture`) draw the app's image fitted with a `…` button; colour rows can show a name
+`Value::Picture`) draw the app's image fitted with a `…` button; color rows can show a name
 and custom named palette plus "Other..." (which activates the app dialog); multiline text
 rows (`PropertyRow::multiline`, `.lines`) grow to several lines and edit in an inline memo;
 `.different(true)` shows "(different)" for a multi-selection. The grid itself sends only
@@ -1213,10 +1233,10 @@ Ctrl+Home/Ctrl+End, PgUp/PgDn; F2, Enter or typing starts the editor, Enter comm
 cancels, and up/down or Tab commit and move. The editor is an embedded `Edit` (reusing the
 measured edit control), a check cell (Space/Enter toggles) or a combo column whose list is a
 menu popup. Cells can carry an optional image (`set_cell_image`/`cell_image`) drawn at its
-own size, vertically centred, to the left of the text; selected rows draw it unchanged, and
+own size, vertically centered, to the left of the text; selected rows draw it unchanged, and
 the setter is silent and preserves selection and scroll (it works for owned and virtual
-cells). Cells also take a silent text colour (`set_cell_color(row, col, Option<TextColor>)`,
-a scheme role or explicit RGB colour); selected cells keep the selection text colour and a
+cells). Cells also take a silent text color (`set_cell_color(row, col, Option<TextColor>)`,
+a scheme role or explicit RGB color); selected cells keep the selection text color and a
 disabled grid draws `gray_text`. `select` scrolls the cell into view immediately and
 `ensure_visible((row, column))` does the same without changing the selection. A
 `GridEdit::App` column (`.app_edit()`) sends `on_app_edit(row, col, rect)` — with
@@ -1233,7 +1253,7 @@ visible cells row by row and selects the matching cell, wrapping at the end.
 ### 13.4 Pickers, links and image labels/buttons
 
 `PickList` is the searchable picker popup (VS.NET "Go to" / a combo drop-down with a filter).
-The app adds one to a form, gives it `PickRow`s (primary text, optional grey right-aligned
+The app adds one to a form, gives it `PickRow`s (primary text, optional gray right-aligned
 detail, optional 16×16 or 32×32 image), and opens it with `Ui::open_pick_list`/`_at`/`_below`
 anchored to a widget rectangle or a point in form-client coordinates; it uses the existing
 popup stack and placement/flip rules and owns the keyboard focus in a filter edit at the top.
@@ -1247,26 +1267,26 @@ update rows and delayed images while open without losing the filter or selection
 setter is silent. Its Classic, XP and Vista look reuses the list/combo field and selection
 parts and the theme metrics.
 
-`LinkLabel` is a hyperlink-style `Label`: text in the scheme's `link` colour (a new
-`Scheme::link` system colour, with defaults in every built-in scheme), underlined on hover or
+`LinkLabel` is a hyperlink-style `Label`: text in the scheme's `link` color (a new
+`Scheme::link` system color, with defaults in every built-in scheme), underlined on hover or
 always, with a hand cursor (`Cursor::Hand`), keyboard focus and a focus rectangle, and an
 `on_click` message from a click, Enter or Space. `LinkLabel` takes an optional image left of
 its caption and an optional `TextColor`. `Label` and `Button` gain an optional `image(Image)`
 drawn left of the caption at the image's own size; a button centers image and caption
-together and greys the image when disabled (`Caption`/`on_click` semantics unchanged), and
+together and grays the image when disabled (`Caption`/`on_click` semantics unchanged), and
 AutoSize accounts for the image.
 
-### 13.5 Text colours, tree details and toggle buttons
+### 13.5 Text colors, tree details and toggle buttons
 
-`TextColor::{Role(ColorRole), Rgb(Color)}` is the shared text-colour type for `Label`,
+`TextColor::{Role(ColorRole), Rgb(Color)}` is the shared text-color type for `Label`,
 `LinkLabel` and `Grid` cells; `ColorRole` names the scheme roles `ButtonText`, `WindowText`,
 `GrayText`, `ErrorText`, `Link` and `HighlightText`. The active `Scheme` resolves roles, so a
-theme or scheme switch recolors coloured text. Disabled labels keep their flat/embossed
-disabled look; selected grid cells keep the selection text colour (Win32 behaviour).
+theme or scheme switch recolors colored text. Disabled labels keep their flat/embossed
+disabled look; selected grid cells keep the selection text color (Win32 behavior).
 
-A `TreeNode` can carry a grey secondary `detail` caption drawn after the main caption (for
+A `TreeNode` can carry a gray secondary `detail` caption drawn after the main caption (for
 example `"Gold"` + `"#1"`). It is part of the row's label width and hit rectangle, scrolls
-with the row, and uses the selection text colour while selected. `ImageList::push` appends an
+with the row, and uses the selection text color while selected. `ImageList::push` appends an
 image and returns an index usable immediately; `TreeView::set_images` replaces the list and
 `set_node_image` swaps one node's icon without rebuilding the tree or changing expansion or
 selection.
@@ -1275,7 +1295,7 @@ selection.
 set the state silently and `on_toggle(Fn(bool) -> M)` reports user flips from a click or
 Space key-up. A checked toggle draws pressed in every theme: Classic's sunken toolbar edge
 with its checked dither, and XP/Vista's `Button.PushButton.Pressed` part. A disabled checked
-toggle keeps that pressed/sunken look with grey disabled text, while a disabled unchecked
+toggle keeps that pressed/sunken look with gray disabled text, while a disabled unchecked
 toggle uses the disabled look; focus keeps the focus rectangle.
 
 ## 14. Crate layout
@@ -1294,16 +1314,18 @@ tools/
   atlas-gen/       # generates XP/Vista atlases and role maps from `atlas.ron`
   fontgen/         # converts TrueType/.fon sources into `.bvf` strikes
 examples/
-  hello/  gallery/  explorer/  mapper/  appearance/  docking/  viewport/
+  hello/  gallery/  explorer/  mapper/  appearance/  ide/  workbench/  datadesk/
+  imagedit/  helpview/  writepad/  resedit/  spy/  notebook/  setup/  mail/  reports/
+  spike-popup/  baseline-wgpu/  baseline-softbuffer/
 ```
 
 The facade is the only crate most users depend on. The map editor lives in a separate repo.
 
-**Until the interfaces settle (M1/M2, reaffirmed in M4), everything lives in the single
-`bevel` crate**, in modules named after the crates above; the built-in XP/Vista data lives
-inside the crate (`crates/bevel/themes/`) because Cargo cannot package files above the crate
-root. It gets split once the boundaries stop moving. `atlas-gen` and `fontgen` stay tools,
-not runtime crates, and `bevel`'s default features remain Classic-only.
+**Until the interfaces settle, everything lives in the single `bevel` crate**, in modules
+named after the crates above; the built-in XP/Vista data lives inside the crate
+(`crates/bevel/themes/`) because Cargo cannot package files above the crate root. It gets
+split once the boundaries stop moving. `atlas-gen` and `fontgen` stay tools, not runtime
+crates, and `bevel`'s default features remain Classic-only.
 
 ## 15. Performance principles
 
@@ -1319,8 +1341,8 @@ Concrete budgets will be set after the prototype. Until then:
 
 - **Unit tests**: layout (anchors, align, autosize), focus and tab order, keyboard handling,
   dock layout serialization.
-- **Behaviour parity**: the Win32 common-control/VCL rules for navigation, buttons, focus
-  cues, edits, lists, menus and the mouse are catalogued in
+- **Behavior parity**: the Win32 common-control/VCL rules for navigation, buttons, focus
+  cues, edits, lists, menus and the mouse are cataloged in
   [docs/behavior.md](docs/behavior.md) and checked by one test per rule in
   `crates/bevel/tests/behavior.rs`.
 - **Snapshot tests**: each widget in each theme and scheme, rendered offscreen and compared
@@ -1328,7 +1350,7 @@ Concrete budgets will be set after the prototype. Until then:
   draw list can also be snapshotted as text, which is cheaper and adapter-independent.
 - `examples/gallery` doubles as the manual visual check.
 
-How it is set up (M0, details in `docs/testing.md`):
+How it is set up (details in `docs/testing.md`):
 
 1. **In-process** (`bevel::testing::Harness`): the app runs on an in-memory virtual desktop.
    Simulated input goes through the real hit testing, capture and dispatch, and frames are
@@ -1351,44 +1373,29 @@ deliberate Classic fallbacks. The XP and Vista fidelity harnesses (`xp_fidelity`
 sheets, and print per-region mean/max error; they guide the art and record "derived, not
 seen" details but are not acceptance gates (the original-art rule in §7.4).
 
-## 17. Roadmap
+## 17. Status
 
-1. **M0 – prototype**: winit + wgpu, one frameless window with our own caption, a Classic
-   button and label, the message model from §3.1. Runs on Wayland, X11, Windows, macOS and
-   WASM. Measure startup time, memory, binary size and WASM size. Check winit popup status. See
-   [docs/milestones/M0.md](docs/milestones/M0.md).
-2. **M1 – core**: widget arena, layout (anchors, align, autosize), input and focus, Classic
-   theme and scheme files, text rendering, basic widgets (Label, Button, CheckBox, Radio,
-   GroupBox, Panel, Edit). See [docs/milestones/M1.md](docs/milestones/M1.md).
-3. **M2 – app widgets**: menus, popups, toolbar, status bar, list, combo, ListView,
-   TreeView, PageControl, Splitter, ScrollBox, images and ImageList, MessageBox. See
-   [docs/milestones/M2.md](docs/milestones/M2.md).
-4. **M3 – custom rendering**: Canvas, Viewport, background messages and async. See
-   [docs/milestones/M3.md](docs/milestones/M3.md).
-5. **M4 – XP/Vista**: `atlas-gen`, recoloring, the `appearance` tool, fonts, HiDPI. Done
-   2026-12-12; see [docs/milestones/M4.md](docs/milestones/M4.md).
-6. **M5 – docking**: in-window `DockHost`/`DockPanel`, tool zones, splitters, tool and
-   document tabs, drag guides and `DockLayout` persistence are done (phase 1); floating
-   virtual/native windows, auto-hide flyouts, Wayland toplevel drag and the desktop matrix
-   remain (phase 2). See [docs/milestones/M5.md](docs/milestones/M5.md).
-7. **M6 – polish**: file dialogs, AccessKit, documentation, crates.io release.
-   (`PropertyGrid` and `Memo` shipped after M4, ahead of the milestone; see the M4 "After M4"
-   notes.)
+Implemented: the retained widget tree and message model; layout (anchors, align, autosize,
+constraints); input, keyboard, clipboard, IME, drag and drop and lock keys; Classic, XP and
+Vista themes with runtime color schemes; the widget set in §13; popups, menus, docking and
+MDI; Canvas, Viewport, background tasks and timers; AccessKit behind the opt-in
+`accessibility` feature; the standard dialogs; the code-insight, property-editing, data-grid
+and form-design widgets; and the example applications under `examples/`.
+
+Open work and appearance gaps are tracked in `DESIGN.md` §18 and `docs/parity.md`.
 
 ## 18. Open questions
 
-- Whether `xdg-toplevel-drag-v1` is usable through winit or needs `smithay-client-toolkit`
-  *(research; popups are settled, see §5.4)*.
 - `Canvas`/`Viewport` API details, to be settled with the map editor.
 - Optional data binding between app state and widgets.
 - **2-D gloss and the role cap.** The XP caption buttons combine a radial gloss with 1-bit
   edges, and Vista's single close button is a 2-D specular field. The 255-role table and the
   linear primitives in `atlas.ron` approximate them (10/255 mean for XP, ~8/255 for Vista's
-  close); reproducing them more closely would need many-colour per-pixel patterns, which the
-  original-art rule forbids. The current approximation is accepted for M4.
+  close); reproducing them more closely would need many-color per-pixel patterns, which the
+  original-art rule forbids.
 - **Position-dependent Vista sheen.** The measured Aero Basic frame bands and fixed-dialog
   caption vary with absolute position across the window. The parts carry one common short
-  profile plus the uniform band colour, which is honest at a glance but not exact; a
+  profile plus the uniform band color, which is honest at a glance but not exact; a
   size-independent art format that varies along the edge would be needed to do better.
 - **The group-box caption gap on tab pages.** A group box inside a page leaves the page face
   showing through, but its caption gap uses the scheme face because a widget cannot tell

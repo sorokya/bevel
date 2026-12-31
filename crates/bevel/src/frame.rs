@@ -770,12 +770,12 @@ pub(crate) struct FrameLook<'a> {
     pub hot: Option<CaptionButton>,
     /// The window's caption icon, drawn in the system-menu cell.
     pub icon: Option<&'a Image>,
-    /// Whether `icon` is the built-in MDI window glyph, painted in the scheme's icon colours.
+    /// Whether `icon` is the built-in MDI window glyph, painted in the scheme's icon colors.
     pub default_icon: bool,
     pub scheme: &'a Scheme,
 }
 
-/// The built-in 16×16 MDI window glyph, painted from primitives in the scheme's icon colours.
+/// The built-in 16×16 MDI window glyph, painted from primitives in the scheme's icon colors.
 pub(crate) fn paint_default_icon(cx: &mut PaintCx<'_>, rect: Rect, s: &Scheme) {
     const ROWS: [&str; 14] = [
         "................",
@@ -875,7 +875,7 @@ pub(crate) fn paint(
             (s.inactive_caption, s.gradient_inactive_caption)
         };
         // Windows ends the ramp where the leftmost caption button starts and fills the rest
-        // flat, measured on Notepad (600 px: the end colour starts at x 542, the minimize
+        // flat, measured on Notepad (600 px: the end color starts at x 542, the minimize
         // button's left edge) and the mouse dialog (404 px: x 365, the help button's edge).
         let ramp_end = layout
             .buttons

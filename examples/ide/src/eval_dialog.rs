@@ -1,7 +1,7 @@
 //! Bevel Studio's Run → Evaluate/Modify dialog and its Debug Inspector tool windows.
 //!
 //! C++Builder 5's Evaluate/Modify window is a small modeless dialog: an expression combo with
-//! history, a read-only grey Result memo, a New value field and Evaluate / Modify / Watch /
+//! history, a read-only gray Result memo, a New value field and Evaluate / Modify / Watch /
 //! Inspect / Help. The Debug Inspector is a separate small window per inspected object with
 //! Data, Methods and Properties tabs and the object's type in a status line. Both are built
 //! from bevel's ordinary widgets; the debugger model and the expression language live in

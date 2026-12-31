@@ -10,7 +10,7 @@ use bevel::{
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
-const MONO_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-mono.bvf");
+const MONO_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-mono.bvf");
 
 #[derive(Debug, Clone, PartialEq)]
 enum Msg {
@@ -661,8 +661,9 @@ mod xp {
     use super::*;
     use bevel::{KeyboardCues, Theme};
 
-    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const XP_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
 
     fn themed(scale: u32) -> Harness<Sheet> {
         let mut h = Harness::<Sheet>::with_scale(380, 280, scale).expect("a GPU adapter");
@@ -701,8 +702,9 @@ mod vista {
     use super::*;
     use bevel::{KeyboardCues, Theme};
 
-    const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+    const VISTA_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
 
     fn themed(scale: u32) -> Harness<Sheet> {
         let mut h = Harness::<Sheet>::with_scale(380, 280, scale).expect("a GPU adapter");

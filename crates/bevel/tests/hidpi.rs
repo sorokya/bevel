@@ -1,4 +1,4 @@
-//! HiDPI: whole-number scaling at 1× and 2× through the real renderer (M4 item 13).
+//! HiDPI: whole-number scaling at 1× and 2× through the real renderer.
 //!
 //! The design rule is DESIGN.md §8: `ui_scale = max(1, round(os_scale_factor))`, so 100% and
 //! 125% are 1× and 150%/200% are 2×. Geometry is snapped to whole device pixels, 9-slice art
@@ -175,8 +175,9 @@ mod xp {
     use super::*;
     use bevel::{Point, Theme};
 
-    const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-    const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+    const XP_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+    const CAPTION_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
 
     fn use_fonts(ui: &mut Ui<()>) {
         ui.set_theme_font(
@@ -376,8 +377,9 @@ mod vista {
     use super::*;
     use bevel::{Point, Theme};
 
-    const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-    const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+    const VISTA_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+    const VISTA_UI_FONT: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
 
     struct Frame;
 
@@ -444,7 +446,7 @@ mod vista {
             "the Vista 9-slice caption corner",
         );
         // The caption gradient is vertical, so a text-free column doubles exactly even
-        // though the centre slice is stretched horizontally.
+        // though the center slice is stretched horizontally.
         assert_nearest_double(
             &one,
             &two,

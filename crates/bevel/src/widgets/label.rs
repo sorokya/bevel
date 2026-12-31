@@ -167,8 +167,8 @@ impl Label {
         self.image = image;
     }
 
-    /// Draws the caption in `color`: a scheme role or an explicit RGB colour. Without it the
-    /// label keeps the active scheme's normal label text colour.
+    /// Draws the caption in `color`: a scheme role or an explicit RGB color. Without it the
+    /// label keeps the active scheme's normal label text color.
     pub fn text_color(mut self, color: impl Into<TextColor>) -> Self {
         self.color = Some(color.into());
         self
@@ -179,7 +179,7 @@ impl Label {
         self.text_color(color)
     }
 
-    /// Sets or clears the caption colour without sending a message.
+    /// Sets or clears the caption color without sending a message.
     pub fn set_text_color(&mut self, color: Option<TextColor>) {
         self.color = color;
     }
@@ -395,7 +395,7 @@ impl<M: 'static> WidgetImpl<M> for Label {
 
 impl<M: 'static> Widget<M> for Label {}
 
-/// A hyperlink-style label (VCL's `TLabel` with the link look): link-coloured text that is
+/// A hyperlink-style label (VCL's `TLabel` with the link look): link-colored text that is
 /// underlined on hover (or always), takes the focus with a dotted focus rectangle, shows the
 /// hand cursor and sends a message on a click, Enter or Space.
 pub struct LinkLabel<M> {
@@ -473,8 +473,8 @@ impl<M: 'static> LinkLabel<M> {
         self.image = image;
     }
 
-    /// Draws the link in `color`: a scheme role or an explicit RGB colour. Without it the
-    /// link uses the active scheme's link colour.
+    /// Draws the link in `color`: a scheme role or an explicit RGB color. Without it the
+    /// link uses the active scheme's link color.
     pub fn text_color(mut self, color: impl Into<TextColor>) -> Self {
         self.color = Some(color.into());
         self
@@ -485,7 +485,7 @@ impl<M: 'static> LinkLabel<M> {
         self.text_color(color)
     }
 
-    /// Sets or clears the link colour without sending a message.
+    /// Sets or clears the link color without sending a message.
     pub fn set_text_color(&mut self, color: Option<TextColor>) {
         self.color = color;
     }

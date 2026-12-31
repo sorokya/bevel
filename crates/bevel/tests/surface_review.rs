@@ -12,13 +12,15 @@ use bevel::{
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
-const XP_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
+const XP_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
 #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
-const CAPTION_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
+const CAPTION_FONT: &[u8] =
+    include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
 #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
-const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
+const VISTA_FONT: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
 #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
-const VISTA_UI_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
+const VISTA_UI_FONT: &[u8] =
+    include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
 
 struct ReviewApp;
 
@@ -114,7 +116,7 @@ fn preview_picture() -> Image {
 fn rows() -> Vec<PropertyRow> {
     vec![
         PropertyRow::picture("Picture", preview_picture()).id(1),
-        PropertyRow::color("Colour", Color::rgb(0x203859))
+        PropertyRow::color("Color", Color::rgb(0x203859))
             .id(2)
             .color_name("Theme Navy")
             .palette([
@@ -184,7 +186,7 @@ impl Application for ReviewApp {
         grid.set_selected(bevel::PropertyId::new(2));
         form.add(grid);
         form.add(
-            bevel::Label::new("Bare 100 x 75 screen at 4x zoom; click areas, outline, picture, named colour, multiline, changed and (different) rows.")
+            bevel::Label::new("Bare 100 x 75 screen at 4x zoom; click areas, outline, picture, named color, multiline, changed and (different) rows.")
                 .bounds(10, 660, 980, 20),
         );
         ui[surface].set_items(vec![

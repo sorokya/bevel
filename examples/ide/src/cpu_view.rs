@@ -2,7 +2,7 @@
 //!
 //! Disassembly (with the program's source lines interleaved), Registers, Flags, Memory and
 //! the Machine Stack each live in a read-only fixed-pitch `Memo`, separated by real
-//! `Splitter`s, so the window resizes like the 2002 tool. The register and flag panes colour
+//! `Splitter`s, so the window resizes like the 2002 tool. The register and flag panes color
 //! the values that changed since the last step red through `Memo::highlighter`; the
 //! disassembly pane uses the same mark margin and row highlights as the code editor.
 //!
@@ -78,7 +78,7 @@ pub enum Command {
     Display(MemoryMode),
 }
 
-/// The value colour for a register or flag that changed since the last step. An original
+/// The value color for a register or flag that changed since the last step. An original
 /// value chosen to read like C++Builder's red, not sampled from a screenshot.
 const CHANGED: Color = Color::rgb(0xB0_00_00);
 

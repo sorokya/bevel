@@ -87,7 +87,7 @@ impl FormatCmd {
 }
 
 /// Theme faces are not part of the MIT `bevel` crate (`assets/fonts/README.md`). Native builds
-/// read them from `assets/fonts`; the browser embeds them.
+/// read them from `crates/bevel-fonts/fonts`; the browser embeds them.
 #[cfg(not(target_arch = "wasm32"))]
 mod theme_fonts {
     use std::path::PathBuf;
@@ -106,15 +106,15 @@ mod theme_fonts {
         if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
             dirs.push(PathBuf::from(dir));
         }
-        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
         dirs.push(PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/fonts"
+            "/../../crates/bevel-fonts/fonts"
         )));
         if let Ok(exe) = std::env::current_exe()
             && let Some(dir) = exe.parent()
         {
-            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("crates/bevel-fonts/fonts"));
             dirs.push(dir.join("fonts"));
         }
         dirs.into_iter().map(|dir| dir.join(file)).collect()
@@ -144,19 +144,19 @@ mod theme_fonts {
         let families = [
             (
                 "bevel XP Sans",
-                &include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf")[..],
             ),
             (
                 "bevel UI Sans",
-                &include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf")[..],
             ),
             (
                 "bevel Vista UI Sans",
-                &include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf")[..],
             ),
             (
                 "bevel Caption Sans",
-                &include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf")[..],
             ),
         ];
         for (family, bytes) in families {
@@ -706,7 +706,7 @@ fn build_document(
             );
             ui.add(
                 body,
-                Label::new("Click a cell to paint; choose a colour below.").bounds(272, 8, 260, 14),
+                Label::new("Click a cell to paint; choose a color below.").bounds(272, 8, 260, 14),
             );
             Doc {
                 panel,
@@ -1670,7 +1670,7 @@ impl ResourceEditor {
                     Err(error) => self.message = format!("Cannot save {path}: {error}"),
                 }
             }
-            FileDialogResult::Cancelled => self.message = "File dialog cancelled".to_owned(),
+            FileDialogResult::Cancelled => self.message = "File dialog canceled".to_owned(),
             FileDialogResult::Failed { message } => self.message = message,
             _ => {}
         }
@@ -2292,7 +2292,7 @@ impl Application for ResourceEditor {
                 if let Some(color) = model::PALETTE.get(slot) {
                     self.icon_color = *color;
                     self.draw_icon(ui, index);
-                    self.message = "Colour picked".to_owned();
+                    self.message = "Color picked".to_owned();
                     self.sync(ui);
                 }
             }

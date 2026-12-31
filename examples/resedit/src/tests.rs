@@ -140,7 +140,7 @@ fn dialog_properties_align_tab_order_and_test_dialog() {
     let width = dialog_control(&h, 1, 1).rect.width;
     assert_eq!(dialog_control(&h, 1, 0).rect.width, width);
 
-    // Center in Dialog centres on the dialog's own width and height.
+    // Center in Dialog centers on the dialog's own width and height.
     select(&mut h, 1, &[2]);
     h.send(Msg::Format(FormatCmd::CenterInDialog));
     let control = dialog_control(&h, 1, 1);

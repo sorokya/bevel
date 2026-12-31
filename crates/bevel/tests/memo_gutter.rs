@@ -12,7 +12,7 @@ use bevel::{
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
-const MONO: &[u8] = include_bytes!("../../../assets/fonts/bevel-mono.bvf");
+const MONO: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-mono.bvf");
 
 #[derive(Debug, Clone, PartialEq)]
 enum Msg {

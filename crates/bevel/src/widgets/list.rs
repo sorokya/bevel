@@ -88,7 +88,7 @@ pub(crate) struct ListCore {
     pub images: Vec<Option<Image>>,
     /// Fixed row height override in pixels.
     pub fixed_row_height: Option<i32>,
-    /// Width of the centred picture column (0 keeps each picture's own width).
+    /// Width of the centered picture column (0 keeps each picture's own width).
     pub image_column: i32,
     /// Ctrl and Shift extend the selection (VCL's `MultiSelect` with `ExtendedSelect`).
     pub multi: bool,

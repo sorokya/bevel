@@ -361,7 +361,7 @@ impl Icon {
     }
 }
 
-/// The icon palette: sixteen original colours, in two rows of eight.
+/// The icon palette: sixteen original colors, in two rows of eight.
 pub const PALETTE: [Color; 16] = [
     Color::rgb(0x000000),
     Color::rgb(0xffffff),

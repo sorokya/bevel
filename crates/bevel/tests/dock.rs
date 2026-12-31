@@ -318,7 +318,7 @@ fn inactive_tabs_use_normal_text_and_have_no_trailing_separator() {
         darkest
     };
     // "cpp" is the active document, so the adjacent "header" tab is inactive. Its text
-    // is normal button ink, not the grey disabled colour.
+    // is normal button ink, not the gray disabled color.
     let doc = desktop(h.ui()[host].tab_rect("header").expect("header tab"));
     assert!(
         darkest_ink(doc) < 80,
@@ -476,7 +476,7 @@ fn widget_rects_are_window_relative_and_match_the_desktop() {
     assert_eq!(
         h.ui()[host].panel_state("inspector"),
         Some(DockPanelState::AutoHidden),
-        "the centre of the logged pin rectangle is on the pin"
+        "the center of the logged pin rectangle is on the pin"
     );
 }
 
@@ -1466,7 +1466,7 @@ fn escape_cancels_a_document_reorder() {
             .log
             .iter()
             .any(|message| matches!(message, TabMsg::Order(_))),
-        "a cancelled reorder sends no message"
+        "a canceled reorder sends no message"
     );
 }
 
@@ -1590,7 +1590,7 @@ fn ctrl_tab_walks_the_most_recently_used_order() {
 
 #[test]
 fn closing_a_document_activates_mru_then_neighbour_never_first_tab() {
-    // A fresh strip has no activation history: closing the first tab picks the right neighbour.
+    // A fresh strip has no activation history: closing the first tab picks the right neighbor.
     let mut first = tab_harness();
     let first_host = first.app().host;
     let first_docs = first.app().docs.clone();
@@ -1598,7 +1598,7 @@ fn closing_a_document_activates_mru_then_neighbour_never_first_tab() {
     assert_eq!(first.ui()[first_host].active_document_id(), Some("doc1"));
 
     // With only the closed document ever activated there is still no remaining MRU
-    // history, so closing a middle tab picks its left neighbour.
+    // history, so closing a middle tab picks its left neighbor.
     let mut middle = tab_harness();
     let middle_host = middle.app().host;
     let middle_docs = middle.app().docs.clone();
@@ -1621,7 +1621,7 @@ fn closing_a_document_activates_mru_then_neighbour_never_first_tab() {
     assert_eq!(
         h.ui()[host].active_document_id(),
         Some("doc4"),
-        "the most recently used remaining document wins over the left neighbour"
+        "the most recently used remaining document wins over the left neighbor"
     );
     // Closing a non-active tab leaves the active document alone.
     h.ui().remove_panel(docs[1]);
@@ -1629,12 +1629,12 @@ fn closing_a_document_activates_mru_then_neighbour_never_first_tab() {
     h.ui().remove_panel(docs[2]);
     assert_eq!(h.ui()[host].active_document_id(), Some("doc4"));
     // The earlier MRU documents have since closed, so nothing is left in the
-    // history and the active tab falls back to its left neighbour.
+    // history and the active tab falls back to its left neighbor.
     h.ui().remove_panel(docs[4]);
     assert_eq!(
         h.ui()[host].active_document_id(),
         Some("doc3"),
-        "closing the active tab with no remaining MRU history picks its left neighbour"
+        "closing the active tab with no remaining MRU history picks its left neighbor"
     );
 
     // Ctrl+Tab uses the same MRU order and records the visited document.
@@ -2338,8 +2338,8 @@ fn pinned_panes_do_not_draw_over_an_open_flyout() {
                 assert!(h.ui().set_panel_auto_hidden(target, false));
                 assert!(h.ui().set_panel_auto_hidden(target, true));
                 if matches!(side, DockSide::Top | DockSide::Bottom) {
-                    // A top/bottom flyout spans the centre between the left and right zones.
-                    // Give the pane-less host the same centre width so both flyouts have the
+                    // A top/bottom flyout spans the center between the left and right zones.
+                    // Give the pane-less host the same center width so both flyouts have the
                     // same rectangle size and content, and compare them relative to their
                     // origins.
                     let form = h.ui().form_of(host).expect("the host has a form");

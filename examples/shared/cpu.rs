@@ -5,7 +5,7 @@
 //! This is sample data, not an interpreter. Every debug-script step has a fixed register
 //! snapshot, a short instruction listing and the same memory and stack images, so the
 //! windows, their changed-value marks and their tests are reproducible. The listing and
-//! addresses are modelled on a 2002-era 32-bit debugger; the byte values and the exact
+//! addresses are modeled on a 2002-era 32-bit debugger; the byte values and the exact
 //! register contents are original sample data.
 //!
 //! Both examples include this file (`#[path = "../../shared/cpu.rs"] mod cpu;`). It has no UI

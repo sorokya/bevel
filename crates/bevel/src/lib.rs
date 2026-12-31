@@ -10,8 +10,8 @@
 //! event, a change or an explicit request asks it to.
 //!
 //! **Early development:** the API is incomplete and will change. See the
-//! [repository](https://github.com/sorokya/bevel) for the design, the progress and the
-//! [book](https://github.com/sorokya/bevel/tree/master/docs/book).
+//! [repository](https://github.com/sorokya/bevel) for the design and the
+//! [book](https://github.com/sorokya/bevel/tree/903d2df4817010dde7c3f3d87a6845b5882120d5/docs/book).
 //!
 //! The optional `native-dialogs` feature makes [`FileDialog`] and [`FolderDialog`] use the
 //! system's own pickers: the Windows common item dialog, macOS `NSOpenPanel`/`NSSavePanel`,
@@ -143,11 +143,14 @@
 //! its atlas once per distinct palette and falls back to Classic for parts it does not
 //! define.
 //!
-//! bevel ships no fonts: the app embeds `.bvf` strikes it has licensed and sets them with
-//! [`Ui::set_font`], or supplies a theme's families with [`Ui::set_theme_font`]. The bundled
-//! examples use Wine's LGPL MS Sans Serif replacement for Classic; XP and Vista use faces
-//! built from Droid Sans and Selawik (see `assets/fonts/README.md`). Apps that embed a font
-//! ship its license.
+//! By default (`bundled-fonts`, on by default) bevel embeds the free faces of the
+//! compiled-in themes from the [`bevel-fonts`](https://crates.io/crates/bevel-fonts) crate,
+//! so an app that sets no font draws readable text in Classic, XP and Vista and follows a
+//! runtime [`Ui::set_theme`] switch. The free Classic face replaces MS Sans Serif; the XP
+//! and Vista faces are built from Droid Sans, Selawik, Fira Sans and Liberation Sans. An
+//! app can supply its own `.bvf` strikes with [`Ui::set_font`] and [`Ui::set_theme_font`]
+//! (and then ships their licenses), or turn `default-features` off to embed no font data.
+//! Without a font and without the feature, bevel logs how to supply one and draws no text.
 //!
 //! ```no_run
 //! # use bevel::{Font, Theme, Ui};
@@ -298,6 +301,9 @@
 //! - `theme-classic` (default): Classic's color-scheme data.
 //! - `theme-xp`: the XP Luna theme data and `Theme::try_xp()`.
 //! - `theme-vista`: the Vista Aero Basic theme data and `Theme::try_vista()`.
+//! - `bundled-fonts` (default): the free faces of the compiled-in themes from `bevel-fonts`
+//!   for apps that set no font; theme-specific faces are embedded only when that theme is
+//!   compiled in. With `default-features = false` no font data is embedded.
 //! - `accessibility` (opt-in, desktop only): AccessKit wiring for screen readers. It adds
 //!   about 3.95 MB to a native Linux binary and is not yet wired on macOS, so apps enable
 //!   it explicitly (`features = ["accessibility"]`); `gallery` is the showcase.
@@ -305,6 +311,8 @@
 #![warn(missing_docs)]
 
 mod app;
+#[cfg(feature = "bundled-fonts")]
+mod bundled;
 mod color;
 mod color_dialog;
 mod command_bar;

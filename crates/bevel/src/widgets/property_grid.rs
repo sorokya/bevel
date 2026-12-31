@@ -2,12 +2,12 @@
 //! two-column name/value list, and the VS2002 Properties window's grid).
 //!
 //! Measured on the 2002-era inspectors: 16 px rows at 96 DPI (the font's 13 px line plus 3),
-//! a light-grey dotted line between rows, a two-pixel etched divider between the name and
-//! value columns, the name in the window-text colour and values in navy (a read-only row is
-//! greyed). The selected name cell gets a one-pixel sunken frame and the value cell becomes
-//! an inline [`Edit`]; boolean, enum and colour rows show a 16 px drop button instead, and an
+//! a light-gray dotted line between rows, a two-pixel etched divider between the name and
+//! value columns, the name in the window-text color and values in navy (a read-only row is
+//! grayed). The selected name cell gets a one-pixel sunken frame and the value cell becomes
+//! an inline [`Edit`]; boolean, enum and color rows show a 16 px drop button instead, and an
 //! ellipsis row shows a small button that reports an activate message. Picture rows draw the
-//! app's image fitted with an ellipsis button, colour rows can show a name and custom palette
+//! app's image fitted with an ellipsis button, color rows can show a name and custom palette
 //! plus "Other...", multiline rows grow and edit in a memo, changed rows offer Reset in their
 //! context menu, and `.different(true)` shows "(different)" for a multi-selection. Nested rows
 //! (a font's name, size and style) get a `+`/`−` box before the name and are indented.
@@ -16,7 +16,7 @@
 //! grid. A [`PropertyRow::category`] row spans both columns as a tinted, expandable band
 //! (VS2002's categorized view), and [`PropertyGrid::description`] adds the description pane
 //! under the rows that shows the selected row's [`PropertyRow::description`]. Seldom-exposed
-//! details are marked "derived" in the after-M4 notes in `docs/milestones/M4.md`.
+//! details are marked "derived" in `docs/themes.md`.
 
 use std::cell::Cell;
 
@@ -54,7 +54,7 @@ const INDENT: i32 = 11;
 const MIN_NAME: i32 = 32;
 const MIN_VALUE: i32 = 42;
 /// The default name column is 45% of the rows' width (derived: the reference inspectors split
-/// a little left of centre).
+/// a little left of center).
 const DEFAULT_SPLIT: i32 = 45;
 /// Extra height over the font's line: rows are 16 px for Classic's 13 px cell.
 const ROW_EXTRA: i32 = 3;
@@ -126,7 +126,7 @@ pub enum Value {
     Bool(bool),
     /// The index of the selected option in [`PropertyKind::Enum`].
     Enum(usize),
-    /// A colour, drawn as a swatch and its name.
+    /// A color, drawn as a swatch and its name.
     Color(Color),
     /// A set of names, drawn as `[a,b]`.
     Set(Vec<String>),
@@ -167,7 +167,7 @@ impl Value {
         }
     }
 
-    /// The colour, if this is a colour value.
+    /// The color, if this is a color value.
     pub fn as_color(&self) -> Option<Color> {
         match self {
             Value::Color(color) => Some(*color),
@@ -208,7 +208,7 @@ pub enum PropertyKind {
     Bool,
     /// One of `options` in a drop-down list; a double-click cycles to the next.
     Enum(Vec<String>),
-    /// A colour picker: a swatch, its name, and a drop-down list of named colours.
+    /// A color picker: a swatch, its name, and a drop-down list of named colors.
     Color,
     /// A set of names, drawn `[a,b]`; not edited in place.
     Set,
@@ -222,7 +222,7 @@ pub enum PropertyKind {
     /// A category header: the row spans both columns, paints a tinted band and expands to
     /// its children (VS2002's categorized Properties view). It has no value.
     Category,
-    /// Greyed text the user cannot edit.
+    /// Grayed text the user cannot edit.
     ReadOnly,
 }
 
@@ -247,15 +247,15 @@ pub struct PropertyRow {
     image: Option<Image>,
     /// An integer row edited with the inline up-down buddy.
     spin: bool,
-    /// A colour row also shows an ellipsis button that opens a colour dialog.
+    /// A color row also shows an ellipsis button that opens a color dialog.
     dialog: bool,
     /// An explicit changed override; `None` compares the value with `default`.
     changed_override: Option<bool>,
     /// Draw "(different)" for a multi-selection.
     different: bool,
-    /// A colour row's display name, overriding the palette lookup.
+    /// A color row's display name, overriding the palette lookup.
     color_name: Option<String>,
-    /// Custom named colours for a colour row (instead of the standard VGA names).
+    /// Custom named colors for a color row (instead of the standard VGA names).
     color_palette: Option<Vec<(String, Color)>>,
     /// The number of lines a multiline text row shows (and edits).
     lines: u16,
@@ -321,7 +321,7 @@ impl PropertyRow {
         Self::new(name, Value::Enum(selected), PropertyKind::Enum(options))
     }
 
-    /// A colour row: a swatch, the colour's name, and a list of named colours.
+    /// A color row: a swatch, the color's name, and a list of named colors.
     pub fn color(name: impl Into<String>, color: Color) -> Self {
         Self::new(name, Value::Color(color), PropertyKind::Color)
     }
@@ -384,14 +384,14 @@ impl PropertyRow {
         self
     }
 
-    /// The display name of a colour row, shown beside the swatch instead of the palette
+    /// The display name of a color row, shown beside the swatch instead of the palette
     /// name or hex value.
     pub fn color_name(mut self, name: impl Into<String>) -> Self {
         self.color_name = Some(name.into());
         self
     }
 
-    /// Custom named colours for a colour row's drop-down list (the standard VGA colours
+    /// Custom named colors for a color row's drop-down list (the standard VGA colors
     /// are used when unset).
     pub fn palette<S: Into<String>>(
         mut self,
@@ -406,7 +406,7 @@ impl PropertyRow {
         self
     }
 
-    /// Greyed text the user cannot change.
+    /// Grayed text the user cannot change.
     pub fn read_only(name: impl Into<String>, value: impl Into<String>) -> Self {
         Self::new(name, Value::Text(value.into()), PropertyKind::ReadOnly)
     }
@@ -453,7 +453,7 @@ impl PropertyRow {
         self
     }
 
-    /// Gives a colour row an ellipsis button that opens the app's colour dialog.
+    /// Gives a color row an ellipsis button that opens the app's color dialog.
     pub fn dialog(mut self) -> Self {
         self.dialog = true;
         self
@@ -685,7 +685,7 @@ impl<M> std::fmt::Debug for PropertyGrid<M> {
     }
 }
 
-/// The standard VGA colours the colour drop-down lists, as the 2002 inspectors do.
+/// The standard VGA colors the color drop-down lists, as the 2002 inspectors do.
 const NAMED_COLORS: [Color; 16] = [
     Color::rgb(0x000000),
     Color::rgb(0x800000),
@@ -1459,8 +1459,8 @@ impl<M: 'static> PropertyGrid<M> {
         }
     }
 
-    /// The named colours a colour row offers: its custom palette, or the standard VGA
-    /// colours with their localized names.
+    /// The named colors a color row offers: its custom palette, or the standard VGA
+    /// colors with their localized names.
     fn color_entries(&self, row: &PropertyRow) -> Vec<(String, Color)> {
         if let Some(palette) = &row.color_palette {
             return palette.clone();
@@ -1473,7 +1473,7 @@ impl<M: 'static> PropertyGrid<M> {
     }
 
     /// The choices an open list would show for `row`, or `None` when it has no list. A
-    /// colour row appends the "Other..." entry after its named colours.
+    /// color row appends the "Other..." entry after its named colors.
     fn drop_len(&self, row: &PropertyRow) -> Option<usize> {
         match row.kind {
             PropertyKind::Bool => Some(2),
@@ -1821,7 +1821,7 @@ impl<M: 'static> PropertyGrid<M> {
         )
     }
 
-    /// The colour row's `…` button, left of its drop button.
+    /// The color row's `…` button, left of its drop button.
     fn color_dialog_button(cell: Rect, metrics: &ThemeMetrics) -> Rect {
         let drop = Self::drop_button_static(cell, metrics);
         let width = 16.min((drop.x - cell.x).max(1));
@@ -1938,7 +1938,7 @@ impl<M: 'static> PropertyGrid<M> {
     }
 
     /// The selected value cell's passive inline editor for drop-down and ellipsis rows: a
-    /// white field with the value in the window-text colour and the button inside it.
+    /// white field with the value in the window-text color and the button inside it.
     fn paint_value_editor(
         &self,
         cx: &mut PaintCx<'_>,
@@ -2024,7 +2024,7 @@ impl<M: 'static> PropertyGrid<M> {
         }
         let text = ellipsize(font, &row.display, text_width, style);
         let line = measure(font, "Ag", style).height;
-        // Centre the line in the cell and clip to the cell edge, not the sunken inner rect:
+        // Center the line in the cell and clip to the cell edge, not the sunken inner rect:
         // the inner rect is 12 px tall in Classic, one pixel shorter than the glyph line, and
         // clipped the lower edge (the descender of "Theme Navy").
         let text_y = cell.y + ((cell.height - line) / 2).max(0);
@@ -2035,7 +2035,7 @@ impl<M: 'static> PropertyGrid<M> {
     }
 
     /// Whether any top-level row is a category (the VS2002 categorized view), which paints
-    /// white property rows and grey category bands.
+    /// white property rows and gray category bands.
     fn has_categories(&self) -> bool {
         self.rows
             .iter()
@@ -2147,7 +2147,7 @@ impl<M: 'static> PropertyGrid<M> {
         let style = cx.ui_style();
         let grey = !enabled || matches!(row.kind, PropertyKind::ReadOnly);
         // The CB5 inspector draws values navy on the button face; the VS2002 categorized
-        // view draws them in the window-text colour on a white field.
+        // view draws them in the window-text color on a white field.
         let color = if grey {
             s.gray_text
         } else if categorized {
@@ -2179,7 +2179,7 @@ impl<M: 'static> PropertyGrid<M> {
     }
 
     /// The selected name cell's sunken 3D frame: outer shadow/highlight, inner
-    /// window-frame/face, as the 2002 inspectors draw it (derived; see the M4 notes).
+    /// window-frame/face, as the 2002 inspectors draw it (derived; see docs/themes.md).
     fn paint_name_frame(cx: &mut PaintCx<'_>, rect: Rect) {
         let s = cx.scheme;
         crate::theme::classic::ring(cx.list(), rect, [s.button_shadow, s.button_highlight]);
@@ -2192,7 +2192,7 @@ impl<M: 'static> PropertyGrid<M> {
             // The data themes draw a solid light 3D line.
             cx.list().fill_rect(rect, color);
         } else {
-            // Classic draws a light-grey dotted line between rows (derived from CB5).
+            // Classic draws a light-gray dotted line between rows (derived from CB5).
             let list = cx.list();
             let mut x = rect.x;
             while x < rect.right() {
@@ -2262,12 +2262,12 @@ impl<M: 'static> PropertyGrid<M> {
         let metrics = *cx.metrics();
         let style = cx.ui_style();
         let rect = cx.rect;
-        // A categorized grid is the VS2002 Properties window: white property rows with grey
+        // A categorized grid is the VS2002 Properties window: white property rows with gray
         // category bands. A flat grid keeps the CB5 Object Inspector's button-face field.
         let categorized = self.has_categories();
         if !cx.nine_slice_named("ListView.Field.Normal", rect) {
             // Classic's Object Inspector is a clBtnFace grid; XP and Vista keep the
-            // window-coloured field (the VS2002-era look). See the M4 notes.
+            // window-colored field (the VS2002-era look). See docs/themes.md.
             cx.list()
                 .fill_rect(rect, if categorized { s.window } else { s.button_face });
             cx.edge(rect, Edge::Sunken);

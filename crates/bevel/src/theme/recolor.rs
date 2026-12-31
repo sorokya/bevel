@@ -1,6 +1,6 @@
-//! CPU recoloring of the neutral theme atlas (DESIGN.md §7.3, M4 item 5).
+//! CPU recoloring of the neutral theme atlas (DESIGN.md §7.3).
 //!
-//! The neutral `atlas.png` is a grey "shade" image: its RGB channels carry the luminance of
+//! The neutral `atlas.png` is a gray "shade" image: its RGB channels carry the luminance of
 //! the art and its alpha channel carries coverage. `atlas.roles.png` says, per atlas pixel,
 //! which two scheme roles to blend and how far: `R` and `G` are one-based role indices (`0`
 //! means "no role") and `B` is the blend from the first role (0) to the second (255).
@@ -13,7 +13,7 @@
 //!    `l = (77*r + 150*g + 29*b) >> 8`. The weights sum to 256, so a neutral pixel with
 //!    `r == g == b == v` yields exactly `v`; `atlas-gen` writes that neutral value into all
 //!    three channels. Reading all three rather than one channel keeps a hand-authored atlas
-//!    that is not perfectly grey sensible.
+//!    that is not perfectly gray sensible.
 //! 2. **Role color** is the palette color at the role-map index. With one role index present
 //!    that role answers; with both, `c = (a*(255-t) + b*t + 127) / 255` where `t` is the
 //!    role-map blue byte and `a`/`b` are the first/second role's channels. With neither role
@@ -167,7 +167,7 @@ mod tests {
         let out = recolor(&atlas, &roles, &[Color::rgb(0x336699)]);
         assert_eq!(out.pixel(0, 0).a, 0);
         assert_eq!(out.pixel(1, 0).a, 128);
-        // The colour is still computed; only coverage decides what is visible.
+        // The color is still computed; only coverage decides what is visible.
         assert_eq!(out.pixel(1, 0), Color::new(40, 80, 120, 128));
     }
 
@@ -210,11 +210,11 @@ mod tests {
 
     #[test]
     fn luminance_is_the_neutral_shade() {
-        // Rec.601 with weights summing to 256 leaves a grey pixel exactly as it was.
+        // Rec.601 with weights summing to 256 leaves a gray pixel exactly as it was.
         for value in 0..=255u8 {
             assert_eq!(luminance(value, value, value), value);
         }
-        // And a non-grey pixel is a luma, never a per-channel maximum.
+        // And a non-gray pixel is a luma, never a per-channel maximum.
         assert_eq!(luminance(255, 0, 0), 76);
         assert_eq!(luminance(0, 255, 0), 149);
     }

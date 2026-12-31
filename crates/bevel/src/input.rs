@@ -315,7 +315,7 @@ pub enum GesturePhase {
     Moved,
     /// The gesture ended normally.
     Ended,
-    /// The gesture was cancelled.
+    /// The gesture was canceled.
     Cancelled,
 }
 

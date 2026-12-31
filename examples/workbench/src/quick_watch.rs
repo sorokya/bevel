@@ -4,7 +4,7 @@
 //! "Current value:" grid of Name / Value / Type and Recalculate / Add Watch / Close / Help.
 //! An object row expands with `+`/`-` into its fields and properties, and the Value cell is
 //! editable so the grid can change a variable as well as show it. The expansion tree is
-//! built by the app from `debug.rs`'s object catalogue; this file owns only the dialog's
+//! built by the app from `debug.rs`'s object catalog; this file owns only the dialog's
 //! widgets and its expanded-row set.
 
 use bevel::{Button, ComboBox, FormId, Grid, GridColumn, GridRowDetail, Handle, Label, Ui};

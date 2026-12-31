@@ -20,7 +20,7 @@ use bevel::{
 use data::{CONTACTS, Folder, ME_ADDR, ME_NAME, Message, Priority, When};
 use glyphs::{compose_toolbar_index, format_index, small_index, toolbar_index, tree_index};
 
-/// The fallback face, embedded so the demo starts even without `assets/fonts` on disk.
+/// The fallback face, embedded so the demo starts even without `crates/bevel-fonts/fonts` on disk.
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
 const MAIN: (i32, i32) = (900, 600);
@@ -2052,15 +2052,15 @@ mod theme_fonts {
         if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
             dirs.push(PathBuf::from(dir));
         }
-        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
         dirs.push(PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/fonts"
+            "/../../crates/bevel-fonts/fonts"
         )));
         if let Ok(exe) = std::env::current_exe()
             && let Some(dir) = exe.parent()
         {
-            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("crates/bevel-fonts/fonts"));
             dirs.push(dir.join("fonts"));
         }
         dirs.into_iter().find_map(|dir| {
@@ -2083,13 +2083,17 @@ mod theme_fonts {
 
     pub fn load(file: &str) -> Option<Font> {
         let bytes: &[u8] = match file {
-            "bevel-xp-sans.bvf" => include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf"),
-            "bevel-ui-sans.bvf" => include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf"),
+            "bevel-xp-sans.bvf" => {
+                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf")
+            }
+            "bevel-ui-sans.bvf" => {
+                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf")
+            }
             "bevel-vista-sans.bvf" => {
-                include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf")
+                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf")
             }
             "bevel-caption-sans.bvf" => {
-                include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf")
+                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf")
             }
             _ => return None,
         };

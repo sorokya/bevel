@@ -1,5 +1,6 @@
 //! Development tasks for bevel. Run with `cargo xtask <command>`.
 
+mod links;
 mod testing;
 mod vm;
 
@@ -21,9 +22,11 @@ usage: cargo xtask <command> [options]
 commands:
   web     build an example for the browser (into target/web/<example>/)
   size    build an example natively and for the browser, and report artifact sizes
+  check-links
+          check relative links between the repository's Markdown files
   measure run hello, explorer, mapper and the baselines (release builds) and report startup,
           idle memory and idle CPU, and the CPU and frame rate of the mapper's animation
-          (docs/measurements.md); --example <names> measures those examples instead, and
+          (docs/performance.md); --example <names> measures those examples instead, and
           --web measures the browser build in Chromium
 
 testing (docs/testing.md):
@@ -175,6 +178,7 @@ fn run() -> Result {
             }
         }
         Some("size") => size(&Options::parse(args)?)?,
+        Some("check-links") => links::check(&workspace_root())?,
         Some("measure") => measure(&Options::parse(args)?)?,
         Some("linux-ui") => testing::linux_ui(&args.collect::<Vec<_>>())?,
         Some("web-test") => testing::web_test(&args.collect::<Vec<_>>())?,
@@ -468,7 +472,7 @@ struct Sample {
 
 fn measure(options: &Options) -> Result {
     // `--example gallery,appearance` measures the all-theme examples instead of the default
-    // list; `cargo xtask measure` keeps its M0–M3 roster.
+    // list; `cargo xtask measure` keeps its default roster.
     let apps: Vec<&str> = if options.example_given {
         options.example.split(',').collect()
     } else if options.web {

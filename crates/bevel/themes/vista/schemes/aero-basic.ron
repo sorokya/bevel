@@ -1,6 +1,6 @@
-// Vista Aero Basic scheme (M4 item 9a). The only scheme M4 ships: the
+// Vista Aero Basic scheme. The only built-in Vista scheme: the
 // Decisions table forbids invented alternates. Values measured from the
-// lossless Aero Basic references are marked in M4-measurements.md; JPEG-only
+// lossless Aero Basic references are marked in docs/themes.md; JPEG-only
 // and derived values are listed under "Derived, not seen" in the Notes.
 Scheme(
     name: "Aero Basic",
@@ -279,7 +279,7 @@ Scheme(
         "cap_tr_hi": "#d2f0f7",
         "cap_tr_light": "#dbe9ec",
         "cap_tr_edge": "#a6e7f4",
-        // The Vista calendar (13-date-and-time-change): grey frame, white title and
+        // The Vista calendar (13-date-and-time-change): gray frame, white title and
         // weekday band, a pale rule, and the measured light-blue today gradient.
         "calendar_selected": "#dff3fe",
         "calendar_today_top": "#c9ecfe",

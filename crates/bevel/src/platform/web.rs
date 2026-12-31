@@ -156,7 +156,7 @@ pub(super) fn clipboard_read(
 pub(super) type FileDropSlot =
     Rc<RefCell<Option<(crate::geometry::Point, Vec<crate::DroppedFile>)>>>;
 
-/// Accepts HTML5 file drops on the canvas. `dragover` must be cancelled for `drop` to fire;
+/// Accepts HTML5 file drops on the canvas. `dragover` must be canceled for `drop` to fire;
 /// `drop` reads each file's bytes asynchronously and wakes the event loop.
 pub(super) fn install_file_drop(
     canvas: &web_sys::HtmlCanvasElement,

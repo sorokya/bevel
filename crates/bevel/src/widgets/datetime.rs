@@ -3,12 +3,12 @@
 //!
 //! Measured on the reference VMs. XP's Date and Time Properties (`24-date-and-time`) shows
 //! the classic calendar at 160×129 with no title band: an 18 px periwinkle weekday band, six
-//! 18 px week rows, a 1 px #0054e3 selection box and a two-pixel grey/dark top-left edge with
+//! 18 px week rows, a 1 px #0054e3 selection box and a two-pixel gray/dark top-left edge with
 //! a cream bottom-right. Vista (`13-date-and-time-change`) draws a 176×143 calendar with a
 //! 25 px title band and black arrows, a 23 px weekday band with a pale rule, 15 px rows,
-//! grey neighbouring-month days and a light-blue dotted today box. Classic has no capture:
+//! gray neighboring-month days and a light-blue dotted today box. Classic has no capture:
 //! it is derived from the Windows 2000 control (blue header, red ring around today, sunken
-//! field) and marked Derived in the M6 notes.
+//! field) and marked Derived in docs/themes.md.
 
 use crate::{
     color::Color,
@@ -505,7 +505,7 @@ impl<M: 'static> MonthCalendar<M> {
             };
             let mut color = if !enabled { s.gray_text } else { day_color };
             if adjacent {
-                // Vista greys the neighbouring month's days (#646464 measured in Aero Basic).
+                // Vista grays the neighboring month's days (#646464 measured in Aero Basic).
                 color = s.secondary_text;
             }
             if selected {

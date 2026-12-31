@@ -1,5 +1,5 @@
 //! The Setup wizard driven through the harness: the page flow and the skipped Custom page,
-//! the licence gate, the feature menu and its space line, the disk-space dialog, the install
+//! the license gate, the feature menu and its space line, the disk-space dialog, the install
 //! timer, cancel confirmation, Enter/Esc and the hidden theme accelerator, plus the four
 //! required snapshots.
 
@@ -76,7 +76,7 @@ fn page_flow_skips_the_custom_page_for_a_typical_setup() {
 
     reach_license(&mut h);
     assert!(back_enabled(&mut h));
-    assert!(!next_enabled(&mut h), "the licence gate holds Next");
+    assert!(!next_enabled(&mut h), "the license gate holds Next");
 
     let accept = h.app().accept;
     h.click_widget(accept);

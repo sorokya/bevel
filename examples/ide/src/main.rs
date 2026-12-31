@@ -3,8 +3,8 @@
 //! The window recreates the *shape* of a classic C++ IDE — menu bar, toolbar, component
 //! palette, Object Inspector, form designer, code editor, project tree and message pane —
 //! without any product art or product names. It is deliberately a showcase and a gap finder:
-//! the panes are real `DockHost`/`DockPanel`s and `GAPS.md` lists what is still missing from
-//! bevel.
+//! the panes are real `DockHost`/`DockPanel`s. The example shows what bevel can express
+//! today; see `README.md` for its limits.
 //!
 //! Classic is the default theme; View → Theme switches the whole app to XP or Vista and back,
 //! using the same font strikes as the gallery. The form designer is a real
@@ -13,7 +13,7 @@
 //! handles move/resize with grid snapping, the keyboard nudges, and the palette places new
 //! components. The Object Inspector edits the same model and the two stay in sync. The two
 //! code pages are live [`Memo`] widgets with the sample source, a line-number gutter and simple
-//! C++ colouring through [`Memo::highlighter`], in the fixed-width bevel Mono face.
+//! C++ coloring through [`Memo::highlighter`], in the fixed-width bevel Mono face.
 
 mod build;
 mod comp_editors;
@@ -640,7 +640,7 @@ pub enum Msg {
     PropertyActivated(PropertyId),
     /// The font dialog picked a face.
     FontPicked(FontChoice),
-    /// The colour dialog picked a colour for the row stored in `color_target`.
+    /// The color dialog picked a color for the row stored in `color_target`.
     ColorPicked(Color),
     /// An event row activated (double-clicked, or Ctrl+Enter).
     EventActivated(PropertyId),
@@ -791,7 +791,7 @@ pub struct Ide {
     inspector_pages: Handle<PageControl<Msg>>,
     properties: Handle<PropertyGrid<Msg>>,
     events: Handle<PropertyGrid<Msg>>,
-    /// The row whose colour dialog is open.
+    /// The row whose color dialog is open.
     color_target: Option<PropertyId>,
     surface: Handle<DesignSurface<Msg>>,
     /// The fake dataset, its Fields Editor and the running form.
@@ -886,7 +886,7 @@ pub struct Ide {
     /// The committed project settings and the modal dialog editing a copy.
     project_state: ProjectOptionsState,
     project_options: Option<ProjectOptionsDialog>,
-    /// The committed editor colours/face and the modal dialog editing a copy.
+    /// The committed editor colors/face and the modal dialog editing a copy.
     editor_state: EditorOptionsState,
     editor_options: Option<EnvironmentOptionsDialog>,
     /// Documents created by the New Items dialog, for the harness and the project tree.
@@ -913,7 +913,7 @@ enum FilePurpose {
 }
 
 /// The theme faces are not part of the MIT `bevel` crate. Native builds read the strikes
-/// from `assets/fonts`; the browser embeds them. See `README.md` for the license duty.
+/// from `crates/bevel-fonts/fonts`; the browser embeds them. See `README.md` for the license duty.
 #[cfg(not(target_arch = "wasm32"))]
 mod theme_fonts {
     use std::path::PathBuf;
@@ -932,15 +932,15 @@ mod theme_fonts {
         if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
             dirs.push(PathBuf::from(dir));
         }
-        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
         dirs.push(PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/fonts"
+            "/../../crates/bevel-fonts/fonts"
         )));
         if let Ok(exe) = std::env::current_exe()
             && let Some(dir) = exe.parent()
         {
-            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("crates/bevel-fonts/fonts"));
             dirs.push(dir.join("fonts"));
         }
         dirs.into_iter().map(|dir| dir.join(file)).collect()
@@ -975,11 +975,12 @@ mod theme_fonts {
 mod theme_fonts {
     use bevel::Font;
 
-    const XP: &[u8] = include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf");
-    const UI: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
-    const VISTA: &[u8] = include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf");
-    const CAPTION: &[u8] = include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf");
-    const MONO: &[u8] = include_bytes!("../../../assets/fonts/bevel-mono.bvf");
+    const XP: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
+    const UI: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
+    const VISTA: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
+    const CAPTION: &[u8] =
+        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
+    const MONO: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-mono.bvf");
 
     pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
         for (family, bytes) in [
@@ -1211,7 +1212,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             "&Search",
             Menu::new()
                 .item(item("&Find...", Msg::ShowFind).with_shortcut(Shortcut::ctrl('f')))
-                // CB5's Ctrl+Shift+F is already the demo's Float Active Pane shortcut (M5);
+                // CB5's Ctrl+Shift+F is already the demo's Float Active Pane shortcut;
                 // the command stays on the menu without a conflicting binding.
                 .item(item("Find in &Files...", Msg::ShowFindInFiles))
                 .item(item("&Replace...", Msg::ShowReplace).with_shortcut(Shortcut::ctrl('r')))
@@ -1501,7 +1502,7 @@ const HEADER_SOURCE: &[&str] = &[
     "#endif",
 ];
 
-/// C++ keyword list for the editor's simple colouring. Not a parser: it covers the sample
+/// C++ keyword list for the editor's simple coloring. Not a parser: it covers the sample
 /// sources and the common language words, which is all a 2002 editor's basic token pass did.
 const CPP_KEYWORDS: &[&str] = &[
     "asm",
@@ -1561,7 +1562,7 @@ const CPP_KEYWORDS: &[&str] = &[
     "while",
 ];
 
-/// C++Builder 5's default editor colours, as used by the demo: keywords navy and bold,
+/// C++Builder 5's default editor colors, as used by the demo: keywords navy and bold,
 /// comments green, strings navy. **Derived**, not measured from a capture: CB5's editor
 /// defaults are white paper, black text, navy reserved words, green comments and navy
 /// strings, with comments italic. bevel has no italic strike, so comments are green only.
@@ -1572,7 +1573,7 @@ const CPP_STRING: Color = Color::rgb(0x000080);
 /// The code pane's highlighter: one logical line at a time, character offsets. It skips
 /// identifiers, comments and strings in a single left-to-right pass, so a quote in a
 /// comment is not a string and a keyword in a string is not a keyword. Block comments are
-/// coloured within one line only (the sample has none that span lines).
+/// colored within one line only (the sample has none that span lines).
 fn cpp_highlighter(line: &str, spans: &mut Vec<Span>) {
     let chars: Vec<char> = line.chars().collect();
     let mut i = 0;
@@ -2618,7 +2619,7 @@ impl Ide {
         );
     }
 
-    /// The colour C++Builder gives the source line of a compiler error. Derived from the
+    /// The color C++Builder gives the source line of a compiler error. Derived from the
     /// archived screenshots' pale red band (the text stays black and readable).
     const BUILD_ERROR_BG: Color = Color::rgb(0xff_c8_c8);
 
@@ -2875,7 +2876,7 @@ impl Ide {
             if source == 0
                 && let Some(line) = current
             {
-                // The arrow draws over a breakpoint dot, and the execution colour wins the
+                // The arrow draws over a breakpoint dot, and the execution color wins the
                 // row, as C++Builder's stopped line does.
                 code.add_line_mark(line, debug::EXEC_MARK);
                 code.set_line_highlight(line, Some((debug::EXEC_BG, debug::EXEC_FG)));
@@ -3537,8 +3538,8 @@ impl Ide {
         if choice.strikeout {
             c.font_style.push("fsStrikeOut".to_owned());
         }
-        // The CB5 model's one colour is the control's background; the font dialog's colour is
-        // kept out of it. Text colour has no DesignItem override yet.
+        // The CB5 model's one color is the control's background; the font dialog's color is
+        // kept out of it. Text color has no DesignItem override yet.
         let name = c.name.clone();
         let detail = format!("{}, {}pt", c.font_name, c.font_size);
         self.refresh_inspector(ui);
@@ -4382,7 +4383,7 @@ impl Ide {
                 }
             }
             FileDialogResult::Cancelled => {
-                ui[self.status].set_text(3, "File dialog cancelled");
+                ui[self.status].set_text(3, "File dialog canceled");
             }
             FileDialogResult::Failed { message } => {
                 ui[self.status].set_text(3, &message);
@@ -4459,7 +4460,7 @@ impl Ide {
         ));
     }
 
-    /// Applies the pending editor face, gutter and element colours to both live code panes.
+    /// Applies the pending editor face, gutter and element colors to both live code panes.
     fn apply_editor_options(
         &mut self,
         ui: &mut Ui<Msg>,
@@ -5300,7 +5301,7 @@ impl Ide {
     }
 
     /// Logs the pushpin of every docked tool pane, in window pixels, for `desktop-drive`
-    /// (docs/testing.md): with `BEVEL_DOCK_PIN=1` the driver clicks the pin's real centre
+    /// (docs/testing.md): with `BEVEL_DOCK_PIN=1` the driver clicks the pin's real center
     /// instead of guessing the layout. Off by default so the log stays the test's own.
     fn log_dock_pins(&self, ui: &Ui<Msg>) {
         if std::env::var_os("BEVEL_DOCK_PIN").is_none() {
@@ -5312,7 +5313,7 @@ impl Ide {
     }
 }
 
-/// Every docked left pane's pushpin centre, in window logical pixels. The active pane of the
+/// Every docked left pane's pushpin center, in window logical pixels. The active pane of the
 /// left zone is the one whose caption (and pin) is drawn, so at most one is returned.
 fn dock_pins(ui: &Ui<Msg>, dock: Handle<DockHost<Msg>>) -> Vec<(&'static str, i32, i32)> {
     let Some(host) = ui.widget_rect(dock) else {
@@ -5346,7 +5347,7 @@ impl Application for Ide {
         let mono = theme_fonts::mono();
         if !missing_fonts.is_empty() {
             log::warn!(
-                "theme fonts not found ({}); falling back to MS Sans Serif (assets/fonts)",
+                "theme fonts not found ({}); falling back to MS Sans Serif (crates/bevel-fonts/fonts)",
                 missing_fonts.join(", ")
             );
         }
@@ -5630,7 +5631,7 @@ impl Application for Ide {
 
         // The docking host: the Object Inspector and Project Manager share the left tool
         // zone as bottom tabs, Messages sits at the bottom, and the designer and the two
-        // source files are document tabs in the centre.
+        // source files are document tabs in the center.
         let dock = form.add(
             DockHost::new()
                 .sizes(DockSizes {
@@ -6929,7 +6930,7 @@ impl Application for Ide {
                         if let Some(layout) = self.palette_before.take() {
                             ui.apply_palette_layout(self.palette, &layout);
                         }
-                        ui[self.status].set_text(3, "Palette properties cancelled");
+                        ui[self.status].set_text(3, "Palette properties canceled");
                     }
                     _ => {}
                 }

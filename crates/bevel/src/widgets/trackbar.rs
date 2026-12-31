@@ -2,7 +2,7 @@
 //! tick marks, for picking a value in a range.
 //!
 //! Measured on Windows 98 and 2000 screenshots (Control Panel's Keyboard, Mouse and Display
-//! dialogs, Sound Recorder, Volume Control, Media Player); see docs/milestones/M3.md.
+//! dialogs, Sound Recorder, Volume Control, Media Player); see docs/themes.md.
 
 use std::time::Duration;
 

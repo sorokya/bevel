@@ -20,7 +20,7 @@ use bevel::{
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
-const MONO: &[u8] = include_bytes!("../../../assets/fonts/bevel-mono.bvf");
+const MONO: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-mono.bvf");
 
 const ERROR: Color = Color::rgb(0xc0_00_00);
 const WARNING: Color = Color::rgb(0x00_80_00);
@@ -132,7 +132,7 @@ fn squiggles_underlines_and_boxes_use_the_measured_rows() {
         );
     }
 
-    // An underline is one straight row at the same baseline, in its own colour.
+    // An underline is one straight row at the same baseline, in its own color.
     let second = row(&mut h, 2);
     let bottom = second.y + height - 2;
     for x in 0..24 {

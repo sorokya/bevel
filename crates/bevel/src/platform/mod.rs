@@ -1558,7 +1558,7 @@ impl<A: Application> Runner<A> {
                 // `create_hosts` sets `WM_TRANSIENT_FOR` before showing this window instead.
             }
             // macOS: winit adds the window as a child window ordered above its owner. (Other
-            // X11 Unix targets keep the previous parent handle behaviour.)
+            // X11 Unix targets keep the previous parent handle behavior.)
             #[cfg(all(not(windows), not(target_os = "linux")))]
             {
                 // SAFETY: `handle` is the owner's live window handle. The owner form outlives
@@ -3337,7 +3337,7 @@ impl<A: Application> Runner<A> {
                     }
                 }
                 // Keyboard Move/Size are not implemented yet: the items stay enabled and
-                // do nothing, as recorded in M6's notes.
+                // do nothing; keyboard move and size are not implemented.
                 crate::frame::SystemMenuItem::Move | crate::frame::SystemMenuItem::Size => {}
             }
         }
@@ -3435,6 +3435,7 @@ impl<A: Application> Runner<A> {
             self.update_forms();
             self.apply_changes();
         }
+        self.ui.warn_no_font();
         let clear = self.paint_frame(window_id)?;
         let clear = if self.atlas.take_overflow() {
             log::debug!("the atlas is full: starting it over");
@@ -3548,6 +3549,13 @@ impl<A: Application> Runner<A> {
 
     fn paint_frame(&mut self, window_id: WindowId) -> Option<Color> {
         self.layout_hosts();
+        // A screenshot (`BEVEL_SCREENSHOT`) is taken without the compositor having sent
+        // `Focused(true)` yet, so the first frame would show an inactive gray caption.
+        // Treat the captured window as the active front window in that mode only.
+        #[cfg(not(target_arch = "wasm32"))]
+        let screenshot = self.dev.screenshot_mode();
+        #[cfg(target_arch = "wasm32")]
+        let screenshot = false;
         let Self {
             ui,
             hosts,
@@ -3610,7 +3618,7 @@ impl<A: Application> Runner<A> {
         }
         for (id, layout) in &layouts {
             let active = match host.kind {
-                HostKind::Native(_) => host.focused,
+                HostKind::Native(_) => host.focused || screenshot,
                 HostKind::Popup(_) => false,
                 HostKind::Desktop { .. } => Some(*id) == top,
             };
@@ -3732,7 +3740,7 @@ impl<A: Application> Runner<A> {
             // A native framed window asks its compositor for an alpha-capable surface; the
             // pixels outside XP/Vista's rounded frame stay transparent so the desktop or the
             // window behind shows through. Platforms that only offer an opaque surface (or a
-            // compositor without alpha support) fall back to the border colour, which keeps
+            // compositor without alpha support) fall back to the border color, which keeps
             // the corners as square as they were before transparency. Virtual windows already
             // show the desktop through the atlas alpha.
             HostKind::Native(_) => {
@@ -3742,7 +3750,7 @@ impl<A: Application> Runner<A> {
                     .is_some_and(RenderSurface::transparent)
                 {
                     Color::new(0, 0, 0, 0)
-                } else if host.focused {
+                } else if host.focused || screenshot {
                     ui.scheme.active_border
                 } else {
                     ui.scheme.inactive_border
@@ -3996,7 +4004,8 @@ fn paint_popup_content<M: Send + 'static>(
         crate::popup::PopupOwner::Widget(id) => {
             if let Some(entry) = ui.widgets.get(id) {
                 let base = entry.widget.base();
-                cx.with_widget_font(base.font.as_ref(), base.font_size, |cx| {
+                let (font, size) = ui.widget_font(base);
+                cx.with_widget_font(font, size, |cx| {
                     entry.widget.paint_popup(cx);
                 });
             }
@@ -4004,7 +4013,8 @@ fn paint_popup_content<M: Send + 'static>(
         crate::popup::PopupOwner::Hint(id) => {
             if let Some(entry) = ui.widgets.get(id) {
                 let base = entry.widget.base();
-                cx.with_widget_font(base.font.as_ref(), base.font_size, |cx| {
+                let (font, size) = ui.widget_font(base);
+                cx.with_widget_font(font, size, |cx| {
                     entry.widget.paint_hint(cx);
                 });
             }
@@ -4051,7 +4061,8 @@ fn paint_widgets<M: Send + 'static>(
         cx.size_grip = state.grip == Some(*id);
         cx.list().push_clip(rect);
         let base = entry.widget.base();
-        cx.with_widget_font(base.font.as_ref(), base.font_size, |cx| {
+        let (font, size) = ui.widget_font(base);
+        cx.with_widget_font(font, size, |cx| {
             entry.widget.paint(cx);
         });
         if !entry.children.is_empty() {
@@ -4065,7 +4076,8 @@ fn paint_widgets<M: Send + 'static>(
         }
         cx.rect = rect;
         let base = entry.widget.base();
-        cx.with_widget_font(base.font.as_ref(), base.font_size, |cx| {
+        let (font, size) = ui.widget_font(base);
+        cx.with_widget_font(font, size, |cx| {
             entry.widget.paint_overlay(cx);
         });
         cx.list().pop_clip();

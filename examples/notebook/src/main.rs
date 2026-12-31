@@ -68,7 +68,7 @@ const STARTER: [(&str, &str); 4] = [
         "About this sample\r\n\
          =================\r\n\r\n\
          Bevel Notebook is MIT-licensed, like bevel itself. It ships no font data: the\r\n\
-         native build loads the strikes in assets/fonts and the browser build embeds them.\r\n\r\n\
+         native build loads the strikes in crates/bevel-fonts/fonts and the browser build embeds them.\r\n\r\n\
          Every pixel in the child frames comes from the active theme's parts, so Classic,\r\n\
          XP Luna and Vista Basic each draw their own caption, border and buttons.\r\n",
     ),
@@ -700,15 +700,15 @@ mod theme_fonts {
         if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
             dirs.push(PathBuf::from(dir));
         }
-        dirs.push(PathBuf::from("assets/fonts"));
+        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
         dirs.push(PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/fonts"
+            "/../../crates/bevel-fonts/fonts"
         )));
         if let Ok(exe) = std::env::current_exe()
             && let Some(dir) = exe.parent()
         {
-            dirs.push(dir.join("assets/fonts"));
+            dirs.push(dir.join("crates/bevel-fonts/fonts"));
             dirs.push(dir.join("fonts"));
         }
         dirs.into_iter().map(|dir| dir.join(file)).collect()
@@ -738,19 +738,19 @@ mod theme_fonts {
         let families = [
             (
                 "bevel XP Sans",
-                &include_bytes!("../../../assets/fonts/bevel-xp-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf")[..],
             ),
             (
                 "bevel UI Sans",
-                &include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf")[..],
             ),
             (
                 "bevel Vista UI Sans",
-                &include_bytes!("../../../assets/fonts/bevel-vista-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf")[..],
             ),
             (
                 "bevel Caption Sans",
-                &include_bytes!("../../../assets/fonts/bevel-caption-sans.bvf")[..],
+                &include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf")[..],
             ),
         ];
         for (family, bytes) in families {

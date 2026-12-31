@@ -11,19 +11,23 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 # Snapshot tests embed fonts from the workspace, so they stay out of the package. The
-# built-in XP/Vista theme data is packaged with the crate (M4 item 4).
+# built-in XP/Vista theme data is packaged with the crate.
 include = ["src/**", "themes/**", "LICENSE", "README.md"]
 
 [features]
 # Classic's drawing code is always compiled because it is the fallback; the feature selects
-# its data (DESIGN.md §7.1). `theme-xp` compiles the Luna atlas and its three schemes in and
-# enables `Theme::xp()`; `theme-vista` compiles the Aero Basic atlas and its single scheme in
-# and enables `Theme::vista()`.
-default = ["theme-classic"]
+# its data (DESIGN.md §7.1). `theme-xp` compiles the Luna atlas and its schemes in and enables
+# `Theme::xp()`; `theme-vista` compiles the Aero Basic atlas and its schemes in and enables
+# `Theme::vista()`. `bundled-fonts` (default) embeds the free faces from `bevel-fonts` for the
+# compiled-in themes so an app that sets no font still draws text; theme-specific faces are
+# only pulled in when that theme is compiled in. Turn default features off and the crate
+# embeds no font data at all (DESIGN.md §9.2).
+default = ["theme-classic", "bundled-fonts"]
 theme-classic = []
-theme-xp = []
-theme-vista = []
-# AccessKit wiring (DESIGN.md §11, docs/milestones/M6.md). Opt-in for now (about 3.95 MB
+theme-xp = ["bevel-fonts?/xp-sans", "bevel-fonts?/caption-sans"]
+theme-vista = ["bevel-fonts?/vista-sans", "bevel-fonts?/ui-sans", "bevel-fonts?/mono-smooth"]
+bundled-fonts = ["dep:bevel-fonts", "bevel-fonts/classic-sans", "bevel-fonts/mono"]
+# AccessKit wiring (DESIGN.md §11). Opt-in for now (about 3.95 MB
 # native on Linux, and macOS is not wired yet); desktop only, cfg-gated off wasm32.
 accessibility = ["dep:accesskit", "dep:accesskit_unix", "dep:accesskit_windows"]
 # Use the system's own Open/Save and folder pickers (Windows common item dialog, macOS
@@ -35,6 +39,7 @@ native-dialogs = ["dep:rfd"]
 workspace = true
 
 [dependencies]
+bevel-fonts = { workspace = true, optional = true }
 bytemuck = { version = "1", features = ["derive"] }
 log = "0.4"
 # PNG images (BMP is decoded by bevel itself).
@@ -67,7 +72,7 @@ accesskit = { version = "0.25.2", optional = true, default-features = false }
 accesskit_unix = { version = "0.24.2", optional = true, default-features = false, features = ["async-io"] }
 
 # X11 SHAPE bounding regions for the rounded XP/Vista caption corners on non-composited
-# desktops (M6). `x11rb` 0.14 is already in the tree through winit-x11; the pure-Rust
+# desktops. `x11rb` 0.14 is already in the tree through winit-x11; the pure-Rust
 # connection sets the bounding shape without unsafe code (DESIGN.md §5.1).
 [target.'cfg(target_os = "linux")'.dependencies]
 x11rb = { version = "0.14", features = ["shape"] }
@@ -87,6 +92,6 @@ wasm-bindgen.workspace = true
 wasm-bindgen-futures = "0.4"
 # Reading dropped files' bytes (`Blob::array_buffer` returns a `js_sys::Promise`, and the
 # buffer is a `js_sys::Uint8Array`). `js-sys` is wasm-bindgen's companion crate and was
-# already in the tree through `web-sys`; see the M6 platform-gaps notes.
+# already in the tree through `web-sys`.
 js-sys = "0.3"
 web-sys = { workspace = true, features = ["Blob", "Clipboard", "CompositionEvent", "console", "Document", "DomRect", "Element", "Event", "EventTarget", "File", "FileList", "HtmlCanvasElement", "HtmlElement", "HtmlTextAreaElement", "CssStyleDeclaration", "DataTransfer", "DragEvent", "KeyboardEvent", "KeyboardEventInit", "Navigator", "WheelEvent", "Window"] }

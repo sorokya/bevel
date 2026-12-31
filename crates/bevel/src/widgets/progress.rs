@@ -15,7 +15,7 @@ pub enum ProgressStyle {
     /// VCL's blocks (or one smooth bar with `smooth`).
     #[default]
     Blocks,
-    /// Vista's Explorer capacity bar: a flat grey trough with a glossy cyan fill. It is
+    /// Vista's Explorer capacity bar: a flat gray trough with a glossy cyan fill. It is
     /// drawn from the measured Vista Basic capture, not the host theme's progress art.
     Capacity,
 }

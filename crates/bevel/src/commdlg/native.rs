@@ -119,7 +119,7 @@ impl PickerRequest {
 pub enum PickerOutcome {
     /// The user chose a path.
     Picked(PathBuf),
-    /// The user cancelled or closed the picker.
+    /// The user canceled or closed the picker.
     Cancelled,
     /// The picker could not give a usable answer.
     Failed(String),
@@ -600,7 +600,7 @@ pub(crate) struct NativePickerRegistry<M> {
     watch: Option<PickerWatch>,
     completions: Arc<Mutex<Vec<(u64, PickerOutcome)>>>,
     pub(crate) backend: Option<Box<dyn PickerBackend>>,
-    /// Linux: a picker returned cancelled almost immediately, so the portal is unusable.
+    /// Linux: a picker returned canceled almost immediately, so the portal is unusable.
     /// Later requests go straight to bevel's own dialog for the rest of the session.
     #[cfg(target_os = "linux")]
     pub(crate) linux_picker_broken: bool,

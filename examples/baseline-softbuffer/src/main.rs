@@ -1,4 +1,4 @@
-//! Measurement baseline (docs/measurements.md): a winit window drawn on the CPU with
+//! Measurement baseline (docs/performance.md): a winit window drawn on the CPU with
 //! softbuffer. Opens a 300×200 window, fills it with teal, and prints when the first frame was
 //! presented.
 
