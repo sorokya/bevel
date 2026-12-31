@@ -3549,6 +3549,13 @@ impl<A: Application> Runner<A> {
 
     fn paint_frame(&mut self, window_id: WindowId) -> Option<Color> {
         self.layout_hosts();
+        // A screenshot (`BEVEL_SCREENSHOT`) is taken without the compositor having sent
+        // `Focused(true)` yet, so the first frame would show an inactive gray caption.
+        // Treat the captured window as the active front window in that mode only.
+        #[cfg(not(target_arch = "wasm32"))]
+        let screenshot = self.dev.screenshot_mode();
+        #[cfg(target_arch = "wasm32")]
+        let screenshot = false;
         let Self {
             ui,
             hosts,
@@ -3611,7 +3618,7 @@ impl<A: Application> Runner<A> {
         }
         for (id, layout) in &layouts {
             let active = match host.kind {
-                HostKind::Native(_) => host.focused,
+                HostKind::Native(_) => host.focused || screenshot,
                 HostKind::Popup(_) => false,
                 HostKind::Desktop { .. } => Some(*id) == top,
             };
@@ -3743,7 +3750,7 @@ impl<A: Application> Runner<A> {
                     .is_some_and(RenderSurface::transparent)
                 {
                     Color::new(0, 0, 0, 0)
-                } else if host.focused {
+                } else if host.focused || screenshot {
                     ui.scheme.active_border
                 } else {
                     ui.scheme.inactive_border

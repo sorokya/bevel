@@ -52,6 +52,11 @@ impl DevHooks {
         }
     }
 
+    /// Whether frames are being captured for `BEVEL_SCREENSHOT`.
+    pub fn screenshot_mode(&self) -> bool {
+        self.screenshot_dir.is_some()
+    }
+
     /// Whether `window`'s frame should be captured now.
     pub fn wants_capture(&self, window: WindowId) -> bool {
         self.screenshot_dir.is_some() && !self.captured.contains(&window)

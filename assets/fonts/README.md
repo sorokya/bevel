@@ -6,8 +6,9 @@ These fonts are **not part of the `bevel` crate** (which is MIT). The freely lic
 default `bundled-fonts` feature; the Wine face stays here for the workspace's snapshots,
 examples and EO Studio and is **never** part of `bevel-fonts`. The license texts are in
 `crates/bevel-fonts/licenses/` (the Wine text remains in this directory). `assets/fonts/`
-symlinks the moved free faces and texts so older workspace paths such as EO Studio's keep
-working. Every face is licensed separately, as described below.
+holds only the Wine face, its license and this README; apps such as EO Studio depend on
+`bevel-fonts` for the free faces and license texts. Every face is licensed separately, as
+described below.
 
 No Microsoft font is included. "MS Sans Serif", "Tahoma", "Segoe UI", "Trebuchet MS" and
 "Arial" are Microsoft/Monotype trademarks, used only to describe what a face stands in for,
@@ -75,6 +76,13 @@ TrueType outlines are y-up while the rasterizer is y-down, so `fontgen` mirrors 
 mask rows before storing it; `.bvf` bitmaps are top-down in every strike, matching the classic
 `.fon` conversion.
 
+`--patch <file>` applies a 1-bit glyph patch after rasterizing. A patch file selects
+strikes with `@<weight> <scale> [<point_size>]` sections (for example `@400 1 8`), then lists
+each glyph as `'c'` (or `U+XXXX`) with optional `advance=N`, `top=N` and `left=N`, followed
+by its rows of `.` (empty) and `#` (ink). It is used for the hand-tuned 1× regular and bold
+strikes of `bevel-classic-sans.bvf` (`crates/bevel-fonts/fonts/bevel-classic-sans.patch`);
+2× strikes are left as rasterized.
+
 Run `cargo run -p fontgen -- --help` for the full option list. Every shipped `.bvf` below
 records the exact command that rebuilds it.
 
@@ -138,19 +146,29 @@ x-height as the Wine reference and covers all 650 WGL4 characters.
   Liberation Sans matched the Wine face's compact dialog texture most closely; Droid Sans
   read more like Tahoma and would duplicate the XP face, and Selawik has a 15 px cell and
   only 324 WGL4 glyphs. Liberation Sans was chosen.
-- **Modifications (2026-12-31):** subset to WGL4, rasterized by `tools/fontgen` at ppem 11
-  and 22 with the mono hinting target and 1-bit thresholding, and the family name changed
-  from "Liberation Sans" to "bevel Classic Sans". OFL-1.1 §3 forbids a Modified Version from
-  using the Reserved Font Name "Liberation"; the new name also avoids using the Arial
-  trademark as branding. The outlines are not retained.
+- **Modifications (2026-12-31, glyph patch added 2026-12-31):** subset to WGL4, rasterized
+  by `tools/fontgen` at ppem 11 and 22 with the mono hinting target and 1-bit thresholding,
+  and the family name changed from "Liberation Sans" to "bevel Classic Sans". The 1× regular
+  and bold strikes are then patched with
+  `crates/bevel-fonts/fonts/bevel-classic-sans.patch`: 205 hand-drawn 1-bit glyph grids per
+  weight covering printable ASCII, Latin-1 and the Polish WGL4 letters (all 410 glyphs),
+  fixing the broken Liberation hinting (diamond 0, B-like 8, lumpy 6/9, clumsy W/w, broken
+  diagonals, missing punctuation). The grids are original pixel drawings derived from the
+  Liberation proportions and advances, not traced from any bitmap face; the 2× strikes are
+  left as rasterized. `tools/fontgen --patch` parses the patch and replaces each glyph's
+  bitmap (and optional advance/top/left) after rasterizing. OFL-1.1 §3 forbids a Modified
+  Version from using the Reserved Font Name "Liberation"; the new name also avoids using the
+  Arial trademark as branding. The outlines are not retained.
 - **Rebuild:**
   ```sh
   cargo run -p fontgen -- ttf --family "bevel Classic Sans" --size 8 --scales 1,2 \
       --ppem 11,22 --bits 1 --charset wgl4 \
-      LiberationSans-Regular.ttf LiberationSans-Bold.ttf -o crates/bevel-fonts/fonts/bevel-classic-sans.bvf
+      --patch crates/bevel-fonts/fonts/bevel-classic-sans.patch \
+      LiberationSans-Regular.ttf LiberationSans-Bold.ttf \
+      -o crates/bevel-fonts/fonts/bevel-classic-sans.bvf
   ```
-  Output SHA-256 `074e06f716eb26095fda7ecd92c4c5440f25c9742844d33c10591d04e01ad291`
-  (97,525 bytes). Each of the four strikes has all 650 WGL4 characters and no kerning
+  Output SHA-256 `6dca12ec9bf8f85263f8dbff238972a0b2ab7ae4fb4193cee4cb214cba9c1a67`
+  (97,407 bytes). Each of the four strikes has all 650 WGL4 characters and no kerning
   pairs.
 - **Measured 1× regular:** 13 px cell, 10 px ascent, cap height 8 px, x-height 6 px, 1 px
   stems. Advances are File 16, Edit 17, Format 33, View 26, Help 21 px; bold has 2 px stems.

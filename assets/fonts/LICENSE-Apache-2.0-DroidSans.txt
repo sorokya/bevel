@@ -1,1 +1,0 @@
-../../crates/bevel-fonts/licenses/LICENSE-Apache-2.0-DroidSans.txt
