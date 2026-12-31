@@ -6,9 +6,9 @@
 - [behavior.md](behavior.md): the Win32/VCL behavior parity rules, each with its source and test.
 - [testing.md](testing.md): the test layers, commands, snapshots, browser tests, desktop tests and reference VMs.
 - [performance.md](performance.md): performance targets, how to measure and the current numbers.
-- [book/src/SUMMARY.md](book/src/SUMMARY.md): the user guide (mdBook layout).
-- [book/src/SUMMARY.md](book/src/SUMMARY.md): the guide for app authors, built with mdBook.
-- [api-conventions.md](api-conventions.md): the public API rules, examples and exceptions; [CHANGELOG.md](../CHANGELOG.md) lists the pre-0.1.0 renames.
+- [book/src/SUMMARY.md](book/src/SUMMARY.md): the user guide for app authors (mdBook layout).
+- [api-conventions.md](api-conventions.md): the public API rules, examples and exceptions; [CHANGELOG.md](../CHANGELOG.md) lists the release notes and the pre-0.1.0 renames.
+- [releasing.md](releasing.md): releasing bevel and bevel-fonts to crates.io (owner checklist).
 
 The guide's Rust programs live in `docs/book/samples` (a workspace crate included in the
 chapters) and its pictures in `docs/book/src/images/` are rendered by

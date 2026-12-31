@@ -1,4 +1,4 @@
-//! The standard widgets (DESIGN.md §13).
+//! The standard widgets.
 
 mod button;
 mod canvas;

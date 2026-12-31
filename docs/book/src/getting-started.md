@@ -24,6 +24,13 @@ Install [binaryen](https://github.com/WebAssembly/binaryen) for `wasm-opt`, or p
 cargo add bevel
 ```
 
+or in `Cargo.toml`:
+
+```toml
+[dependencies]
+bevel = "0.1"
+```
+
 The default features are `theme-classic` and `bundled-fonts`. The bundled faces are free
 `.bvf` strikes from the `bevel-fonts` crate, so a small app draws text without setting a
 font. Add the other themes when the app switches to them at run time:

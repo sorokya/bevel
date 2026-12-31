@@ -74,7 +74,7 @@ cargo run
 
 ## What it can't do yet
 
-- **Custom widgets.** The `Widget` trait is sealed for now. Compose the built-in widgets or draw your own control on a `Canvas` or `Viewport`.
+- **Custom widgets.** Custom widgets aren't possible yet; compose the built-in widgets or draw your own control on a `Canvas` or `Viewport`.
 - **Flow layout.** There is no flow or grid container and no margin or padding box; positions come from bounds, anchors, align, autosize and splitter/scroll containers.
 - **Data binding.** The app owns its model; update widgets with silent setters when state changes.
 - **A visual form designer.** `DesignSurface` is a widget for building design tools, not a designer application.
@@ -97,7 +97,7 @@ cargo run
 - [Examples](examples/README.md): `hello`, `gallery`, `explorer`, `mapper`, `appearance`, `ide`, `workbench`, `datadesk`, `imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `notebook`, `setup`, `mail`, `reports` and the measurement baselines.
 - [docs/README.md](docs/README.md): the documentation index (design, themes, parity, behavior, testing, performance).
 - [CONTRIBUTING.md](CONTRIBUTING.md): building, running tests, browser and desktop test layers, environment variables and development commands.
-- [CHANGELOG.md](CHANGELOG.md): pre-0.1.0 API renames.
+- [CHANGELOG.md](CHANGELOG.md): the 0.1.0 release notes and the pre-0.1.0 API renames.
 
 ## License
 

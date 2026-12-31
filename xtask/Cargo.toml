@@ -12,4 +12,6 @@ workspace = true
 flate2 = "1"
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 tiny_http = "0.12"
+# Pinned exactly: must match the wasm-bindgen version in Cargo.lock (currently 0.2.130) so
+# the generated JS glue matches the wasm-bindgen runtime compiled into every example.
 wasm-bindgen-cli-support = "=0.2.130"

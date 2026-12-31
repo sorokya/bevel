@@ -28,7 +28,7 @@ const ATLAS_FILE: &str = "atlas.png";
 /// The role-map file name inside a theme directory.
 const ROLES_FILE: &str = "atlas.roles.png";
 
-/// A part state from the uxtheme model (DESIGN.md §7.2).
+/// A part state from the uxtheme model.
 ///
 /// Widgets ask for a part by class, part and state. A theme's parts use the state name as the
 /// last dot-separated segment, for example the `Hot` in `Button.PushButton.Hot`.
@@ -782,7 +782,7 @@ impl Default for FontRole {
     }
 }
 
-/// The text faces a theme uses: UI, menu and caption text (DESIGN.md §7.1, §9).
+/// The text faces a theme uses: UI, menu and caption text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FontRoles {
@@ -1615,6 +1615,7 @@ impl Theme {
     /// 512×192 atlas (under 4 KB of neutral luminance) and its role map, so the explicit
     /// `Theme::try_xp()` call is the only cost and a Classic-only app never includes or decodes
     /// them. The atlas is recolored lazily per scheme by `Theme::recolored_atlas`.
+    #[cfg_attr(docsrs, doc(cfg(feature = "theme-xp")))]
     pub fn try_xp() -> Result<Self, Error> {
         crate::include_theme!(
             "../../themes/xp",
@@ -1631,9 +1632,10 @@ impl Theme {
     /// The built-in Vista Aero theme, with the "Aero Basic" and "Aero Dark" schemes.
     ///
     /// The manifest, both atlases and the schemes are compiled in by the `theme-vista`
-    /// feature. The art is opaque only: the Aero Basic look is faked with gradients and a
-    /// highlight sheen rather than DWM glass (the "Vista look" decision). The atlas is
-    /// recolored lazily by `Theme::recolored_atlas`.
+    /// feature. The Vista theme draws the Aero Basic look with gradients and a highlight
+    /// sheen rather than DWM glass. The atlas is recolored lazily by
+    /// `Theme::recolored_atlas`.
+    #[cfg_attr(docsrs, doc(cfg(feature = "theme-vista")))]
     pub fn try_vista() -> Result<Self, Error> {
         crate::include_theme!(
             "../../themes/vista",

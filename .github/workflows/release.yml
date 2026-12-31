@@ -1,0 +1,257 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    name: Verify release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Check tag, versions and changelog
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          def fail(message):
+              print(f"::error::{message}", file=sys.stderr)
+              sys.exit(1)
+
+          meta = json.loads(
+              subprocess.check_output(
+                  ["cargo", "metadata", "--no-deps", "--format-version", "1"], text=True
+              )
+          )
+          versions = {
+              package["name"]: package["version"]
+              for package in meta["packages"]
+              if package["name"] in ("bevel", "bevel-fonts")
+          }
+          if set(versions) != {"bevel", "bevel-fonts"}:
+              fail("Cargo.toml must define both bevel and bevel-fonts")
+          if versions["bevel"] != versions["bevel-fonts"]:
+              fail(
+                  "bevel and bevel-fonts versions differ: "
+                  f"{versions['bevel']} vs {versions['bevel-fonts']}"
+              )
+          version = versions["bevel"]
+          tag = f"v{version}"
+          event = os.environ["GITHUB_EVENT_NAME"]
+          ref_type = os.environ.get("GITHUB_REF_TYPE", "")
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          if event == "push":
+              if ref_type != "tag" or ref_name != tag:
+                  fail(f"tag {ref_name!r} does not match crate version {version!r} (expected {tag!r})")
+          elif ref_type == "tag" and ref_name != tag:
+              fail(f"tag {ref_name!r} does not match crate version {version!r} (expected {tag!r})")
+          else:
+              print(f"dry run: version {version}, tag check applies to v* tag pushes")
+
+          with open("CHANGELOG.md", encoding="utf-8") as handle:
+              changelog = handle.read()
+          heading = re.search(r"(?m)^## " + re.escape(version) + r"(?:\s|$).*$", changelog)
+          if not heading:
+              fail(f"CHANGELOG.md has no '## {version}' section")
+          if re.search(r"unreleased", heading.group(0), re.IGNORECASE):
+              fail(f"CHANGELOG.md section '## {heading.group(0)[3:].strip()}' is still unreleased")
+          rest = changelog[heading.end():]
+          next_heading = re.search(r"(?m)^## ", rest)
+          section = rest[: next_heading.start()].strip() if next_heading else rest.strip()
+          if not section:
+              fail(f"CHANGELOG.md section for {version} is empty")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version={version}\n")
+              out.write(f"tag={tag}\n")
+          print(f"verified release {tag}")
+          PY
+      - name: Check that CI is green for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_id=$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${SHA}&status=completed&per_page=100" \
+            --jq '.workflow_runs[] | select(.conclusion == "success") | .id' | head -n 1)
+          if [ -z "$run_id" ]; then
+            echo "::error::No successful CI run for commit ${SHA}. Wait for CI to pass on this commit first." >&2
+            exit 1
+          fi
+          echo "CI run ${run_id} succeeded for ${SHA}."
+
+  publish:
+    name: Publish packages
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Verify both packages
+        run: cargo package -p bevel-fonts -p bevel --locked
+      - name: Check which versions are already published
+        id: published
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          check() {
+            local name="$1"
+            local path
+            case "$name" in
+              bevel) path="be/ve/bevel" ;;
+              bevel-fonts) path="be/ve/bevel-fonts" ;;
+              *) echo "unknown crate $name" >&2; exit 1 ;;
+            esac
+            local body status
+            body=$(curl -sS -w '\n%{http_code}' "https://index.crates.io/${path}")
+            status=${body##*$'\n'}
+            body=${body%$'\n'*}
+            if [ "$status" = "200" ] && printf '%s\n' "$body" | grep -q "\"vers\":\"${VERSION}\""; then
+              echo true
+            else
+              echo false
+            fi
+          }
+          font_crate=$(curl -sS -o /dev/null -w '%{http_code}' https://index.crates.io/be/ve/bevel-fonts)
+          if [ "$font_crate" != "200" ]; then
+            echo "::warning::bevel-fonts is not on crates.io yet; trusted publishing cannot create it."
+          fi
+          echo "fonts_version=$(check bevel-fonts)" >> "$GITHUB_OUTPUT"
+          echo "bevel_version=$(check bevel)" >> "$GITHUB_OUTPUT"
+      - name: Dry-run publish (workflow_dispatch)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          FONTS_EXISTS: ${{ steps.published.outputs.fonts_version }}
+          BEVEL_EXISTS: ${{ steps.published.outputs.bevel_version }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$FONTS_EXISTS" = "false" ] && [ "$BEVEL_EXISTS" = "false" ]; then
+            cargo publish --dry-run --locked -p bevel-fonts -p bevel
+          elif [ "$FONTS_EXISTS" = "false" ]; then
+            cargo publish --dry-run --locked -p bevel-fonts
+          elif [ "$BEVEL_EXISTS" = "false" ]; then
+            cargo publish --dry-run --locked -p bevel
+          else
+            echo "Both crates already have ${VERSION}; skipping publish dry run."
+          fi
+      - name: Authenticate with crates.io
+        id: auth
+        if: github.event_name == 'push' && (steps.published.outputs.fonts_version == 'false' || steps.published.outputs.bevel_version == 'false')
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9
+      - name: Publish bevel-fonts
+        if: github.event_name == 'push' && steps.published.outputs.fonts_version == 'false'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=$(curl -sS -o /dev/null -w '%{http_code}' https://index.crates.io/be/ve/bevel-fonts)
+          if [ "$status" != "200" ]; then
+            echo "::error::bevel-fonts does not exist on crates.io yet. Its first version must be published by hand; see docs/releasing.md." >&2
+            exit 1
+          fi
+          cargo publish --locked -p bevel-fonts
+      - name: Wait for bevel-fonts to reach the crates.io index
+        if: github.event_name == 'push' && steps.published.outputs.fonts_version == 'false'
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 60); do
+            if curl -fsSL https://index.crates.io/be/ve/bevel-fonts | grep -q "\"vers\":\"${VERSION}\""; then
+              echo "bevel-fonts ${VERSION} is in the crates.io index."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::bevel-fonts ${VERSION} did not appear in the crates.io index." >&2
+          exit 1
+      - name: Publish bevel
+        if: github.event_name == 'push' && steps.published.outputs.bevel_version == 'false'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --locked -p bevel
+
+  github-release:
+    name: Create GitHub release
+    needs: [verify, publish]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Extract release notes
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import re
+
+          version = os.environ["VERSION"]
+          with open("CHANGELOG.md", encoding="utf-8") as handle:
+              changelog = handle.read()
+          heading = re.search(r"(?m)^## " + re.escape(version) + r"(?:\s|$).*$", changelog)
+          if not heading:
+              raise SystemExit(f"CHANGELOG.md has no '## {version}' section")
+          rest = changelog[heading.end():]
+          next_heading = re.search(r"(?m)^## ", rest)
+          section = rest[: next_heading.start()].strip() if next_heading else rest.strip()
+          with open("release-notes.md", "w", encoding="utf-8") as out:
+              out.write(section + "\n")
+          PY
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub release ${TAG} already exists; leaving it unchanged."
+          else
+            gh release create "$TAG" --title "bevel ${VERSION}" --notes-file release-notes.md --verify-tag
+          fi

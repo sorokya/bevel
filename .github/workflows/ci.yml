@@ -25,6 +25,90 @@ jobs:
           components: rustfmt
       - run: cargo fmt --all --check
 
+  package:
+    name: Packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build and verify release packages
+        run: cargo package -p bevel-fonts -p bevel --locked
+
+  semver:
+    name: Semver checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustdoc
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-semver-checks 0.52.0
+        run: |
+          set -euo pipefail
+          version=v0.52.0
+          archive=cargo-semver-checks-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL -o "${archive}" \
+            "https://github.com/obi1kenobi/cargo-semver-checks/releases/download/${version}/${archive}"
+          echo "3240d156a489369b42e17dddced9cb4bb3e976dc4a84ab1d93e46e47115e0e4b  ${archive}" | sha256sum -c -
+          tar xzf "${archive}"
+          mkdir -p "${HOME}/.cargo/bin"
+          mv cargo-semver-checks "${HOME}/.cargo/bin/cargo-semver-checks"
+          rm -f "${archive}"
+      - name: Check semver against the last published version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python3 - <<'PY'
+          import re
+
+          text = open("Cargo.toml", encoding="utf-8").read()
+          match = re.search(r'(?ms)^\[workspace\.package\].*?^version = "([^"]+)"', text)
+          print(match.group(1))
+          PY
+          )
+          last=$(python3 - <<'PY'
+          import json
+          import urllib.error
+          import urllib.request
+
+          try:
+              with urllib.request.urlopen("https://index.crates.io/be/ve/bevel") as response:
+                  lines = response.read().decode("utf-8").splitlines()
+          except urllib.error.HTTPError as error:
+              if error.code != 404:
+                  raise
+              lines = []
+
+          def key(version):
+              release, _, prerelease = version.partition("-")
+              numbers = tuple(int(part) for part in release.split(".")[:3])
+              return numbers + (0 if prerelease else 1, version)
+
+          versions = [
+              entry["vers"]
+              for line in lines
+              if line.strip()
+              for entry in [json.loads(line)]
+              if not entry.get("yanked", False)
+          ]
+          if versions:
+              print(max(versions, key=key))
+          PY
+          )
+          if [ -z "${last}" ]; then
+            echo "::notice::bevel has no published version; skipping cargo-semver-checks"
+          elif [ "${last}" = "0.0.1" ]; then
+            echo "::notice::the last published bevel is the 0.0.1 placeholder with no API; skipping cargo-semver-checks"
+          elif [ "${last}" = "${version}" ]; then
+            echo "bevel ${version} is already published; no unpublished version to check"
+          else
+            echo "Checking bevel ${version} against published ${last}"
+            "${HOME}/.cargo/bin/cargo-semver-checks" semver-checks check-release \
+              -p bevel --baseline-version "${last}"
+          fi
+
   check:
     name: Clippy and tests (${{ matrix.os }})
     strategy:

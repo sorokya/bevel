@@ -2602,8 +2602,7 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// A widget's rectangle inside its form's window, in logical pixels: the origin is the
-    /// window's outer top-left corner (the units `desktop-drive` clicks in, docs/testing.md).
-    /// `None` if the widget or a parent is hidden.
+    /// window's outer top-left corner. `None` if the widget or a parent is hidden.
     ///
     /// Tests and test helpers use it to click what a widget actually draws instead of
     /// guessing the layout: `dock pin` + [`DockHost::pin_rect`](crate::DockHost::pin_rect)
@@ -3414,12 +3413,14 @@ impl<M: Send + 'static> Ui<M> {
 
     /// Replaces the native picker backend (for tests or an app-provided picker).
     #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    #[cfg_attr(docsrs, doc(cfg(feature = "native-dialogs")))]
     pub fn set_native_picker(&mut self, picker: Box<dyn crate::commdlg::native::PickerBackend>) {
         self.native_pickers.backend = Some(picker);
     }
 
     /// Restores the default system picker backend.
     #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    #[cfg_attr(docsrs, doc(cfg(feature = "native-dialogs")))]
     pub fn clear_native_picker(&mut self) {
         self.native_pickers.backend = None;
     }

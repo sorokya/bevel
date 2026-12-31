@@ -1,7 +1,12 @@
 //! # bevel
 //!
-//! A cross-platform (desktop + WASM) GUI library for building apps that look and feel like
-//! classic 2002-era Win32 applications, with Classic, XP and Vista themes.
+//! bevel is a cross-platform GUI library for Rust that builds desktop and WebAssembly apps
+//! with the look and feel of classic 2002-era Win32 programs. Classic, XP and Vista themes
+//! are included.
+//!
+//! - [User guide](https://sorokya.github.io/bevel/guide/)
+//! - [Website and examples](https://sorokya.github.io/bevel)
+//! - [Source code and issue tracker](https://github.com/sorokya/bevel)
 //!
 //! bevel keeps a tree of widgets in a [`Ui`]. [`Application::init`] builds the forms and
 //! widgets, user actions become messages, and [`Application::update`] handles each message
@@ -9,54 +14,68 @@
 //! align and autosize), drawing is bevel's own, and nothing repaints or animates unless an
 //! event, a change or an explicit request asks it to.
 //!
-//! **Early development:** the API is incomplete and will change. See the
-//! [repository](https://github.com/sorokya/bevel) for the design and the
-//! [book](https://github.com/sorokya/bevel/tree/903d2df4817010dde7c3f3d87a6845b5882120d5/docs/book).
-//!
-//! The optional `native-dialogs` feature makes [`FileDialog`] and [`FolderDialog`] use the
-//! system's own pickers: the Windows common item dialog, macOS `NSOpenPanel`/`NSSavePanel`,
-//! and the XDG desktop portal on Linux (never GTK). When the feature is off, on the web, in
-//! tests, or when no system picker is running, they fall back to bevel's own dialogs with
-//! the same options and result types.
-//!
-//! ## A minimal app
+//! ## Hello
 //!
 //! ```no_run
-//! use bevel::{Application, Button, Ui};
+//! // A small counter: one form, a label showing the count, and an Increment button that
+//! // changes it.
 //!
-//! #[derive(Clone)]
+//! use bevel::{Application, Button, Handle, Label, Ui};
+//!
+//! #[derive(Debug, Clone)]
 //! enum Msg {
-//!     Clicked,
+//!     Increment,
 //! }
 //!
-//! struct Hello {
-//!     clicks: u32,
+//! struct App {
+//!     count: i32,
+//!     label: Handle<Label>,
 //! }
 //!
-//! impl Application for Hello {
+//! impl Application for App {
 //!     type Message = Msg;
 //!
 //!     fn init(ui: &mut Ui<Msg>) -> Self {
 //!         let mut form = ui.form().caption("Hello").size(300, 200);
+//!         let label = form.add(Label::new("0").bounds(10, 10, 100, 20));
 //!         form.add(
-//!             Button::new("&Click me")
-//!                 .bounds(10, 10, 100, 25)
-//!                 .on_click(Msg::Clicked),
+//!             Button::new("&Increment")
+//!                 .bounds(10, 40, 75, 23)
+//!                 .on_click(Msg::Increment),
 //!         );
-//!         Hello { clicks: 0 }
+//!         App { count: 0, label }
 //!     }
 //!
-//!     fn update(&mut self, message: Msg, _ui: &mut Ui<Msg>) {
-//!         match message {
-//!             Msg::Clicked => self.clicks += 1,
+//!     fn update(&mut self, msg: Msg, ui: &mut Ui<Msg>) {
+//!         match msg {
+//!             Msg::Increment => {
+//!                 self.count += 1;
+//!                 ui[self.label].set_caption(self.count.to_string());
+//!             }
 //!         }
 //!     }
 //! }
 //!
 //! fn main() -> Result<(), bevel::Error> {
-//!     bevel::run::<Hello>()
+//!     bevel::run::<App>()
 //! }
 //! ```
+//!
+//! Add `bevel = "0.1"` to a Cargo project and run it with `cargo run`.
+//!
+//! ## Features
+//!
+//! | Feature | Default | What it enables |
+//! | --- | --- | --- |
+//! | `theme-classic` | yes | The Classic theme's color schemes and metrics. |
+//! | `bundled-fonts` | yes | Free `.bvf` font faces for the compiled-in themes, from [`bevel-fonts`](https://crates.io/crates/bevel-fonts), for apps that set no font. |
+//! | `theme-xp` | no | The XP Luna theme data and [`Theme::try_xp`]. |
+//! | `theme-vista` | no | The Vista Aero Basic theme data and [`Theme::try_vista`]. |
+//! | `native-dialogs` | no | System Open, Save and folder dialogs on Windows, macOS and Linux. [`FileDialog`] and [`FolderDialog`] fall back to bevel's own dialogs when the feature is off, on the web, or when no system picker is available. |
+//! | `accessibility` | no | AccessKit screen-reader support on desktop (about 3.95 MB native on Linux; not wired on macOS). |
+//!
+//! With `default-features = false` bevel embeds no font data, and an app supplies its own
+//! `.bvf` faces with [`Ui::set_font`] and [`Ui::set_theme_font`].
 //!
 //! # Messages and handles
 //!
@@ -69,46 +88,6 @@
 //! [`Ui::add`] (or [`FormBuilder::add`]). `ui[handle]` borrows the widget; programmatic
 //! setters on it change state without sending a message, so an `update` that sets a caption
 //! can never loop back into itself.
-//!
-//! ```no_run
-//! use bevel::{Application, Button, Handle, Label, Ui};
-//!
-//! #[derive(Clone)]
-//! enum Msg {
-//!     Increment,
-//! }
-//!
-//! struct Counter {
-//!     count: i32,
-//!     label: Handle<Label>,
-//! }
-//!
-//! impl Application for Counter {
-//!     type Message = Msg;
-//!
-//!     fn init(ui: &mut Ui<Msg>) -> Self {
-//!         let mut form = ui.form().caption("Counter").size(300, 200);
-//!         let label = form.add(Label::new("0").bounds(10, 10, 100, 20));
-//!         form.add(
-//!             Button::new("&Increment")
-//!                 .bounds(10, 40, 75, 23)
-//!                 .on_click(Msg::Increment),
-//!         );
-//!         Counter { count: 0, label }
-//!     }
-//!
-//!     fn update(&mut self, message: Msg, ui: &mut Ui<Msg>) {
-//!         match message {
-//!             Msg::Increment => {
-//!                 self.count += 1;
-//!                 // A setter: changes the label, sends no message.
-//!                 ui[self.label].set_caption(self.count.to_string());
-//!             }
-//!         }
-//!     }
-//! }
-//! # fn main() {}
-//! ```
 //!
 //! # Layout
 //!
@@ -295,19 +274,8 @@
 //! - Images and text: [`Image`], [`ImageList`], [`Font`], [`TextStyle`], [`TextRole`],
 //!   [`StrikeInfo`].
 //! - Strings and locale: [`Strings`], [`Locale`], [`DateOrder`].
-//!
-//! ## Features
-//!
-//! - `theme-classic` (default): Classic's color-scheme data.
-//! - `theme-xp`: the XP Luna theme data and `Theme::try_xp()`.
-//! - `theme-vista`: the Vista Aero Basic theme data and `Theme::try_vista()`.
-//! - `bundled-fonts` (default): the free faces of the compiled-in themes from `bevel-fonts`
-//!   for apps that set no font; theme-specific faces are embedded only when that theme is
-//!   compiled in. With `default-features = false` no font data is embedded.
-//! - `accessibility` (opt-in, desktop only): AccessKit wiring for screen readers. It adds
-//!   about 3.95 MB to a native Linux binary and is not yet wired on macOS, so apps enable
-//!   it explicitly (`features = ["accessibility"]`); `gallery` is the showcase.
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![warn(missing_docs)]
 
 mod app;
@@ -343,8 +311,9 @@ mod tooltip;
 mod widget;
 pub mod widgets;
 
-/// The AccessKit version bevel's accessibility integration builds (DESIGN.md §11).
+/// The AccessKit version bevel's accessibility integration builds.
 #[cfg(all(feature = "accessibility", not(target_arch = "wasm32")))]
+#[cfg_attr(docsrs, doc(cfg(feature = "accessibility")))]
 pub use accesskit;
 pub use app::{Application, FormBuilder, FormId, KeyboardCues, Parent, Sender, TimerId, Ui};
 pub use color::{Color, ColorRole, TextColor, color_to_hsl, hsl_to_color};
@@ -353,6 +322,7 @@ pub use command_bar::CommandBarStyle;
 #[cfg(not(target_arch = "wasm32"))]
 pub use commdlg::StdFileSystem;
 #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+#[cfg_attr(docsrs, doc(cfg(feature = "native-dialogs")))]
 pub use commdlg::native::{
     FakePicker, PickerBackend, PickerFuture, PickerOutcome, PickerParent, PickerRequest,
 };
@@ -426,6 +396,7 @@ pub use widgets::{
 #[cfg(not(target_arch = "wasm32"))]
 pub mod testing {
     #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
+    #[cfg_attr(docsrs, doc(cfg(feature = "native-dialogs")))]
     pub use crate::commdlg::native::FakePicker;
     pub use crate::platform::headless::{Harness, Screenshot, command_modifiers};
     pub use crate::theme::coverage::record_requests;
