@@ -563,7 +563,6 @@ mod tests {
     use super::*;
 
     /// Writes the built-in schemes to `assets/schemes` (run with `--ignored`).
-    #[cfg(bevel_repo_tests)]
     #[test]
     #[ignore]
     fn write_scheme_files() {
@@ -729,7 +728,6 @@ mod tests {
         assert_eq!(Scheme::from_ron(&text).unwrap(), scheme);
     }
 
-    #[cfg(bevel_repo_tests)]
     #[test]
     fn shipped_scheme_files_match_the_built_in_schemes() {
         let files = [

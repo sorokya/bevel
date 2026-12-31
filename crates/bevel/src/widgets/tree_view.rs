@@ -2132,7 +2132,6 @@ mod tests {
         assert_eq!(tree.caption(b), Some("b"));
     }
 
-    #[cfg(bevel_repo_tests)]
     #[test]
     fn a_bold_caption_gets_a_selection_rect_for_the_bold_face() {
         const CLASSIC: &[u8] = include_bytes!("../../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -2157,7 +2156,6 @@ mod tests {
         );
     }
 
-    #[cfg(bevel_repo_tests)]
     #[test]
     fn details_do_not_widen_the_tree_and_are_ellipsized_with_unicode_ellipsis() {
         const CLASSIC: &[u8] = include_bytes!("../../../../assets/fonts/wine-ms-sans-serif.bvf");

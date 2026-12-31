@@ -5357,7 +5357,6 @@ mod tests {
         assert_eq!(ui.form_children(main), vec![reopened]);
     }
 
-    #[cfg(bevel_repo_tests)]
     #[test]
     fn a_default_font_that_is_the_theme_family_is_not_a_warning() {
         // Classic's roles name "MS Sans Serif"; an app whose fallback face is that same

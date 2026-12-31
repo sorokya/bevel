@@ -57,12 +57,10 @@ fn main() -> Result<(), bevel::Error> {
 
 <img src="https://raw.githubusercontent.com/sorokya/bevel/master/docs/book/src/images/hello.png" width="300" alt="The hello window showing the count 2, an Increment button, and the Classic window frame.">
 
-```toml
-[dependencies]
-bevel = "0.1"
+```sh
+cargo add bevel
+cargo run
 ```
-
-(Or run `cargo add bevel`.) Then start the program with `cargo run`.
 
 ## What you get
 
@@ -76,7 +74,7 @@ bevel = "0.1"
 
 ## What it can't do yet
 
-- **Custom widgets.** The `Widget` trait is sealed for now. Compose the built-in widgets or draw your own control on a `Canvas` or `Viewport`.
+- **Custom widgets.** Custom widgets aren't possible yet; compose the built-in widgets or draw your own control on a `Canvas` or `Viewport`.
 - **Flow layout.** There is no flow or grid container and no margin or padding box; positions come from bounds, anchors, align, autosize and splitter/scroll containers.
 - **Data binding.** The app owns its model; update widgets with silent setters when state changes.
 - **A visual form designer.** `DesignSurface` is a widget for building design tools, not a designer application.

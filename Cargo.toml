@@ -31,6 +31,10 @@ bevel-fonts = { path = "crates/bevel-fonts", version = "0.1.0" }
 # wasm-bindgen-cli-support (pinned below in xtask) generates glue for.
 wasm-bindgen = "0.2"
 web-sys = "0.3"
+# Pinned to the exact pre-release: winit 0.31 is still in beta (0.30.x is the latest stable),
+# and a newer beta may change or break the API bevel builds against. Relax to `0.31` when
+# 0.31.0 is stable.
+winit = { version = "=0.31.0-beta.5", default-features = false, features = ["x11", "wayland", "wayland-dlopen"] }
 
 [profile.release]
 opt-level = 3

@@ -12,9 +12,9 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-# Snapshot tests and repository-only fixtures embed fonts from the workspace, so they stay
-# out of the package. The built-in XP/Vista theme data is packaged with the crate.
-include = ["src/**", "themes/**", "build.rs", "LICENSE", "README.md"]
+# Snapshot tests embed fonts from the workspace, so they stay out of the package. The
+# built-in XP/Vista theme data is packaged with the crate.
+include = ["src/**", "themes/**", "LICENSE", "README.md"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -64,11 +64,9 @@ slotmap = "1"
 web-time = "1"
 # Default backends (Vulkan, Metal, DX12, GLES, WebGPU) plus WebGL2 as the browser fallback.
 wgpu = { version = "31", features = ["webgl"] }
-# No default features: bevel draws its own window decorations, so the Adwaita CSD is not needed.
-# Pinned to the exact pre-release: winit 0.31 is still in beta (0.30.x is the latest stable),
-# and a newer beta may change or break the API bevel builds against. Relax to `0.31` when
-# 0.31.0 is stable.
-winit = { version = "=0.31.0-beta.5", default-features = false, features = ["x11", "wayland", "wayland-dlopen"] }
+# No default features: bevel draws its own window decorations, so the Adwaita CSD is not
+# needed. The version pin and features live in the workspace dependency (see Cargo.toml).
+winit.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # The system clipboard, with RGBA picture support (PNG on Linux, NSImage on macOS,

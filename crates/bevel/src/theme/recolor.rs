@@ -110,7 +110,7 @@ fn shade(channel: u8, luminance: u8) -> u8 {
     ((u32::from(channel) * u32::from(luminance) + 127) / 255) as u8
 }
 
-#[cfg(all(test, not(target_arch = "wasm32"), bevel_repo_tests))]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use std::time::Instant;
 

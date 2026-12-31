@@ -576,7 +576,7 @@ fn stretch_axis_ok(source: i32, dest: i32, scale: i32, uniform: bool) -> bool {
     device % source == 0 || uniform
 }
 
-#[cfg(all(test, not(target_arch = "wasm32"), bevel_repo_tests))]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::{

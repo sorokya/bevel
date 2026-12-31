@@ -89,46 +89,6 @@
 //! setters on it change state without sending a message, so an `update` that sets a caption
 //! can never loop back into itself.
 //!
-//! ```no_run
-//! use bevel::{Application, Button, Handle, Label, Ui};
-//!
-//! #[derive(Clone)]
-//! enum Msg {
-//!     Increment,
-//! }
-//!
-//! struct Counter {
-//!     count: i32,
-//!     label: Handle<Label>,
-//! }
-//!
-//! impl Application for Counter {
-//!     type Message = Msg;
-//!
-//!     fn init(ui: &mut Ui<Msg>) -> Self {
-//!         let mut form = ui.form().caption("Counter").size(300, 200);
-//!         let label = form.add(Label::new("0").bounds(10, 10, 100, 20));
-//!         form.add(
-//!             Button::new("&Increment")
-//!                 .bounds(10, 40, 75, 23)
-//!                 .on_click(Msg::Increment),
-//!         );
-//!         Counter { count: 0, label }
-//!     }
-//!
-//!     fn update(&mut self, message: Msg, ui: &mut Ui<Msg>) {
-//!         match message {
-//!             Msg::Increment => {
-//!                 self.count += 1;
-//!                 // A setter: changes the label, sends no message.
-//!                 ui[self.label].set_caption(self.count.to_string());
-//!             }
-//!         }
-//!     }
-//! }
-//! # fn main() {}
-//! ```
-//!
 //! # Layout
 //!
 //! A widget is placed by its bounds (`x`, `y`, width, height) in the parent's logical

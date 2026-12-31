@@ -6945,7 +6945,6 @@ mod tests {
         assert_eq!(error.kind(), crate::ErrorKind::Layout);
     }
 
-    #[cfg(bevel_repo_tests)]
     #[test]
     fn narrow_tab_titles_keep_their_first_letters_without_dots() {
         let font = Font::from_bytes(include_bytes!(
