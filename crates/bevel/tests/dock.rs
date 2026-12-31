@@ -37,7 +37,7 @@ struct DockApp {
 fn panel_content(title: &str) -> Panel {
     Panel::new()
         .bevel_outer(Bevel::None)
-        .caption(title)
+        .with_caption(title)
         .align(bevel::Align::Client)
 }
 
@@ -1324,7 +1324,7 @@ impl Application for TabApp {
         let mut form = ui.form().caption("Tabs").position(4, 4).size(620, 440);
         let host = form.add(
             DockHost::new()
-                .dirty_marker(DirtyMarker::Star)
+                .with_dirty_marker(DirtyMarker::Star)
                 .active_files_menu(true)
                 .tab_close_buttons(true)
                 .middle_click_closes(true)
@@ -1475,13 +1475,13 @@ fn the_dirty_marker_appends_a_star_only_for_the_star_style() {
     let mut h = tab_harness();
     let host = h.app().host;
     let doc = h.app().docs[0];
-    h.ui().set_panel_dirty(doc, true);
+    h.ui().set_dirty(doc, true);
     assert_eq!(h.ui()[host].is_panel_dirty("doc0"), Some(true));
     assert_eq!(
         h.ui()[host].document_caption("doc0").as_deref(),
         Some("Document_00.cpp *")
     );
-    h.ui().set_panel_dirty(doc, false);
+    h.ui().set_dirty(doc, false);
     assert_eq!(
         h.ui()[host].document_caption("doc0").as_deref(),
         Some("Document_00.cpp")
@@ -1490,7 +1490,7 @@ fn the_dirty_marker_appends_a_star_only_for_the_star_style() {
     // The default host (Bevel Studio) has no marker.
     let mut classic = harness();
     let (dock, cpp) = (classic.app().host, classic.app().cpp);
-    classic.ui().set_panel_dirty(cpp, true);
+    classic.ui().set_dirty(cpp, true);
     assert_eq!(
         classic.ui()[dock].document_caption("cpp").as_deref(),
         Some("Unit1.cpp"),
@@ -1822,7 +1822,7 @@ fn titles_update_in_host_tabs_captions_auto_hide_and_floating_windows() {
     assert_eq!(h.ui()[host].panel_title("project"), Some("Projects 2"));
 
     // A document tab's caption follows its panel title too.
-    h.ui().set_panel_dirty(cpp, true);
+    h.ui().set_dirty(cpp, true);
     h.ui()[cpp].set_title("Unit9.cpp");
     h.render();
     assert_eq!(
@@ -2024,7 +2024,7 @@ fn the_document_strip_with_a_dirty_tab_and_open_list_renders_in_every_theme() {
     let mut h = tab_harness();
     let host = h.app().host;
     let doc = h.app().docs[0];
-    h.ui().set_panel_dirty(doc, true);
+    h.ui().set_dirty(doc, true);
     h.render();
     let button = h.ui()[host]
         .active_files_rect()
@@ -2407,7 +2407,7 @@ impl Application for FlyoutApp {
             DockSide::Left,
             Panel::new()
                 .bevel_outer(Bevel::None)
-                .caption("Inspector")
+                .with_caption("Inspector")
                 .align(bevel::Align::Client),
         );
         let edit = form.add_to(content, Edit::new("focus me").bounds(8, 30, 150, 21));

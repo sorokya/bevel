@@ -316,7 +316,7 @@ impl OptionsDialog {
             general,
             SpinEdit::new()
                 .range(0, 20)
-                .value(state.recent_files)
+                .with_value(state.recent_files)
                 .bounds(94, 108, 54, 21)
                 .on_change(|value| Msg::Options(OptionsAction::RecentFiles(value))),
         );
@@ -457,7 +457,7 @@ impl OptionsDialog {
             editor,
             SpinEdit::new()
                 .range(1, 16)
-                .value(state.tab_size)
+                .with_value(state.tab_size)
                 .bounds(78, 76, 54, 21)
                 .on_change(|value| Msg::Options(OptionsAction::TabSize(value))),
         );
@@ -466,7 +466,7 @@ impl OptionsDialog {
             editor,
             SpinEdit::new()
                 .range(1, 16)
-                .value(state.indent_size)
+                .with_value(state.indent_size)
                 .bounds(86, 106, 54, 21)
                 .on_change(|value| Msg::Options(OptionsAction::IndentSize(value))),
         );
@@ -501,7 +501,7 @@ impl OptionsDialog {
             designer,
             SpinEdit::new()
                 .range(2, 32)
-                .value(state.grid)
+                .with_value(state.grid)
                 .bounds(76, 30, 54, 21)
                 .on_change(|value| Msg::Options(OptionsAction::Grid(value))),
         );

@@ -2546,7 +2546,7 @@ impl Reports {
                 margin_page,
                 SpinEdit::new()
                     .range(5, 50)
-                    .value(value)
+                    .with_value(value)
                     .bounds(104, 21 + index as i32 * 30, 64, 21)
                     .on_change(move |value| {
                         let margin = [Margin::Left, Margin::Top, Margin::Right, Margin::Bottom]
@@ -2570,7 +2570,7 @@ impl Reports {
             columns_page,
             SpinEdit::new()
                 .range(1, 3)
-                .value(draft.columns)
+                .with_value(draft.columns)
                 .bounds(104, 21, 64, 21)
                 .on_change(Msg::SettingsColumns),
         );
@@ -2582,7 +2582,7 @@ impl Reports {
             columns_page,
             SpinEdit::new()
                 .range(2, 20)
-                .value(draft.column_gap)
+                .with_value(draft.column_gap)
                 .bounds(104, 51, 64, 21)
                 .on_change(Msg::SettingsGap),
         );
@@ -2717,28 +2717,28 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&New")
-                        .shortcut(Shortcut::ctrl('n'))
+                        .with_shortcut(Shortcut::ctrl('n'))
                         .on_click(Msg::Tool(Tool::New)),
                 )
                 .item(
                     MenuItem::new("&Open...")
-                        .shortcut(Shortcut::ctrl('o'))
+                        .with_shortcut(Shortcut::ctrl('o'))
                         .enabled(false),
                 )
                 .item(
                     MenuItem::new("&Save")
-                        .shortcut(Shortcut::ctrl('s'))
+                        .with_shortcut(Shortcut::ctrl('s'))
                         .enabled(false),
                 )
                 .separator()
                 .item(
                     MenuItem::new("&Print...")
-                        .shortcut(Shortcut::ctrl('p'))
+                        .with_shortcut(Shortcut::ctrl('p'))
                         .on_click(Msg::Tool(Tool::Print)),
                 )
                 .item(
                     MenuItem::new("Pre&view")
-                        .shortcut(Shortcut::key(Key::F(9)))
+                        .with_shortcut(Shortcut::key(Key::F(9)))
                         .on_click(Msg::Preview),
                 )
                 .item(MenuItem::new("Report &Settings...").on_click(Msg::SettingsOpen))
@@ -2750,7 +2750,7 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Undo")
-                        .shortcut(Shortcut::ctrl('z'))
+                        .with_shortcut(Shortcut::ctrl('z'))
                         .enabled(false),
                 )
                 .item(MenuItem::new("&Redo").enabled(false))
@@ -2761,7 +2761,7 @@ fn main_menu() -> Menu<Msg> {
                 .separator()
                 .item(
                     MenuItem::new("&Delete")
-                        .shortcut(Shortcut::key(Key::Delete))
+                        .with_shortcut(Shortcut::key(Key::Delete))
                         .on_click(Msg::DeleteSelection),
                 ),
         )
@@ -2853,7 +2853,7 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Preview")
-                        .shortcut(Shortcut::key(Key::F(9)))
+                        .with_shortcut(Shortcut::key(Key::F(9)))
                         .on_click(Msg::Preview),
                 )
                 .item(MenuItem::new("Report Se&ttings...").on_click(Msg::SettingsOpen))

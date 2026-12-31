@@ -474,13 +474,13 @@ impl DataModel {
             .indicator(true)
             .header(true)
             .row_select(true)
-            .row_height(18)
+            .with_row_height(18)
             .on_select(|row, _| Msg::DataGridSelect(row))
             .on_edit(Msg::DataCellEdited);
         grid.set_columns(columns.iter().map(|column| {
             GridColumn::new(column.label.clone())
-                .width(column.width)
-                .alignment(text_alignment(column.align))
+                .with_width(column.width)
+                .with_alignment(text_alignment(column.align))
         }));
         grid.set_cells(self.cells());
         grid.set_selected(self.selection());
@@ -615,8 +615,8 @@ impl DataModel {
         };
         ui[running.grid].set_columns(self.columns().iter().map(|column| {
             GridColumn::new(column.label.clone())
-                .width(column.width)
-                .alignment(text_alignment(column.align))
+                .with_width(column.width)
+                .with_alignment(text_alignment(column.align))
         }));
         ui[running.grid].set_cells(self.cells());
         ui[running.grid].set_selected(self.selection());
@@ -1085,16 +1085,16 @@ pub fn show_fields_editor(
     }
     let nav = ui.add(body, bar);
     let mut list = ListView::new()
-        .style(ListViewStyle::Report)
+        .with_style(ListViewStyle::Report)
         .row_select(true)
         .hide_selection(false)
         .bounds(0, 24, 0, 0)
         .align(Align::Client)
         .on_change(Msg::FieldSelected);
     for column in [
-        Column::new("FieldName").width(110),
-        Column::new("DisplayLabel").width(90),
-        Column::new("Width").width(50),
+        Column::new("FieldName").with_width(110),
+        Column::new("DisplayLabel").with_width(90),
+        Column::new("Width").with_width(50),
     ] {
         list = list.column(column);
     }
@@ -1127,11 +1127,11 @@ pub fn show_add_fields(ui: &mut Ui<Msg>, owner: FormId, data: &DataModel) -> Add
     let items: Vec<ListItem> = candidates.iter().map(ListItem::new).collect();
     let list = form.add(
         ListView::new()
-            .style(ListViewStyle::List)
+            .with_style(ListViewStyle::List)
             .multi_select(true)
             .row_select(true)
             .show_header(false)
-            .column(Column::new("Field").width(268))
+            .column(Column::new("Field").with_width(268))
             .items(items)
             .bounds(10, 26, 280, 176)
             .on_change(|_| Msg::Status("Add Fields")),
@@ -1183,7 +1183,7 @@ pub fn show_runtime(
             .indicator(true)
             .header(true)
             .row_select(true)
-            .row_height(18)
+            .with_row_height(18)
             .on_select(|row, _| Msg::DataGridSelect(row))
             .on_edit(Msg::DataCellEdited)
             .bounds(12, 12, 416, 220),

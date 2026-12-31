@@ -46,7 +46,7 @@ impl Application for GroupedList {
         let mut form = ui.form().caption("Groups").position(4, 4).size(300, 220);
         let list = form.add(
             ListView::new()
-                .style(ListViewStyle::Report)
+                .with_style(ListViewStyle::Report)
                 .row_height(18)
                 .show_header(true)
                 .column(bevel::Column::new("Values"))

@@ -864,7 +864,7 @@ impl<M: 'static> DesignSurface<M> {
     /// The designed form's client colour (`TForm::Color` / `Control.BackColor`). `None`
     /// keeps the active theme's face colour, which is what a new form uses: `clBtnFace`
     /// (`#d4d0c8` in Classic Standard), Luna Blue's `#ece9d8`, or Vista's face.
-    pub fn form_color(mut self, color: Option<Color>) -> Self {
+    pub fn with_form_color(mut self, color: Option<Color>) -> Self {
         self.form_color = color;
         self
     }
@@ -875,7 +875,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// The designed form's client colour: the app's choice, or the theme's face colour.
-    pub fn form_color_value(&self) -> Option<Color> {
+    pub fn form_color(&self) -> Option<Color> {
         self.form_color
     }
 
@@ -916,7 +916,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// The whole-number zoom (1 to 8) and enables zoom and pan interactions.
-    pub fn zoom(mut self, zoom: i32) -> Self {
+    pub fn with_zoom(mut self, zoom: i32) -> Self {
         self.set_zoom(zoom);
         self
     }
@@ -929,12 +929,12 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// The current whole-number zoom (1 to 8).
-    pub fn zoom_value(&self) -> i32 {
+    pub fn zoom(&self) -> i32 {
         self.zoom
     }
 
     /// Sets a fractional zoom in percent (25 to 800), enabling zoom and pan interactions.
-    /// Whole-number values keep the legacy [`zoom_value`](Self::zoom_value) in step.
+    /// Whole-number values keep the legacy [`zoom`](Self::zoom) in step.
     pub fn set_zoom_percent(&mut self, percent: i32) {
         self.zoom_percent = percent.clamp(25, 800);
         let whole = (self.zoom_percent / 100).clamp(MIN_ZOOM, MAX_ZOOM);
@@ -1161,7 +1161,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// The grid step in pixels; `None` hides the dots (snapping still uses the last step).
-    pub fn grid(mut self, step: Option<i32>) -> Self {
+    pub fn with_grid(mut self, step: Option<i32>) -> Self {
         match step {
             Some(step) => {
                 self.grid = step.max(2);
@@ -1196,7 +1196,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// Whether the one-pixel grid is enabled.
-    pub fn pixel_grid_on(&self) -> bool {
+    pub fn is_pixel_grid(&self) -> bool {
         self.pixel_grid
     }
 
@@ -1212,12 +1212,12 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// The grid step in logical pixels.
-    pub fn grid_value(&self) -> i32 {
+    pub fn grid(&self) -> i32 {
         self.grid
     }
 
     /// Whether dragging and resizing round to the grid.
-    pub fn snap_on(&self) -> bool {
+    pub fn is_snap(&self) -> bool {
         self.snap
     }
 
@@ -1299,7 +1299,7 @@ impl<M: 'static> DesignSurface<M> {
     /// Shows VS.NET 2002's Tab Order view: each control gets a blue numbered box, a click
     /// sends [`DesignEvent::TabOrder`] for that control, and Esc sends
     /// [`DesignEvent::TabOrderDone`]. The app assigns the next `TabIndex` and pushes items
-    /// back with [`DesignItem::tab_index`]/[`DesignItem::tab_assigned`].
+    /// back with [`DesignItem::with_tab_order`]/[`DesignItem::tab_assigned`].
     pub fn tab_order_view(mut self, on: bool) -> Self {
         self.tab_order = on;
         self
@@ -1431,7 +1431,7 @@ impl<M: 'static> DesignSurface<M> {
         match &mut self.menu {
             Some(preview) => preview.set_menu(menu),
             None => {
-                let mut preview = MenuBarPreview::new().style(self.menu_style);
+                let mut preview = MenuBarPreview::new().with_style(self.menu_style);
                 preview.set_menu(menu);
                 preview.set_slots_and_panels(!self.menu_display_only, !self.menu_display_only);
                 self.menu = Some(preview);

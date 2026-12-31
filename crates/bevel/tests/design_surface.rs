@@ -689,7 +689,7 @@ fn wheel_zooms_at_the_pointer_and_events_stay_unzoomed() {
     let local = h.ui()[surface].item_rect(DesignId::new(1)).unwrap();
     let point = Point::new(origin.x + local.x + 12, origin.y + local.y + 10);
     h.wheel(point, 1);
-    assert_eq!(h.ui()[surface].zoom_value(), 2);
+    assert_eq!(h.ui()[surface].zoom(), 2);
     assert_eq!(last_event(&h), Some(&DesignEvent::Zoom(2)));
     assert_eq!(
         item_rect(&mut h, 1),
@@ -728,7 +728,7 @@ fn fractional_zoom_scales_content_smoothly_and_keeps_events_logical() {
 
     h.ui()[surface].set_zoom_percent(75);
     assert_eq!(h.ui()[surface].zoom_percent(), 75);
-    assert_eq!(h.ui()[surface].zoom_value(), 1);
+    assert_eq!(h.ui()[surface].zoom(), 1);
     let scaled = h.ui()[surface].content_size();
     assert_eq!(scaled.width, (full.width as f32 * 0.75).round() as i32);
     assert_eq!(scaled.height, (full.height as f32 * 0.75).round() as i32);
@@ -753,7 +753,7 @@ fn fractional_zoom_scales_content_smoothly_and_keeps_events_logical() {
     assert_eq!(h.ui()[surface].zoom_percent(), 200);
     h.ui()[surface].set_zoom_percent(150);
     assert_eq!(h.ui()[surface].zoom_percent(), 150);
-    assert_eq!(h.ui()[surface].zoom_value(), 1);
+    assert_eq!(h.ui()[surface].zoom(), 1);
     h.ui()[surface].set_zoom_percent(5);
     assert_eq!(
         h.ui()[surface].zoom_percent(),
@@ -770,15 +770,15 @@ fn keyboard_zoom_controls_clamp_to_whole_steps() {
     h.focus_widget(surface);
     let command = command_modifiers();
     h.press_key(bevel::Key::Char('+'), command);
-    assert_eq!(h.ui()[surface].zoom_value(), 2);
+    assert_eq!(h.ui()[surface].zoom(), 2);
     h.press_key(bevel::Key::Char('-'), command);
-    assert_eq!(h.ui()[surface].zoom_value(), 1);
+    assert_eq!(h.ui()[surface].zoom(), 1);
     for _ in 0..12 {
         h.press_key(bevel::Key::Char('+'), command);
     }
-    assert_eq!(h.ui()[surface].zoom_value(), 8);
+    assert_eq!(h.ui()[surface].zoom(), 8);
     h.press_key(bevel::Key::Char('0'), command);
-    assert_eq!(h.ui()[surface].zoom_value(), 1);
+    assert_eq!(h.ui()[surface].zoom(), 1);
 }
 
 #[test]
@@ -873,7 +873,7 @@ fn the_pixel_grid_is_off_by_default_and_thin_only_from_6x() {
         let i = ((sy * image.width as i32 + sx) * 4) as usize;
         (image.pixels[i], image.pixels[i + 1], image.pixels[i + 2])
     };
-    assert!(!h.ui()[surface].pixel_grid_on());
+    assert!(!h.ui()[surface].is_pixel_grid());
     // Off by default: a logical pixel boundary (x = 6 at 6×) stays plain face.
     assert_eq!(pixel(&mut h, 6, 7), (face.r, face.g, face.b));
     // Below 6× the option still draws nothing.
@@ -964,7 +964,7 @@ fn fit_and_scroll_to_adjust_the_view() {
     let surface = h.app().surface;
     assert_eq!(h.ui()[surface].fit_zoom(), 4);
     assert_eq!(h.ui()[surface].fit(), 4);
-    assert_eq!(h.ui()[surface].zoom_value(), 4);
+    assert_eq!(h.ui()[surface].zoom(), 4);
     let offset = h.ui()[surface].view_offset();
     // Fitted content is centred: 100*4=400 wide in 480 -> x=(480-400)/2=40.
     assert_eq!(offset, Point::new(40, 20));
@@ -973,7 +973,7 @@ fn fit_and_scroll_to_adjust_the_view() {
     assert_ne!(after, offset);
     // The item's centre now sits at the surface centre.
     let item = h.ui()[surface].item_rect(DesignId::new(7)).unwrap();
-    let zoom = h.ui()[surface].zoom_value();
+    let zoom = h.ui()[surface].zoom();
     let screen_center = Point::new(
         after.x + (item.x + item.width / 2) * zoom,
         after.y + (item.y + item.height / 2) * zoom,

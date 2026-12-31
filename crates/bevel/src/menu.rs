@@ -291,7 +291,7 @@ impl<M> MenuItem<M> {
 
     /// A key combination that chooses the item even while the menu is closed. It is shown
     /// at the right of the item.
-    pub fn shortcut(mut self, shortcut: Shortcut) -> Self {
+    pub fn with_shortcut(mut self, shortcut: Shortcut) -> Self {
         self.shortcut = Some(shortcut);
         self
     }
@@ -359,7 +359,7 @@ impl<M> MenuItem<M> {
     }
 
     /// The shortcut shown at the right of the item, if it has one.
-    pub fn shortcut_value(&self) -> Option<Shortcut> {
+    pub fn shortcut(&self) -> Option<Shortcut> {
         self.shortcut
     }
 
@@ -775,7 +775,7 @@ impl<M: Send + 'static> Ui<M> {
             .item(
                 MenuItem::new(s.close.as_ref())
                     .system(crate::frame::SystemMenuItem::Close)
-                    .shortcut(Shortcut::new(Key::F(4), Modifiers::ALT))
+                    .with_shortcut(Shortcut::new(Key::F(4), Modifiers::ALT))
                     .default(true)
                     .enabled(close_enabled),
             );
@@ -2323,12 +2323,12 @@ mod tests {
         Menu::new()
             .item(
                 MenuItem::new("&Open...")
-                    .shortcut(Shortcut::ctrl('o'))
+                    .with_shortcut(Shortcut::ctrl('o'))
                     .on_click(Msg::Open),
             )
             .item(
                 MenuItem::new("&Save")
-                    .shortcut(Shortcut::ctrl('S'))
+                    .with_shortcut(Shortcut::ctrl('S'))
                     .on_click(Msg::Save),
             )
             .submenu(
@@ -2356,7 +2356,7 @@ mod tests {
     fn disabled_items_have_no_shortcut() {
         let menu = Menu::new().item(
             MenuItem::new("&Save")
-                .shortcut(Shortcut::ctrl('s'))
+                .with_shortcut(Shortcut::ctrl('s'))
                 .enabled(false)
                 .on_click(Msg::Save),
         );

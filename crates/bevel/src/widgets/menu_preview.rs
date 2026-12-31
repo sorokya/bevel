@@ -179,7 +179,7 @@ impl<M: 'static> MenuBarPreview<M> {
     }
 
     /// The empty-slot drawing style.
-    pub fn style(mut self, style: MenuPreviewStyle) -> Self {
+    pub fn with_style(mut self, style: MenuPreviewStyle) -> Self {
         self.style = style;
         self
     }
@@ -190,7 +190,7 @@ impl<M: 'static> MenuBarPreview<M> {
     }
 
     /// The empty-slot drawing style.
-    pub fn preview_style(&self) -> MenuPreviewStyle {
+    pub fn style(&self) -> MenuPreviewStyle {
         self.style
     }
 

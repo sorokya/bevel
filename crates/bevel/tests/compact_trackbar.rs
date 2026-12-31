@@ -51,8 +51,8 @@ macro_rules! tb_app {
                 let track = form.add(
                     TrackBar::horizontal()
                         .compact()
-                        .range(10, 100)
-                        .position(35)
+                        .with_range(10, 100)
+                        .with_position(35)
                         .bounds(10, 10, 48, 16),
                 );
                 $name { track }

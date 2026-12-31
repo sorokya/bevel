@@ -68,7 +68,7 @@ impl Application for App {
             Memo::new("")
                 .bounds(8, 8, 464, 304)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .want_tab(true)
                 .auto_indent(true)
                 .auto_close_braces(true)

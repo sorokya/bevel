@@ -15,19 +15,19 @@ fn menu_bar() -> Menu<Msg> {
         .submenu(
             "&File",
             Menu::new()
-                .item(MenuItem::new("&New").shortcut(Shortcut::ctrl('n')).on_click(Msg::New))
-                .item(MenuItem::new("&Open...").shortcut(Shortcut::ctrl('o')).on_click(Msg::Open))
+                .item(MenuItem::new("&New").with_shortcut(Shortcut::ctrl('n')).on_click(Msg::New))
+                .item(MenuItem::new("&Open...").with_shortcut(Shortcut::ctrl('o')).on_click(Msg::Open))
                 .separator()
                 .item(MenuItem::new("E&xit").on_click(Msg::Exit)),
         )
         .submenu(
             "&Edit",
             Menu::new()
-                .item(MenuItem::new("&Undo").shortcut(Shortcut::ctrl('z')).on_click(Msg::Undo))
+                .item(MenuItem::new("&Undo").with_shortcut(Shortcut::ctrl('z')).on_click(Msg::Undo))
                 .separator()
-                .item(MenuItem::new("Cu&t").shortcut(Shortcut::ctrl('x')).on_click(Msg::Cut))
-                .item(MenuItem::new("&Copy").shortcut(Shortcut::ctrl('c')).on_click(Msg::Copy))
-                .item(MenuItem::new("&Paste").shortcut(Shortcut::ctrl('v')).on_click(Msg::Paste)),
+                .item(MenuItem::new("Cu&t").with_shortcut(Shortcut::ctrl('x')).on_click(Msg::Cut))
+                .item(MenuItem::new("&Copy").with_shortcut(Shortcut::ctrl('c')).on_click(Msg::Copy))
+                .item(MenuItem::new("&Paste").with_shortcut(Shortcut::ctrl('v')).on_click(Msg::Paste)),
         )
         .submenu(
             "&View",

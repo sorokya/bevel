@@ -595,8 +595,8 @@ impl Gallery {
                 .row_select(true)
                 .hide_selection(false)
                 .bounds(252, 248, 276, 130)
-                .column(GridColumn::new("Name").width(150))
-                .column(GridColumn::new("State").width(90));
+                .column(GridColumn::new("Name").with_width(150))
+                .column(GridColumn::new("State").with_width(90));
             grid.set_cells([
                 vec!["normal".into(), "ready".into()],
                 vec!["missing: key".into(), "error".into()],
@@ -895,7 +895,7 @@ impl Application for Gallery {
             edits,
             SpinEdit::new()
                 .range(0, 100)
-                .value(42)
+                .with_value(42)
                 .anchors(stretch)
                 .bounds(80, 124, 216, 21)
                 .on_change(Msg::Spin),
@@ -909,19 +909,19 @@ impl Application for Gallery {
         );
         form.add_to(
             panels,
-            Panel::new().caption("Raised").bounds(12, 20, 90, 32),
+            Panel::new().with_caption("Raised").bounds(12, 20, 90, 32),
         );
         form.add_to(
             panels,
             Panel::new()
-                .caption("Lowered")
+                .with_caption("Lowered")
                 .bevel_outer(Bevel::Lowered)
                 .bounds(108, 20, 90, 32),
         );
         form.add_to(
             panels,
             Panel::new()
-                .caption("Frame")
+                .with_caption("Frame")
                 .bevel_inner(Bevel::Lowered)
                 .border_width(2)
                 .bounds(204, 20, 90, 32),
@@ -943,7 +943,7 @@ impl Application for Gallery {
                 "A Memo keeps the caret in view.\r\nArrows, Home/End, the wheel and Ctrl+Z \
                  all work.",
             )
-            .scroll_bars(ScrollBars::Vertical)
+            .with_scroll_bars(ScrollBars::Vertical)
             .bounds(150, 60, 138, 48),
         );
 
@@ -957,7 +957,7 @@ impl Application for Gallery {
             dates,
             MonthCalendar::new()
                 .today(Date::new(2026, 12, 12))
-                .date(Date::new(2026, 12, 12))
+                .with_date(Date::new(2026, 12, 12))
                 .bounds(18, 16, 160, 147)
                 .on_change(Msg::Calendar),
         );
@@ -965,7 +965,7 @@ impl Application for Gallery {
             dates,
             DateTimePicker::new(DtpStyle::ShortDate)
                 .today(Date::new(2026, 12, 12))
-                .date(Some(Date::new(2026, 12, 12)))
+                .with_date(Some(Date::new(2026, 12, 12)))
                 .bounds(18, 172, 160, 21)
                 .on_change(Msg::Picked),
         );
@@ -973,14 +973,14 @@ impl Application for Gallery {
             dates,
             DateTimePicker::new(DtpStyle::LongDate)
                 .today(Date::new(2026, 12, 12))
-                .date(Some(Date::new(2026, 12, 12)))
+                .with_date(Some(Date::new(2026, 12, 12)))
                 .bounds(18, 202, 160, 21)
                 .on_change(Msg::Picked),
         );
         form.add_to(
             dates,
             DateTimePicker::new(DtpStyle::Time)
-                .time(Some(Time::new(10, 4, 1)))
+                .with_time(Some(Time::new(10, 4, 1)))
                 .bounds(18, 232, 160, 21)
                 .on_change(Msg::Picked),
         );
@@ -988,7 +988,7 @@ impl Application for Gallery {
             dates,
             DateTimePicker::new(DtpStyle::ShortDate)
                 .today(Date::new(2026, 12, 12))
-                .date(Some(Date::new(2026, 12, 12)))
+                .with_date(Some(Date::new(2026, 12, 12)))
                 .show_none(true)
                 .bounds(18, 262, 160, 21)
                 .on_change(Msg::Picked),
@@ -1254,12 +1254,12 @@ fn menu_bar(
             Menu::new()
                 .item(
                     MenuItem::new("&Open...")
-                        .shortcut(Shortcut::ctrl('o'))
+                        .with_shortcut(Shortcut::ctrl('o'))
                         .on_click(Msg::ShowOpen),
                 )
                 .item(
                     MenuItem::new("Save &As...")
-                        .shortcut(Shortcut::ctrl('s'))
+                        .with_shortcut(Shortcut::ctrl('s'))
                         .on_click(Msg::ShowSaveAs),
                 )
                 .separator()
@@ -1402,7 +1402,7 @@ mod tests {
         h.focus_widget(spin);
         h.press_key(Key::Up, Modifiers::NONE);
         h.render();
-        assert_eq!(h.ui()[spin].get_value(), 43);
+        assert_eq!(h.ui()[spin].value(), 43);
     }
 
     #[test]

@@ -102,7 +102,7 @@ impl Application for Widgets {
                     .submenu(
                         "&File",
                         Menu::new()
-                            .item(MenuItem::new("&New").shortcut(bevel::Shortcut::ctrl('n')))
+                            .item(MenuItem::new("&New").with_shortcut(bevel::Shortcut::ctrl('n')))
                             .item(MenuItem::new("&Open...").enabled(false))
                             .separator()
                             .submenu("&Recent", Menu::new().item(MenuItem::new("&A file"))),
@@ -197,7 +197,7 @@ impl Application for Widgets {
         form.add(
             bevel::Memo::new("Memo\ntext")
                 .word_wrap(false)
-                .scroll_bars(bevel::ScrollBars::Both)
+                .with_scroll_bars(bevel::ScrollBars::Both)
                 .bounds(540, 88, 224, 48),
         );
 
@@ -242,8 +242,8 @@ impl Application for Widgets {
         );
         let header = form.add(
             Header::new()
-                .column(Column::new("Name").width(90))
-                .column(Column::new("Size").width(60))
+                .column(Column::new("Name").with_width(90))
+                .column(Column::new("Size").with_width(60))
                 .sort_indicator(Some((0, true)))
                 .align(Align::None)
                 .auto_size(false)
@@ -251,11 +251,11 @@ impl Application for Widgets {
         );
         let list_view = form.add(
             ListView::new()
-                .column(Column::new("Name").width(100))
+                .column(Column::new("Name").with_width(100))
                 .column(
                     Column::new("Size")
-                        .width(50)
-                        .alignment(bevel::Alignment::Right),
+                        .with_width(50)
+                        .with_alignment(bevel::Alignment::Right),
                 )
                 .items([
                     ListItem::new("readme.txt").subitem("4 KB"),
@@ -294,29 +294,29 @@ impl Application for Widgets {
         let vertical_scroll = form.add(
             ScrollBar::vertical()
                 .range(100, 40)
-                .position(20)
+                .with_position(20)
                 .bounds(280, 250, 17, 100),
         );
         let horizontal_scroll = form.add(
             ScrollBar::horizontal()
                 .range(100, 20)
-                .position(20)
+                .with_position(20)
                 .bounds(300, 250, 120, 17),
         );
         form.add(
             ProgressBar::horizontal()
-                .position(35)
+                .with_position(35)
                 .bounds(438, 250, 120, 16),
         );
         form.add(
             ProgressBar::horizontal()
-                .position(65)
+                .with_position(65)
                 .smooth(true)
                 .bounds(438, 270, 120, 16),
         );
         form.add(
             ProgressBar::vertical()
-                .position(40)
+                .with_position(40)
                 .bounds(566, 250, 16, 80),
         );
 
@@ -329,8 +329,8 @@ impl Application for Widgets {
                 TrackBar::vertical()
             };
             form.add(
-                bar.range(0, 2)
-                    .position(1)
+                bar.with_range(0, 2)
+                    .with_position(1)
                     .wide_channel(false)
                     .tick_marks(ticks)
                     .bounds(x, y, w, h),
@@ -353,24 +353,24 @@ impl Application for Widgets {
         let spin = form.add(
             SpinEdit::new()
                 .range(0, 10)
-                .value(3)
+                .with_value(3)
                 .bounds(560, 480, 121, 21),
         );
         let calendar = form.add(
             bevel::MonthCalendar::new()
-                .date(bevel::Date::new(2026, 12, 12))
+                .with_date(bevel::Date::new(2026, 12, 12))
                 .today(bevel::Date::new(2026, 12, 12))
                 .bounds(8, 340, 160, 147),
         );
         let picker = form.add(
             bevel::DateTimePicker::new(bevel::DtpStyle::ShortDate)
-                .date(Some(bevel::Date::new(2026, 12, 12)))
+                .with_date(Some(bevel::Date::new(2026, 12, 12)))
                 .show_none(true)
                 .bounds(180, 340, 92, 21),
         );
         let time_picker = form.add(
             bevel::DateTimePicker::new(bevel::DtpStyle::Time)
-                .time(Some(bevel::Time::new(10, 4, 1)))
+                .with_time(Some(bevel::Time::new(10, 4, 1)))
                 .bounds(180, 370, 92, 21),
         );
 

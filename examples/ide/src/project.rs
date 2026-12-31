@@ -324,9 +324,9 @@ impl RemoveDialog {
             ListView::new()
                 .multi_select(true)
                 .row_select(true)
-                .column(Column::new("Unit").width(140))
-                .column(Column::new("Form").width(110))
-                .column(Column::new("Path").width(280))
+                .column(Column::new("Unit").with_width(140))
+                .column(Column::new("Form").with_width(110))
+                .column(Column::new("Path").with_width(280))
                 .items(items)
                 .bounds(10, 28, 450, 184)
                 .on_change(|_| Msg::Status("Remove From Project")),

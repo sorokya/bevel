@@ -644,9 +644,9 @@ impl ActionListEditor {
         );
         let list = form.add(
             ListView::new()
-                .style(ListViewStyle::SmallIcon)
+                .with_style(ListViewStyle::SmallIcon)
                 .small_images(images.clone())
-                .column(Column::new("Actions").width(350))
+                .column(Column::new("Actions").with_width(350))
                 .items(action_items(model, &model.visible(0), images))
                 .bounds(142, 34, 370, 235)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT | Anchors::BOTTOM)
@@ -824,13 +824,13 @@ impl StandardActionDialog {
             .collect();
         let list = form.add(
             ListView::new()
-                .style(ListViewStyle::Report)
+                .with_style(ListViewStyle::Report)
                 .row_select(true)
                 .multi_select(true)
                 .hide_selection(false)
                 .show_header(false)
-                .column(Column::new("Action class").width(230))
-                .column(Column::new("Caption").width(170))
+                .column(Column::new("Action class").with_width(230))
+                .column(Column::new("Caption").with_width(170))
                 .items(items)
                 .groups([
                     ListGroup::new("Edit").items(6),

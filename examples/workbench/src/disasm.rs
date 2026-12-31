@@ -117,8 +117,8 @@ impl CpuWindows {
                 .window_background(true)
                 .word_wrap(false)
                 .mark_margin(20)
-                .scroll_bars(ScrollBars::Both)
-                .tab_stops(8),
+                .with_scroll_bars(ScrollBars::Both)
+                .with_tab_stops(8),
         );
 
         let register_paint = paint.clone();
@@ -130,7 +130,7 @@ impl CpuWindows {
                 .read_only(true)
                 .window_background(true)
                 .word_wrap(true)
-                .scroll_bars(ScrollBars::Vertical)
+                .with_scroll_bars(ScrollBars::Vertical)
                 .highlighter(move |line, spans| {
                     let Ok(changed) = register_paint.lock() else {
                         return;
@@ -179,7 +179,7 @@ impl CpuWindows {
                 .read_only(true)
                 .window_background(true)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both),
+                .with_scroll_bars(ScrollBars::Both),
         );
 
         if let Some(font) = mono {

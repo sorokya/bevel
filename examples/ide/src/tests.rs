@@ -316,7 +316,7 @@ fn the_view_menu_switches_themes() {
 fn assert_gutter_matches(h: &mut Harness<Ide>, memo: bevel::Handle<bevel::Memo<Msg>>) {
     h.render();
     assert!(
-        !h.ui()[memo].line_numbers_on(),
+        !h.ui()[memo].is_line_numbers(),
         "the C++Builder pane hides line numbers by default"
     );
     assert!(
@@ -673,7 +673,7 @@ fn the_form_color_is_clbtnface_and_follows_the_theme() {
         bevel::Value::Color(custom),
     ));
     let surface = h.app().surface;
-    assert_eq!(h.ui()[surface].form_color_value(), Some(custom));
+    assert_eq!(h.ui()[surface].form_color(), Some(custom));
 }
 
 #[test]
@@ -808,7 +808,7 @@ fn new_items_dialog_switches_pages_views_and_radio_access() {
     assert!(
         views
             .iter()
-            .all(|view| h.ui()[*view].view_style() == bevel::ListViewStyle::SmallIcon)
+            .all(|view| h.ui()[*view].style() == bevel::ListViewStyle::SmallIcon)
     );
     h.assert_snapshot("ide_new_items_small");
 
@@ -1004,7 +1004,7 @@ fn editor_options_pick_colours_and_apply_on_ok() {
     h.send(Msg::EditorOptionsResult(bevel::ModalResult::Ok));
     let memo = h.app().code_cpp;
     assert_eq!(h.app().editor_state.font_size, 12);
-    assert!(!h.ui()[memo].line_numbers_on());
+    assert!(!h.ui()[memo].is_line_numbers());
     assert_eq!(
         h.app().editor_state.elements[1].fg,
         super::env_options::PALETTE[9]
@@ -1017,7 +1017,7 @@ fn editor_options_pick_colours_and_apply_on_ok() {
     ));
     h.send(Msg::EditorOptionsResult(bevel::ModalResult::Cancel));
     assert!(!h.app().editor_state.gutter);
-    assert!(!h.ui()[memo].line_numbers_on());
+    assert!(!h.ui()[memo].is_line_numbers());
 }
 
 #[test]

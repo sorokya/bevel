@@ -84,7 +84,7 @@ impl Application for Sheet {
         );
         form.add(
             Memo::new("Memo text\nwith two lines")
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .bounds(168, 8, 160, 58),
         );
         form.add(MonthCalendar::new().bounds(168, 74, 162, 146));

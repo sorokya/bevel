@@ -565,7 +565,7 @@ impl<A: Application> Harness<A> {
                     .map(|item| {
                         (
                             item.caption().to_owned(),
-                            item.shortcut_value().map(|shortcut| shortcut.to_string()),
+                            item.shortcut().map(|shortcut| shortcut.to_string()),
                         )
                     })
                     .collect()

@@ -677,7 +677,7 @@ fn popup_fits_matching_rows_and_shows_empty_row() {
         no_rows.height,
         filtered.height
     );
-    assert_eq!(h.ui()[pick].empty_text_text(), "No matches");
+    assert_eq!(h.ui()[pick].empty_text(), "No matches");
     h.ui()[pick].set_rows(Vec::new());
     h.ui().update_pick_list(pick);
     let _ = h.render();

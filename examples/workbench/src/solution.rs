@@ -634,9 +634,9 @@ impl AddReferenceDialog {
                 ListView::new()
                     .row_select(true)
                     .multi_select(true)
-                    .column(Column::new("Component Name").width(160))
-                    .column(Column::new("Version").width(70))
-                    .column(Column::new("Path").width(180))
+                    .column(Column::new("Component Name").with_width(160))
+                    .column(Column::new("Version").with_width(70))
+                    .column(Column::new("Path").with_width(180))
                     .items(items)
                     .align(Align::Client)
                     .on_change(|_| Msg::Reference(ReferenceAction::Highlight)),
@@ -675,9 +675,9 @@ impl AddReferenceDialog {
             ListView::new()
                 .row_select(true)
                 .multi_select(true)
-                .column(Column::new("Component Name").width(210))
-                .column(Column::new("Type").width(105))
-                .column(Column::new("Source").width(95))
+                .column(Column::new("Component Name").with_width(210))
+                .column(Column::new("Type").with_width(105))
+                .column(Column::new("Source").with_width(95))
                 .bounds(MARGIN, SELECTED_TOP, TAB_WIDTH, SELECTED_HEIGHT)
                 .on_change(|_| Msg::Reference(ReferenceAction::Highlight)),
         );

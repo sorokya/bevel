@@ -24,10 +24,10 @@ hyperlink-style label: link-coloured text (from the scheme's `link` colour, or i
 cursor, a dotted focus rectangle, and `on_click(Msg::Clicked)` for clicks, Enter and Space.
 It can also draw an optional `.image(Image)` left of its caption, with AutoSize including
 the image. `Edit` is a single-line text field with selection, clipboard and IME support.
-`.placeholder("Filter")` (also `set_placeholder(…)` and `placeholder_text()`) sets a cue
+`.with_placeholder("Filter")` (also `set_placeholder(…)` and `placeholder()`) sets a cue
 banner painted in the scheme's `gray_text` colour inside the empty box, with the same
 padding as normal text; unlike Win32's default `EM_SETCUEBANNER` it stays visible while the
-box is focused and empty, and it is never part of `text()`. `PickList` passes `.placeholder(…)`
+box is focused and empty, and it is never part of `text()`. `PickList` passes `.with_placeholder(…)`
 to its filter box. `Memo` is the multiline editor.
 
 ```rust,ignore
@@ -57,7 +57,7 @@ let memo = form.add(
 
 ## Tooltips
 
-Every widget has a `.hint(text)` tooltip through its shared base (a label, button, list row
+Every widget has a `.with_hint(text)` tooltip through its shared base (a label, button, list row
 or tree node included), `.set_hint(...)` changes it silently, and `ToolButton` defaults its
 hint to its caption. For richer content give the widget a `Tooltip`: text lines and an
 optional picture (an `Image`, including one from `Image::from_rgba`, or an `ImageList` entry
@@ -81,7 +81,7 @@ ui[item_label].set_tooltip(Some(
 // Or as a builder on any widget:
 let label = form.add(
     Label::new("Picture")
-        .tooltip(Tooltip::new("Preview").image(picture.clone()))
+        .tooltip(Tooltip::new("Preview").with_image(picture.clone()))
         .bounds(10, 10, 100, 14),
 );
 ```
@@ -161,9 +161,9 @@ tick marks, `ScrollBar` is a standalone scroll bar and `ProgressBar` shows progr
 programmatic setters that are silent; user actions send the messages.
 
 ```rust,ignore
-form.add(SpinEdit::new().range(0, 100).value(25).bounds(10, 10, 60, 21).on_change(Msg::Count));
-form.add(TrackBar::horizontal().range(0, 100).position(50).bounds(10, 40, 180, 25).on_change(Msg::Level));
-form.add(ProgressBar::horizontal().range(0, 100).position(40).bounds(10, 80, 180, 18));
+form.add(SpinEdit::new().with_range(0, 100).with_value(25).bounds(10, 10, 60, 21).on_change(Msg::Count));
+form.add(TrackBar::horizontal().with_range(0, 100).with_position(50).bounds(10, 40, 180, 25).on_change(Msg::Level));
+form.add(ProgressBar::horizontal().with_range(0, 100).with_position(40).bounds(10, 80, 180, 18));
 ```
 
 ## Tabs and pages

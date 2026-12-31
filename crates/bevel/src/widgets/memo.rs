@@ -1867,7 +1867,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Which scroll bars to show (VCL's `TMemo.ScrollBars`).
-    pub fn scroll_bars(mut self, scroll_bars: ScrollBars) -> Self {
+    pub fn with_scroll_bars(mut self, scroll_bars: ScrollBars) -> Self {
         self.scroll_bars = scroll_bars;
         self
     }
@@ -1973,7 +1973,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Whether the line-number gutter is on.
-    pub fn line_numbers_on(&self) -> bool {
+    pub fn is_line_numbers(&self) -> bool {
         self.line_numbers
     }
 
@@ -2131,7 +2131,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Sets the tab stops, in space widths (the default is eight, as in Win32's edit).
-    pub fn tab_stops(mut self, stops: i32) -> Self {
+    pub fn with_tab_stops(mut self, stops: i32) -> Self {
         self.tab_stops = stops.max(1);
         self.caret_dirty.set(true);
         self
@@ -2144,7 +2144,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// The tab stops, in space widths.
-    pub fn tab_stops_value(&self) -> i32 {
+    pub fn tab_stops(&self) -> i32 {
         self.tab_stops
     }
 
@@ -2625,7 +2625,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Whether a read-only memo keeps the window background.
-    pub fn has_window_background(&self) -> bool {
+    pub fn is_window_background(&self) -> bool {
         self.window_background
     }
 
@@ -2641,7 +2641,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Whether long lines wrap.
-    pub fn word_wrap_on(&self) -> bool {
+    pub fn is_word_wrap(&self) -> bool {
         self.word_wrap
     }
 
@@ -2652,7 +2652,7 @@ impl<M: 'static> Memo<M> {
     }
 
     /// Which scroll bars the memo shows.
-    pub fn scroll_bars_value(&self) -> ScrollBars {
+    pub fn scroll_bars(&self) -> ScrollBars {
         self.scroll_bars
     }
 

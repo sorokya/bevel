@@ -15,7 +15,7 @@ let mut form = ui.form().caption("Workbench").size(1024, 700);
 let dock = form.add(
     DockHost::new()
         .align(Align::Client)
-        .dirty_marker(DirtyMarker::Star)
+        .with_dirty_marker(DirtyMarker::Star)
         .on_close(|id| Msg::ClosePanel(id.to_owned()))
         .on_layout_changed(Msg::LayoutChanged),
 );

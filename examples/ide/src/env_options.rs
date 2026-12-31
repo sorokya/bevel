@@ -206,7 +206,7 @@ impl EnvironmentOptionsDialog {
             page,
             SpinEdit::new()
                 .range(6, 72)
-                .value(i32::from(state.font_size))
+                .with_value(i32::from(state.font_size))
                 .bounds(364, 8, 54, 21)
                 .on_change(|value| Msg::EditorOptions(EditorOptionsAction::Size(value))),
         );
@@ -237,7 +237,7 @@ impl EnvironmentOptionsDialog {
             page,
             SpinEdit::new()
                 .range(20, 500)
-                .value(state.margin_column)
+                .with_value(state.margin_column)
                 .bounds(198, 108, 64, 21)
                 .on_change(|value| Msg::EditorOptions(EditorOptionsAction::MarginColumn(value))),
         );

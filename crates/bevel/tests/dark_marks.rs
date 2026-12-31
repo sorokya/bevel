@@ -451,20 +451,20 @@ impl Application for ArrowApp {
         let hscroll = form.add(
             ScrollBar::horizontal()
                 .range(100, 50)
-                .position(0)
+                .with_position(0)
                 .bounds(24, 24, 150, 16),
         );
         let hscroll_disabled = form.add(
             ScrollBar::horizontal()
                 .range(100, 50)
-                .position(0)
+                .with_position(0)
                 .enabled(false)
                 .bounds(24, 48, 150, 16),
         );
         let vscroll = form.add(
             ScrollBar::vertical()
                 .range(100, 50)
-                .position(0)
+                .with_position(0)
                 .bounds(24, 76, 16, 100),
         );
         let combo = form.add(
@@ -483,20 +483,20 @@ impl Application for ArrowApp {
         let spin = form.add(
             SpinEdit::new()
                 .range(0, 100)
-                .value(42)
+                .with_value(42)
                 .bounds(200, 96, 150, 23),
         );
         let spin_disabled = form.add(
             SpinEdit::new()
                 .range(0, 100)
-                .value(42)
+                .with_value(42)
                 .enabled(false)
                 .bounds(200, 128, 150, 23),
         );
         let date = Date::new(2026, 12, 12);
         let calendar = form.add(
             MonthCalendar::new()
-                .date(date)
+                .with_date(date)
                 .today(date)
                 .bounds(400, 24, 180, 150),
         );
@@ -508,14 +508,14 @@ impl Application for ArrowApp {
         let tree = form.add(tree);
         let trackbar = form.add(
             TrackBar::horizontal()
-                .range(0, 10)
-                .position(5)
+                .with_range(0, 10)
+                .with_position(5)
                 .bounds(200, 190, 180, 45),
         );
         let trackbar_disabled = form.add(
             TrackBar::horizontal()
-                .range(0, 10)
-                .position(5)
+                .with_range(0, 10)
+                .with_position(5)
                 .enabled(false)
                 .bounds(200, 240, 180, 45),
         );
@@ -790,15 +790,15 @@ impl Application for CompactThumbApp {
         let trackbar = form.add(
             TrackBar::horizontal()
                 .compact()
-                .range(10, 100)
-                .position(35)
+                .with_range(10, 100)
+                .with_position(35)
                 .bounds(20, 20, 48, 16),
         );
         let trackbar_disabled = form.add(
             TrackBar::horizontal()
                 .compact()
-                .range(10, 100)
-                .position(35)
+                .with_range(10, 100)
+                .with_position(35)
                 .enabled(false)
                 .bounds(20, 48, 48, 16),
         );

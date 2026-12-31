@@ -50,7 +50,7 @@ impl bevel::Application for SpinApp {
                 .range(0, 10)
                 .step(2)
                 .page(5)
-                .value(5)
+                .with_value(5)
                 .bounds(20, 20, 121, 21)
                 .on_change(Msg::Spin),
         );
@@ -129,7 +129,7 @@ fn spin_typed_values_clamp_on_enter() {
     h.press_key(Key::Enter, Modifiers::NONE);
     h.render();
     assert_eq!(h.app().log.last(), Some(&Msg::Spin(10)));
-    assert_eq!(h.ui()[spin].get_value(), 10);
+    assert_eq!(h.ui()[spin].value(), 10);
     h.assert_snapshot("propedit_spin_edit_classic");
 }
 
@@ -573,7 +573,7 @@ fn themed_dialogs(ui: &mut Ui<Msg>, vista: bool) {
     form.add(
         SpinEdit::new()
             .range(0, 10)
-            .value(4)
+            .with_value(4)
             .bounds(12, 12, 121, 21),
     );
     let family = families

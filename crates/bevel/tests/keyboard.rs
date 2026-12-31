@@ -488,17 +488,17 @@ fn accel_menu() -> Menu<AccelMsg> {
         Menu::new()
             .item(
                 MenuItem::new("&Undo")
-                    .shortcut(Shortcut::command('z'))
+                    .with_shortcut(Shortcut::command('z'))
                     .on_click(AccelMsg::MenuUndo),
             )
             .item(
                 MenuItem::new("&Redo")
-                    .shortcut(Shortcut::command('y'))
+                    .with_shortcut(Shortcut::command('y'))
                     .on_click(AccelMsg::MenuRedo),
             )
             .item(
                 MenuItem::new("&Copy")
-                    .shortcut(Shortcut::command('c'))
+                    .with_shortcut(Shortcut::command('c'))
                     .on_click(AccelMsg::MenuCopy),
             ),
     )
@@ -526,7 +526,7 @@ impl<const FIRST: bool> Application for Accel<FIRST> {
             .on_key(|event| is_command_shift_z(event).then_some(AccelMsg::FormKey));
         let edit = form.add(Edit::new("abc").bounds(8, 8, 180, 21));
         let memo = form.add(Memo::new("xyz").bounds(8, 36, 180, 80));
-        let spin = form.add(SpinEdit::new().value(5).bounds(200, 8, 121, 21));
+        let spin = form.add(SpinEdit::new().with_value(5).bounds(200, 8, 121, 21));
         form.add(
             Button::new("Cancel")
                 .cancel(true)
@@ -1026,14 +1026,14 @@ fn esc_clicks_cancel_for_every_focusable_widget_when_idle() {
                 &mut h,
                 case.name(),
                 ListView::new()
-                    .column(Column::new("Name").width(120))
+                    .column(Column::new("Name").with_width(120))
                     .items([ListItem::new("One").subitem("1")]),
             ),
             EscWidget::ListViewLargeIcon => check_esc_clicks_cancel(
                 &mut h,
                 case.name(),
                 ListView::new()
-                    .style(ListViewStyle::LargeIcon)
+                    .with_style(ListViewStyle::LargeIcon)
                     .items([ListItem::new("One"), ListItem::new("Two")]),
             ),
             EscWidget::TreeView => check_esc_clicks_cancel(
@@ -1045,7 +1045,7 @@ fn esc_clicks_cancel_for_every_focusable_widget_when_idle() {
                 &mut h,
                 case.name(),
                 Grid::new()
-                    .column(GridColumn::new("Name").width(100))
+                    .column(GridColumn::new("Name").with_width(100))
                     .virtual_cells(2, |_, _| "cell".to_owned()),
             ),
             EscWidget::PropertyGrid => check_esc_clicks_cancel(
@@ -1065,7 +1065,7 @@ fn esc_clicks_cancel_for_every_focusable_widget_when_idle() {
                 check_esc_clicks_cancel(&mut h, case.name(), MonthCalendar::new())
             }
             EscWidget::SpinEdit => {
-                check_esc_clicks_cancel(&mut h, case.name(), SpinEdit::new().value(5))
+                check_esc_clicks_cancel(&mut h, case.name(), SpinEdit::new().with_value(5))
             }
             EscWidget::Memo => check_esc_clicks_cancel(&mut h, case.name(), Memo::new("text")),
             EscWidget::Edit => check_esc_clicks_cancel(&mut h, case.name(), Edit::new("text")),
@@ -1118,7 +1118,7 @@ fn spin_edit_escape_reverts_text_then_falls_through_to_cancel() {
             .position(0, 0)
             .size(320, 160)
             .border(BorderStyle::Dialog);
-        let spin = form.add(SpinEdit::new().value(5).bounds(8, 8, 121, 21));
+        let spin = form.add(SpinEdit::new().with_value(5).bounds(8, 8, 121, 21));
         form.add(
             Button::new("Cancel")
                 .cancel(true)
@@ -1170,22 +1170,22 @@ impl Application for CanvasDockKeys {
             Menu::new()
                 .item(
                     MenuItem::new("Cu&t")
-                        .shortcut(Shortcut::command('x'))
+                        .with_shortcut(Shortcut::command('x'))
                         .on_click(CanvasKeyMsg::MenuCut),
                 )
                 .item(
                     MenuItem::new("&Copy")
-                        .shortcut(Shortcut::command('c'))
+                        .with_shortcut(Shortcut::command('c'))
                         .on_click(CanvasKeyMsg::MenuCopy),
                 )
                 .item(
                     MenuItem::new("&Paste")
-                        .shortcut(Shortcut::command('v'))
+                        .with_shortcut(Shortcut::command('v'))
                         .on_click(CanvasKeyMsg::MenuPaste),
                 )
                 .item(
                     MenuItem::new("&Save")
-                        .shortcut(Shortcut::command('s'))
+                        .with_shortcut(Shortcut::command('s'))
                         .on_click(CanvasKeyMsg::MenuSave),
                 ),
         );

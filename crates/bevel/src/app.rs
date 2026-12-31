@@ -1573,7 +1573,7 @@ impl<M: Send + 'static> Ui<M> {
         content: W,
     ) -> (Handle<crate::DockPanel>, Handle<W>) {
         let title = panel.title().to_owned();
-        let hint = panel.hint_text().to_owned();
+        let hint = panel.hint().to_owned();
         let badge = panel.badge_content().cloned();
         let id = panel.panel_id().to_owned();
         let closable = panel.is_closable();
@@ -1928,7 +1928,7 @@ impl<M: Send + 'static> Ui<M> {
     /// Marks a panel modified or saved. The host draws its configured
     /// [`DirtyMarker`](crate::DirtyMarker)
     /// (a " *" suffix with [`DirtyMarker::Star`](crate::DirtyMarker::Star)). Silent.
-    pub fn set_panel_dirty(&mut self, panel: Handle<crate::DockPanel>, dirty: bool) {
+    pub fn set_dirty(&mut self, panel: Handle<crate::DockPanel>, dirty: bool) {
         if let Some(entry) = self.widgets.get_mut(panel.id) {
             if let Some(widget) = downcast_mut::<M, crate::DockPanel>(&mut *entry.widget) {
                 widget.set_dirty(dirty);

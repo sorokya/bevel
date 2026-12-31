@@ -415,11 +415,11 @@ impl NewItemsDialog {
             let view = form.add_to(
                 sheet,
                 ListView::new()
-                    .style(ListViewStyle::LargeIcon)
+                    .with_style(ListViewStyle::LargeIcon)
                     .images(large.clone())
                     .small_images(small.clone())
-                    .column(bevel::Column::new("Name").width(140))
-                    .column(bevel::Column::new("Description").width(250))
+                    .column(bevel::Column::new("Name").with_width(140))
+                    .column(bevel::Column::new("Description").with_width(250))
                     .items(items)
                     .bounds(0, 0, 0, 0)
                     .align(Align::Client)

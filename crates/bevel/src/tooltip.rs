@@ -123,7 +123,7 @@ impl Tooltip {
     }
 
     /// Sets the picture shown with the tooltip. A later call replaces it.
-    pub fn image(mut self, image: Image) -> Self {
+    pub fn with_image(mut self, image: Image) -> Self {
         self.image = Some(image);
         self
     }
@@ -149,7 +149,7 @@ impl Tooltip {
     }
 
     /// The picture, if one is set.
-    pub fn picture(&self) -> Option<&Image> {
+    pub fn image(&self) -> Option<&Image> {
         self.image.as_ref()
     }
 
@@ -500,14 +500,14 @@ impl<M: Send + 'static> Ui<M> {
             self.tooltip_options.initial
         };
         let lines = wrap_lines(self, content.lines(), self.tooltip_options.max_width);
-        let measured = measure(self, &lines, content.picture(), content.image_position);
+        let measured = measure(self, &lines, content.image(), content.image_position);
         let text = content.lines().join("\n");
         self.tooltip = Some(TooltipState {
             widget,
             form,
             text,
             lines,
-            image: content.picture().cloned(),
+            image: content.image().cloned(),
             image_position: content.image_position,
             content,
             point,

@@ -266,9 +266,9 @@ fn messages_log_uses_the_window_colour_and_scrolls_both_ways() {
     let mut h = harness();
     h.send(Msg::Activate(ChildKind::Messages));
     let memo = h.app().log_handle().expect("the log memo");
-    assert_eq!(h.ui()[memo].scroll_bars_value(), ScrollBars::Both);
-    assert!(!h.ui()[memo].word_wrap_on());
-    assert!(h.ui()[memo].has_window_background());
+    assert_eq!(h.ui()[memo].scroll_bars(), ScrollBars::Both);
+    assert!(!h.ui()[memo].is_word_wrap());
+    assert!(h.ui()[memo].is_window_background());
 
     // The empty text area is the scheme's window colour in every theme.
     h.ui()[memo].set_text("");
@@ -483,7 +483,7 @@ fn message_filter_and_clear() {
     let line = h.app().log.last().expect("a line").format(false);
     assert!(line.contains("WM_"));
     h.send(Msg::OptionsOutput(OutputOption::LineNumbers, true));
-    assert!(h.ui()[memo].line_numbers_on());
+    assert!(h.ui()[memo].is_line_numbers());
 
     h.send(Msg::ClearLog);
     assert!(h.app().log.is_empty());

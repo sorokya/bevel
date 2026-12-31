@@ -813,8 +813,8 @@ impl Application for Appearance {
         form.add_to(
             details,
             ProgressBar::horizontal()
-                .range(0, 100)
-                .position(62)
+                .with_range(0, 100)
+                .with_position(62)
                 .bounds(78, 176, 230, 18),
         );
 
@@ -855,7 +855,7 @@ impl Application for Appearance {
             ComboBox::new()
                 .items(scheme_names.clone())
                 .with_selected(0)
-                .hint("Classic, XP and Vista each offer light and dark schemes.")
+                .with_hint("Classic, XP and Vista each offer light and dark schemes.")
                 .bounds(64, 37, 264, 21)
                 .on_change(Msg::Scheme),
         );

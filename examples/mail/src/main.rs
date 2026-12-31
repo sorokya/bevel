@@ -366,7 +366,7 @@ impl Application for Mail {
                 .align(Align::Client)
                 .row_select(true)
                 .show_header(false)
-                .column(Column::new("Name").width(190))
+                .column(Column::new("Name").with_width(190))
                 .on_activate(Msg::ContactActivated),
         );
         let _ = contacts;
@@ -408,7 +408,11 @@ impl Application for Mail {
             ("Subject", subject_width, bevel::Alignment::Left),
             ("Received", received_width, bevel::Alignment::Left),
         ] {
-            list = list.column(Column::new(caption).width(width).alignment(alignment));
+            list = list.column(
+                Column::new(caption)
+                    .with_width(width)
+                    .with_alignment(alignment),
+            );
         }
         let list = form.add_to(list_pane, list);
         form.add_to(
@@ -433,7 +437,7 @@ impl Application for Mail {
             Memo::new("")
                 .read_only(true)
                 .word_wrap(true)
-                .scroll_bars(ScrollBars::Vertical)
+                .with_scroll_bars(ScrollBars::Vertical)
                 .align(Align::Client),
         );
 
@@ -1148,7 +1152,7 @@ impl Mail {
         let body = form.add(
             Memo::new(body)
                 .word_wrap(true)
-                .scroll_bars(ScrollBars::Vertical)
+                .with_scroll_bars(ScrollBars::Vertical)
                 .align(Align::Client),
         );
 
@@ -1482,7 +1486,7 @@ impl Mail {
         form.add(Label::new("&After:").bounds(20, 224, 44, 14));
         let after = form.add(
             DateTimePicker::new(DtpStyle::ShortDate)
-                .date(Some(Date::new(2026, 12, 1)))
+                .with_date(Some(Date::new(2026, 12, 1)))
                 .today(Date::new(2026, 12, 14))
                 .bounds(70, 220, 140, 21)
                 .on_change(|_| Msg::Ignore),
@@ -1490,7 +1494,7 @@ impl Mail {
         form.add(Label::new("&Before:").bounds(222, 224, 48, 14));
         let before = form.add(
             DateTimePicker::new(DtpStyle::ShortDate)
-                .date(Some(Date::new(2026, 12, 31)))
+                .with_date(Some(Date::new(2026, 12, 31)))
                 .today(Date::new(2026, 12, 14))
                 .bounds(274, 220, 140, 21)
                 .on_change(|_| Msg::Ignore),
@@ -1535,8 +1539,8 @@ impl Mail {
             sent_to: ui[find.sent_to].text().to_owned(),
             subject: ui[find.subject].text().to_owned(),
             body: ui[find.body].text().to_owned(),
-            after: ui[find.after].get_date(),
-            before: ui[find.before].get_date(),
+            after: ui[find.after].date(),
+            before: ui[find.before].date(),
         });
         self.rebuild_list(ui);
         self.update_title(ui);
@@ -1613,7 +1617,7 @@ impl Mail {
                         page,
                         SpinEdit::new()
                             .range(1, 120)
-                            .value(10)
+                            .with_value(10)
                             .bounds(238, 14, 50, 21),
                     );
                     form.add_to(page, Label::new("minutes").bounds(294, 18, 60, 14));
@@ -1640,7 +1644,7 @@ impl Mail {
                         page,
                         SpinEdit::new()
                             .range(1, 60)
-                            .value(5)
+                            .with_value(5)
                             .bounds(208, 14, 50, 21),
                     );
                     form.add_to(page, Label::new("seconds").bounds(264, 18, 60, 14));
@@ -1728,9 +1732,9 @@ impl Mail {
                 .images(glyphs::list_images())
                 .row_select(true)
                 .items(items)
-                .column(Column::new("Name").width(150))
-                .column(Column::new("E-mail Address").width(200))
-                .column(Column::new("Phone").width(110))
+                .column(Column::new("Name").with_width(150))
+                .column(Column::new("E-mail Address").with_width(200))
+                .column(Column::new("Phone").with_width(110))
                 .bounds(10, 34, 500, 238)
                 .on_change(|_| Msg::Ignore)
                 .on_activate(|_| Msg::AddressProperties),
@@ -1925,12 +1929,12 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&New Message")
-                        .shortcut(Shortcut::ctrl('n'))
+                        .with_shortcut(Shortcut::ctrl('n'))
                         .on_click(Msg::NewMessage),
                 )
                 .item(
                     MenuItem::new("Send and &Receive")
-                        .shortcut(Shortcut::key(Key::F(5)))
+                        .with_shortcut(Shortcut::key(Key::F(5)))
                         .on_click(Msg::SendRecv),
                 )
                 .separator()
@@ -1941,12 +1945,12 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Find Message...")
-                        .shortcut(Shortcut::ctrl('f'))
+                        .with_shortcut(Shortcut::ctrl('f'))
                         .on_click(Msg::Find),
                 )
                 .item(
                     MenuItem::new("&Delete Message")
-                        .shortcut(Shortcut::ctrl('d'))
+                        .with_shortcut(Shortcut::ctrl('d'))
                         .on_click(Msg::Delete),
                 ),
         )
@@ -1971,12 +1975,12 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Reply")
-                        .shortcut(Shortcut::ctrl('r'))
+                        .with_shortcut(Shortcut::ctrl('r'))
                         .on_click(Msg::Reply),
                 )
                 .item(
                     MenuItem::new("Reply to &All")
-                        .shortcut(Shortcut::ctrl('e'))
+                        .with_shortcut(Shortcut::ctrl('e'))
                         .on_click(Msg::ReplyAll),
                 )
                 .item(MenuItem::new("&Forward").on_click(Msg::Forward))

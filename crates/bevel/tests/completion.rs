@@ -96,7 +96,7 @@ impl Application for Editor {
             Memo::new("")
                 .bounds(8, 8, 336, 276)
                 .word_wrap(false)
-                .scroll_bars(bevel::ScrollBars::Both)
+                .with_scroll_bars(bevel::ScrollBars::Both)
                 .on_change(Msg::Changed)
                 .on_caret(Msg::Caret)
                 .on_completion(Msg::Accepted)

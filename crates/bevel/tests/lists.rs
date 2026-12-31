@@ -69,7 +69,7 @@ impl Application for Lists {
         let bar = form.add(
             ScrollBar::horizontal()
                 .range(100, 20)
-                .position(40)
+                .with_position(40)
                 .on_change(Msg::Scrolled)
                 .bounds(8, 196, 160, 16),
         );
@@ -216,20 +216,20 @@ fn scroll_bar_arrows_track_and_thumb() {
     let bar = h.app().bar;
     let r = rect(&h, bar);
     h.click(Point::new(r.right() - 8, r.y + 8));
-    assert_eq!(h.ui()[bar].get_position(), 41);
+    assert_eq!(h.ui()[bar].position(), 41);
     h.click(Point::new(r.x + 8, r.y + 8));
     h.click(Point::new(r.x + 8, r.y + 8));
-    assert_eq!(h.ui()[bar].get_position(), 39);
+    assert_eq!(h.ui()[bar].position(), 39);
     // A click on the track before the thumb pages back by the page (20).
     h.click(Point::new(r.x + 20, r.y + 8));
-    assert_eq!(h.ui()[bar].get_position(), 19);
+    assert_eq!(h.ui()[bar].position(), 19);
     // Drag the thumb past the right end (within 32 px: farther, it would snap back).
     let thumb_x = r.x + 16 + (128 - 25) * 19 / 80 + 5;
     h.drag(
         Point::new(thumb_x, r.y + 8),
         Point::new(r.right() + 20, r.y + 8),
     );
-    assert_eq!(h.ui()[bar].get_position(), 80);
+    assert_eq!(h.ui()[bar].position(), 80);
     // Held down, an arrow repeats.
     h.pointer_move(Point::new(r.x + 8, r.y + 8));
     h.pointer_down();
@@ -237,11 +237,7 @@ fn scroll_bar_arrows_track_and_thumb() {
         h.run_timers();
     }
     h.pointer_up();
-    assert_eq!(
-        h.ui()[bar].get_position(),
-        76,
-        "one click and three repeats"
-    );
+    assert_eq!(h.ui()[bar].position(), 76, "one click and three repeats");
     assert_eq!(h.app().log.last(), Some(&Msg::Scrolled(76)));
 }
 

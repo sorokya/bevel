@@ -318,7 +318,7 @@ impl Application for FileDropApp {
         let list = form.add(
             bevel::ListView::new()
                 .bounds(8, 8, 200, 150)
-                .column(bevel::Column::new("Name").width(180))
+                .column(bevel::Column::new("Name").with_width(180))
                 .items([
                     ListItem::new("alpha"),
                     ListItem::new("beta"),

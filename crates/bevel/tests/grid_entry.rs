@@ -37,7 +37,7 @@ impl Application for EntryApp {
         let mut form = ui.form().caption("Entry").position(4, 4).size(400, 220);
         let mut grid = Grid::new()
             .bounds(8, 8, 360, 120)
-            .row_height(24)
+            .with_row_height(24)
             .indicator(false)
             .entry_mode(true)
             .on_append_row(Msg::Append)
@@ -48,9 +48,9 @@ impl Application for EntryApp {
             .on_column_resized(Msg::Resized)
             .on_column_autosize(Msg::AutoSized);
         grid = grid
-            .column(GridColumn::new("Name").width(130))
-            .column(GridColumn::new("Value").width(70))
-            .column(GridColumn::new("Fixed").width(50).read_only());
+            .column(GridColumn::new("Name").with_width(130))
+            .column(GridColumn::new("Value").with_width(70))
+            .column(GridColumn::new("Fixed").with_width(50).read_only());
         grid.set_cells((0..2).map(|row| vec![format!("Name {row}"), format!("{}", row * 10)]));
         let grid = form.add(grid);
         let other = form.add(Button::new("After"));
@@ -287,8 +287,8 @@ impl Application for ModalApp {
             .entry_mode(true)
             .on_append_row(Msg::Append);
         grid = grid
-            .column(GridColumn::new("Name").width(120))
-            .column(GridColumn::new("Value").width(70));
+            .column(GridColumn::new("Name").with_width(120))
+            .column(GridColumn::new("Value").with_width(70));
         grid.set_cells([vec!["A".to_owned(), "1".to_owned()]]);
         let grid = modal.add(grid);
         modal.add(

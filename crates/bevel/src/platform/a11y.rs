@@ -1525,13 +1525,13 @@ mod tests {
             let grid = form.add(grid_widget);
             let slider = form.add(
                 crate::widgets::TrackBar::horizontal()
-                    .range(0, 10)
-                    .position(4)
+                    .with_range(0, 10)
+                    .with_position(4)
                     .bounds(200, 240, 150, 40),
             );
             let progress = form.add(
                 crate::widgets::ProgressBar::horizontal()
-                    .position(50)
+                    .with_position(50)
                     .bounds(200, 290, 150, 16),
             );
             let scrollbar =

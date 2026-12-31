@@ -812,7 +812,7 @@ impl HelpSystem {
         let mut results_view =
             ListView::new().on_activate(|row| Msg::Help(HelpMsg::SearchActivated(row)));
         for (caption, width) in [("Title", 260), ("Location", 220), ("Rank", 60)] {
-            results_view = results_view.column(Column::new(caption).width(width));
+            results_view = results_view.column(Column::new(caption).with_width(width));
         }
         let (results_panel, results_list) = ui.dock_tool(
             outer,

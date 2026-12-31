@@ -545,7 +545,7 @@ impl<M: 'static> Edit<M> {
     /// padding and font as normal text. Win32's `EM_SETCUEBANNER` (with
     /// `fShowWhenFocused`): it is shown both unfocused and focused while the text is empty,
     /// and is never part of [`text`](Self::text).
-    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+    pub fn with_placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.placeholder = placeholder.into();
         self
     }
@@ -556,7 +556,7 @@ impl<M: 'static> Edit<M> {
     }
 
     /// The cue banner text shown while the box is empty.
-    pub fn placeholder_text(&self) -> &str {
+    pub fn placeholder(&self) -> &str {
         &self.placeholder
     }
 

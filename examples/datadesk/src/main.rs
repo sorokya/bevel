@@ -253,7 +253,7 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&New Record")
-                        .shortcut(Shortcut::key(Key::Insert))
+                        .with_shortcut(Shortcut::key(Key::Insert))
                         .on_click(Msg::Nav(Nav::Insert)),
                 )
                 .item(MenuItem::new("&Post Record").on_click(Msg::Nav(Nav::Post)))
@@ -268,7 +268,7 @@ fn main_menu() -> Menu<Msg> {
                 .item(MenuItem::new("&Refresh").on_click(Msg::Nav(Nav::Refresh)))
                 .item(
                     MenuItem::new("&Find...")
-                        .shortcut(Shortcut::ctrl('f'))
+                        .with_shortcut(Shortcut::ctrl('f'))
                         .on_click(Msg::ShowFind),
                 )
                 .item(MenuItem::new("&Clear Filter").on_click(Msg::ClearFilter)),
@@ -607,7 +607,7 @@ impl Application for DataDesk {
             Memo::new(SQL_START)
                 .align(Align::Client)
                 .want_return(true)
-                .scroll_bars(bevel::ScrollBars::Both)
+                .with_scroll_bars(bevel::ScrollBars::Both)
                 .highlighter(sql_highlighter),
         );
 
@@ -1209,8 +1209,8 @@ impl DataDesk {
 /// The grid's columns for a table: widths, alignment, and the editors a DB grid would use.
 fn grid_column(table: Table, field: &Field) -> GridColumn {
     let mut column = GridColumn::new(field.caption)
-        .width(field.width)
-        .alignment(field.align);
+        .with_width(field.width)
+        .with_alignment(field.align);
     if field.check {
         return column.check();
     }

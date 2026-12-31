@@ -87,7 +87,7 @@ fn dragging_with_the_right_button_scrolls() {
     h.mouse_button(MouseButton::Right, false);
     assert_eq!(h.app().scroll, Point::new(50, 30));
     let hbar = h.app().hbar;
-    assert_eq!(h.ui()[hbar].get_position(), 50);
+    assert_eq!(h.ui()[hbar].position(), 50);
 }
 
 #[test]
@@ -198,7 +198,7 @@ fn the_zoom_track_bar() {
     assert_eq!(h.app().zoom, 3);
     // Zooming another way moves the thumb.
     h.press_key(Key::Char('-'), Modifiers::CTRL);
-    assert_eq!(h.ui()[zoom_bar].get_position(), 2);
+    assert_eq!(h.ui()[zoom_bar].position(), 2);
 }
 
 /// The View menu drops down over the map: the viewport's texture is layered like any widget.

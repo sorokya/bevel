@@ -84,13 +84,13 @@ impl ProgressBar {
     common_widget_methods!();
 
     /// The range, `min` to `max`.
-    pub fn range(mut self, min: i32, max: i32) -> Self {
+    pub fn with_range(mut self, min: i32, max: i32) -> Self {
         self.set_range(min, max);
         self
     }
 
     /// Starts the bar at `position`.
-    pub fn position(mut self, position: i32) -> Self {
+    pub fn with_position(mut self, position: i32) -> Self {
         self.set_position(position);
         self
     }
@@ -108,18 +108,18 @@ impl ProgressBar {
     }
 
     /// The fill style; [`ProgressStyle::Capacity`] is the Vista Explorer drive-capacity bar.
-    pub fn style(mut self, style: ProgressStyle) -> Self {
+    pub fn with_style(mut self, style: ProgressStyle) -> Self {
         self.style = style;
         self
     }
 
     /// The bar's drawing style.
-    pub fn get_style(&self) -> ProgressStyle {
+    pub fn style(&self) -> ProgressStyle {
         self.style
     }
 
     /// The bar's current position.
-    pub fn get_position(&self) -> i32 {
+    pub fn position(&self) -> i32 {
         self.position
     }
 
@@ -136,7 +136,7 @@ impl ProgressBar {
     }
 
     /// The smallest and largest positions.
-    pub fn get_range(&self) -> (i32, i32) {
+    pub fn range(&self) -> (i32, i32) {
         (self.min, self.max)
     }
 
@@ -320,28 +320,28 @@ mod tests {
 
     #[test]
     fn capacity_style_is_opt_in() {
-        let bar = ProgressBar::horizontal().style(ProgressStyle::Capacity);
-        assert_eq!(bar.get_style(), ProgressStyle::Capacity);
-        assert_eq!(ProgressBar::horizontal().get_style(), ProgressStyle::Blocks);
+        let bar = ProgressBar::horizontal().with_style(ProgressStyle::Capacity);
+        assert_eq!(bar.style(), ProgressStyle::Capacity);
+        assert_eq!(ProgressBar::horizontal().style(), ProgressStyle::Blocks);
     }
 
     #[test]
     fn step_it_wraps_and_step_by_stops() {
-        let mut bar = ProgressBar::horizontal().position(90);
+        let mut bar = ProgressBar::horizontal().with_position(90);
         bar.step_it();
-        assert_eq!(bar.get_position(), 100);
+        assert_eq!(bar.position(), 100);
         bar.step_it();
-        assert_eq!(bar.get_position(), 9);
+        assert_eq!(bar.position(), 9);
         bar.step_by(1000);
-        assert_eq!(bar.get_position(), 100);
+        assert_eq!(bar.position(), 100);
         bar.step_by(-1000);
-        assert_eq!(bar.get_position(), 0);
+        assert_eq!(bar.position(), 0);
     }
 
     #[test]
     fn fills_like_muldiv() {
         // Windows 98's 42 % bar: 260 pixels inside, 109 filled.
-        let bar = ProgressBar::horizontal().position(42);
+        let bar = ProgressBar::horizontal().with_position(42);
         assert_eq!(bar.filled(260), 109);
         assert_eq!(bar.filled(146), 61);
     }

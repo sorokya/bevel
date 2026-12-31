@@ -192,7 +192,7 @@ impl<M: 'static> PickList<M> {
 
     /// Text shown in a single row when no rows match the filter. Leave empty
     /// (the default) to collapse the list area to the filter edit alone.
-    pub fn empty_text(mut self, text: impl Into<String>) -> Self {
+    pub fn with_empty_text(mut self, text: impl Into<String>) -> Self {
         self.empty_text = text.into();
         self
     }
@@ -204,7 +204,7 @@ impl<M: 'static> PickList<M> {
     }
 
     /// The text shown when no rows match the filter.
-    pub fn empty_text_text(&self) -> &str {
+    pub fn empty_text(&self) -> &str {
         &self.empty_text
     }
 
@@ -283,7 +283,7 @@ impl<M: 'static> PickList<M> {
 
     /// Sets the cue banner text shown in the empty filter box, using
     /// [`Edit::placeholder`].
-    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+    pub fn with_placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.filter.set_placeholder(placeholder);
         self
     }
@@ -294,8 +294,8 @@ impl<M: 'static> PickList<M> {
     }
 
     /// The filter box's cue banner text.
-    pub fn placeholder_text(&self) -> &str {
-        self.filter.placeholder_text()
+    pub fn placeholder(&self) -> &str {
+        self.filter.placeholder()
     }
 
     /// Sets how many rows the popup shows before scrolling.
@@ -1140,15 +1140,15 @@ mod tests {
 
     #[test]
     fn placeholder_reaches_the_filter_edit() {
-        let mut pick = PickList::<()>::new().placeholder("Filter items");
-        assert_eq!(pick.placeholder_text(), "Filter items");
-        assert_eq!(pick.filter.placeholder_text(), "Filter items");
+        let mut pick = PickList::<()>::new().with_placeholder("Filter items");
+        assert_eq!(pick.placeholder(), "Filter items");
+        assert_eq!(pick.filter.placeholder(), "Filter items");
         pick.set_placeholder("Search");
-        assert_eq!(pick.placeholder_text(), "Search");
+        assert_eq!(pick.placeholder(), "Search");
         pick.set_filter("sword");
         assert_eq!(pick.filter(), "sword");
         assert_eq!(
-            pick.placeholder_text(),
+            pick.placeholder(),
             "Search",
             "the placeholder is separate from the filter text"
         );

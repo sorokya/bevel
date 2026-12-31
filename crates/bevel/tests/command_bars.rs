@@ -40,11 +40,15 @@ fn app_menu() -> Menu<()> {
         .submenu(
             "&File",
             Menu::new()
-                .item(MenuItem::new("&New").image(0).shortcut(Shortcut::ctrl('n')))
+                .item(
+                    MenuItem::new("&New")
+                        .image(0)
+                        .with_shortcut(Shortcut::ctrl('n')),
+                )
                 .item(
                     MenuItem::new("&Open...")
                         .image(1)
-                        .shortcut(Shortcut::ctrl('o')),
+                        .with_shortcut(Shortcut::ctrl('o')),
                 )
                 .item(MenuItem::new("&Print...").image(2).enabled(false))
                 .separator()
@@ -70,7 +74,7 @@ fn app_menu() -> Menu<()> {
                     MenuItem::new("&Build Solution")
                         .image(3)
                         .default(true)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Char('b'),
                             Modifiers {
                                 ctrl: true,
@@ -82,13 +86,13 @@ fn app_menu() -> Menu<()> {
                 .item(
                     MenuItem::new("&Start")
                         .image(3)
-                        .shortcut(Shortcut::key(Key::F(5))),
+                        .with_shortcut(Shortcut::key(Key::F(5))),
                 )
                 .separator()
                 .item(
                     MenuItem::new("&Find...")
                         .image(2)
-                        .shortcut(Shortcut::ctrl('f')),
+                        .with_shortcut(Shortcut::ctrl('f')),
                 ),
         )
 }

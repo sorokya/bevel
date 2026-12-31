@@ -74,7 +74,7 @@ impl<M: 'static> DropDownPanel<M> {
     common_widget_methods!();
 
     /// Sets the popup panel's size in logical pixels.
-    pub fn panel_size(mut self, width: i32, height: i32) -> Self {
+    pub fn with_panel_size(mut self, width: i32, height: i32) -> Self {
         self.panel_size = Size::new(width.max(1), height.max(1));
         self
     }
@@ -114,7 +114,7 @@ impl<M: 'static> DropDownPanel<M> {
     }
 
     /// The panel's outer size.
-    pub fn panel_size_value(&self) -> Size {
+    pub fn panel_size(&self) -> Size {
         self.panel_size
     }
 
@@ -367,7 +367,7 @@ mod tests {
     #[test]
     fn clicking_the_button_opens_and_closes_the_panel() {
         let mut panel: DropDownPanel<Point> = DropDownPanel::new("Brush")
-            .panel_size(100, 60)
+            .with_panel_size(100, 60)
             .on_click(|point| point);
         let mut queue = std::collections::VecDeque::new();
         let mut cx = EventCx::new(&mut queue);
@@ -392,7 +392,7 @@ mod tests {
     #[test]
     fn clicking_inside_the_open_panel_reports_local_coordinates() {
         let mut panel: DropDownPanel<Point> = DropDownPanel::new("Brush")
-            .panel_size(100, 60)
+            .with_panel_size(100, 60)
             .on_click(|point| point);
         panel.open = true;
         let mut queue = std::collections::VecDeque::new();

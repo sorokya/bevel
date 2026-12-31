@@ -324,12 +324,12 @@ fn main_menu() -> Menu<Msg> {
                 .separator()
                 .item(
                     MenuItem::new("&Delete")
-                        .shortcut(Shortcut::key(Key::Delete))
+                        .with_shortcut(Shortcut::key(Key::Delete))
                         .on_click(Msg::Delete),
                 )
                 .item(
                     MenuItem::new("P&roperties")
-                        .shortcut(Shortcut::new(Key::Enter, Modifiers::ALT))
+                        .with_shortcut(Shortcut::new(Key::Enter, Modifiers::ALT))
                         .on_click(Msg::Properties),
                 )
                 .separator()
@@ -340,23 +340,23 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("Cu&t")
-                        .shortcut(Shortcut::ctrl('x'))
+                        .with_shortcut(Shortcut::ctrl('x'))
                         .on_click(Msg::Cut),
                 )
                 .item(
                     MenuItem::new("&Copy")
-                        .shortcut(Shortcut::ctrl('c'))
+                        .with_shortcut(Shortcut::ctrl('c'))
                         .on_click(Msg::Copy),
                 )
                 .item(
                     MenuItem::new("&Paste")
-                        .shortcut(Shortcut::ctrl('v'))
+                        .with_shortcut(Shortcut::ctrl('v'))
                         .on_click(Msg::Paste),
                 )
                 .separator()
                 .item(
                     MenuItem::new("Select &All")
-                        .shortcut(Shortcut::ctrl('a'))
+                        .with_shortcut(Shortcut::ctrl('a'))
                         .on_click(Msg::SelectAll),
                 ),
         )
@@ -378,7 +378,7 @@ fn main_menu() -> Menu<Msg> {
                 .separator()
                 .item(
                     MenuItem::new("&Refresh")
-                        .shortcut(Shortcut::key(Key::F(5)))
+                        .with_shortcut(Shortcut::key(Key::F(5)))
                         .on_click(Msg::Refresh),
                 )
                 .item(MenuItem::new("&Options...").on_click(Msg::Options))
@@ -411,7 +411,7 @@ fn main_menu() -> Menu<Msg> {
                 .item(MenuItem::new("&Forward").on_click(Msg::Forward))
                 .item(
                     MenuItem::new("&Up One Level")
-                        .shortcut(Shortcut::key(Key::Backspace))
+                        .with_shortcut(Shortcut::key(Key::Backspace))
                         .on_click(Msg::Up),
                 ),
         )
@@ -543,9 +543,9 @@ impl Application for Explorer {
             .on_activate(Msg::Open)
             .on_column_click(Msg::ColumnClick);
         for (i, caption) in COLUMNS.iter().enumerate() {
-            let column = Column::new(*caption).width([170, 70, 130, 110][i]);
+            let column = Column::new(*caption).with_width([170, 70, 130, 110][i]);
             list_view = list_view.column(if i == 1 {
-                column.alignment(Alignment::Right)
+                column.with_alignment(Alignment::Right)
             } else {
                 column
             });

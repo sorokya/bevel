@@ -544,20 +544,20 @@ impl Application for MouseApp {
         let bar = form.add(
             ScrollBar::horizontal()
                 .range(100, 20)
-                .position(40)
+                .with_position(40)
                 .on_change(MouseMsg::Scrolled)
                 .bounds(8, 8, 160, 16),
         );
         let repeat = form.add(
             ScrollBar::horizontal()
                 .range(100, 20)
-                .position(40)
+                .with_position(40)
                 .bounds(200, 8, 160, 16),
         );
         let track = form.add(
             TrackBar::horizontal()
-                .range(0, 10)
-                .position(5)
+                .with_range(0, 10)
+                .with_position(5)
                 .on_change(MouseMsg::Track)
                 .bounds(8, 40, 160, 30),
         );
@@ -1832,7 +1832,7 @@ fn mo_001_drags_keep_the_mouse_captured() {
     h.pointer_move(Point::new(rect.x + 125, rect.y - 50));
     h.pointer_up();
     assert!(
-        h.ui()[bar].get_position() > 40,
+        h.ui()[bar].position() > 40,
         "the thumb follows the pointer above the bar"
     );
 
@@ -1846,7 +1846,7 @@ fn mo_001_drags_keep_the_mouse_captured() {
     ));
     h.pointer_up();
     assert!(
-        h.ui()[track].get_position() > 5,
+        h.ui()[track].position() > 5,
         "the slider follows the pointer below the track bar"
     );
 }
@@ -1861,13 +1861,13 @@ fn mo_002_scroll_arrow_auto_repeat_timing() {
     let more = Point::new(rect.right() - 8, rect.y + 8);
     h.pointer_move(more);
     h.pointer_down();
-    assert_eq!(h.ui()[repeat].get_position(), 41, "the first click steps");
+    assert_eq!(h.ui()[repeat].position(), 41, "the first click steps");
     h.run_timers_after(std::time::Duration::from_millis(150));
-    assert_eq!(h.ui()[repeat].get_position(), 41, "still inside the delay");
+    assert_eq!(h.ui()[repeat].position(), 41, "still inside the delay");
     h.run_timers_after(std::time::Duration::from_millis(250));
-    assert_eq!(h.ui()[repeat].get_position(), 42, "the first repeat");
+    assert_eq!(h.ui()[repeat].position(), 42, "the first repeat");
     h.run_timers_after(std::time::Duration::from_millis(60));
-    assert_eq!(h.ui()[repeat].get_position(), 43, "the next repeat");
+    assert_eq!(h.ui()[repeat].position(), 43, "the next repeat");
     h.pointer_up();
 }
 
@@ -2073,12 +2073,12 @@ impl Application for AccelBehavior {
             Menu::new()
                 .item(
                     MenuItem::new("&Undo")
-                        .shortcut(Shortcut::command('z'))
+                        .with_shortcut(Shortcut::command('z'))
                         .on_click(AccelBehaviorMsg::Undo),
                 )
                 .item(
                     MenuItem::new("&Copy")
-                        .shortcut(Shortcut::command('c'))
+                        .with_shortcut(Shortcut::command('c'))
                         .on_click(AccelBehaviorMsg::Copy),
                 ),
         );

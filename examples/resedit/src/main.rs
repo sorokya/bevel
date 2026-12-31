@@ -272,7 +272,7 @@ fn main_menu() -> Menu<Msg> {
                 .item(MenuItem::new("&Open...").on_click(Msg::Status("Open is not used".into())))
                 .item(
                     MenuItem::new("&Save")
-                        .shortcut(Shortcut::ctrl('s'))
+                        .with_shortcut(Shortcut::ctrl('s'))
                         .on_click(Msg::SaveOpen),
                 )
                 .item(MenuItem::new("Save &As...").on_click(Msg::SaveAs))
@@ -351,12 +351,12 @@ fn main_menu() -> Menu<Msg> {
                 .separator()
                 .item(
                     MenuItem::new("&Test Dialog")
-                        .shortcut(Shortcut::ctrl('t'))
+                        .with_shortcut(Shortcut::ctrl('t'))
                         .on_click(Msg::TestDialog),
                 )
                 .item(
                     MenuItem::new("Tab &Order")
-                        .shortcut(Shortcut::ctrl('d'))
+                        .with_shortcut(Shortcut::ctrl('d'))
                         .on_click(Msg::TabOrder),
                 ),
         )
@@ -467,7 +467,7 @@ fn build_document(
                     .auto_size(true)
                     .form_caption(&dialog.caption)
                     .form_size(dialog.width, dialog.height)
-                    .grid(Some(8))
+                    .with_grid(Some(8))
                     .snap(true)
                     .guides(false)
                     .keyboard_style(DesignKeyboard::Vcl)
@@ -518,9 +518,9 @@ fn build_document(
                     .align(Align::Client)
                     .row_select(true)
                     .hide_selection(false)
-                    .column(GridColumn::new("ID").width(120))
-                    .column(GridColumn::new("Value").width(60))
-                    .column(GridColumn::new("Caption").width(280))
+                    .column(GridColumn::new("ID").with_width(120))
+                    .column(GridColumn::new("Value").with_width(60))
+                    .column(GridColumn::new("Caption").with_width(280))
                     .on_edit(move |row, col, text| Msg::StringEdit(index, row, col, text)),
             );
             Doc {
@@ -586,10 +586,10 @@ fn build_document(
                     .align(Align::Client)
                     .row_select(true)
                     .hide_selection(false)
-                    .column(GridColumn::new("ID").width(92))
-                    .column(GridColumn::new("Modifiers").width(110))
-                    .column(GridColumn::new("Key").width(80))
-                    .column(GridColumn::new("Type").width(90))
+                    .column(GridColumn::new("ID").with_width(92))
+                    .column(GridColumn::new("Modifiers").with_width(110))
+                    .column(GridColumn::new("Key").with_width(80))
+                    .column(GridColumn::new("Type").with_width(90))
                     .on_edit(move |row, col, text| Msg::AccelEdit(index, row, col, text)),
             );
             Doc {
@@ -621,7 +621,7 @@ fn build_document(
                 Memo::new(tree.dump())
                     .align(Align::Client)
                     .read_only(true)
-                    .scroll_bars(bevel::ScrollBars::Both),
+                    .with_scroll_bars(bevel::ScrollBars::Both),
             );
             Doc {
                 panel,
@@ -659,8 +659,8 @@ fn build_document(
                 Grid::new()
                     .align(Align::Client)
                     .row_select(true)
-                    .column(GridColumn::new("Key").width(170))
-                    .column(GridColumn::new("Value").width(430))
+                    .column(GridColumn::new("Key").with_width(170))
+                    .column(GridColumn::new("Value").with_width(430))
                     .on_edit(move |row, col, text| Msg::VersionEdit(index, row, col, text)),
             );
             Doc {
@@ -1368,8 +1368,8 @@ impl ResourceEditor {
                 .align(Align::Client)
                 .row_select(true)
                 .hide_selection(false)
-                .column(GridColumn::new("Name").width(220))
-                .column(GridColumn::new("Value").width(120)),
+                .column(GridColumn::new("Name").with_width(220))
+                .column(GridColumn::new("Value").with_width(120)),
         );
         ui[grid].set_cells(
             rows.into_iter()

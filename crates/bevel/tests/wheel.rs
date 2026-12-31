@@ -32,16 +32,16 @@ impl Application for WheelApp {
         );
         let list_view = form.add(
             ListView::new()
-                .column(Column::new("Name").width(150))
+                .column(Column::new("Name").with_width(150))
                 .items((0..40).map(|i| ListItem::new(format!("File {i}"))))
                 .bounds(216, 8, 240, 150),
         );
         let tree_view = form.add(TreeView::new().bounds(464, 8, 240, 150));
 
         let mut grid = Grid::new()
-            .row_height(24)
-            .column(GridColumn::new("Name").width(150))
-            .column(GridColumn::new("Kind").width(90))
+            .with_row_height(24)
+            .column(GridColumn::new("Name").with_width(150))
+            .column(GridColumn::new("Kind").with_width(90))
             .bounds(8, 166, 450, 160);
         grid.set_cells(
             (0..40)
@@ -53,7 +53,7 @@ impl Application for WheelApp {
         let text: String = (0..60).map(|i| format!("line {i}\r\n")).collect();
         let memo = form.add(
             Memo::new(text)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .bounds(464, 166, 240, 160),
         );
         let scroll_box = form.add(ScrollBox::new().bounds(8, 334, 696, 300));

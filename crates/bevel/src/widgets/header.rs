@@ -42,13 +42,13 @@ impl Column {
     }
 
     /// Sets the column's width.
-    pub fn width(mut self, width: i32) -> Self {
+    pub fn with_width(mut self, width: i32) -> Self {
         self.width = width.max(0);
         self
     }
 
     /// Sets the text alignment inside the column.
-    pub fn alignment(mut self, alignment: Alignment) -> Self {
+    pub fn with_alignment(mut self, alignment: Alignment) -> Self {
         self.alignment = alignment;
         self
     }
@@ -59,12 +59,12 @@ impl Column {
     }
 
     /// The column's width.
-    pub fn get_width(&self) -> i32 {
+    pub fn width(&self) -> i32 {
         self.width
     }
 
     /// The column's text alignment.
-    pub fn get_alignment(&self) -> Alignment {
+    pub fn alignment(&self) -> Alignment {
         self.alignment
     }
 }
@@ -484,7 +484,10 @@ mod tests {
 
     #[test]
     fn click_and_resize() {
-        let mut h = HeaderCore::new(vec![Column::new("Name").width(100), Column::new("Size")]);
+        let mut h = HeaderCore::new(vec![
+            Column::new("Name").with_width(100),
+            Column::new("Size"),
+        ]);
         assert_eq!(h.pointer(event(PointerKind::Down, 50), 17), None);
         assert_eq!(
             h.pointer(event(PointerKind::Up, 60), 17),

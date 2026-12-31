@@ -174,7 +174,7 @@ impl Application for ReviewApp {
                 .bare(true)
                 .form_size(100, 75)
                 .background(picture_background())
-                .zoom(4)
+                .with_zoom(4)
                 .on_event(|_| ()),
         );
         let mut grid = PropertyGrid::new().bounds(490, 10, 500, 620);

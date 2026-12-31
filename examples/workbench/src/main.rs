@@ -343,7 +343,7 @@ fn build_menu(items: &[MenuItemModel]) -> Menu<Msg> {
             .checked(item.checked)
             .enabled(item.enabled);
         if let Some(shortcut) = item.shortcut {
-            entry = entry.shortcut(shortcut);
+            entry = entry.with_shortcut(shortcut);
         }
         if !item.children.is_empty() {
             entry.set_submenu(build_menu(&item.children));
@@ -1089,7 +1089,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                         .item(
                             item("&Project...", Msg::NewProject)
                                 .image(icon::NEW_PROJECT)
-                                .shortcut(Shortcut::new(
+                                .with_shortcut(Shortcut::new(
                                     Key::Char('n'),
                                     Modifiers {
                                         ctrl: true,
@@ -1101,7 +1101,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                         .item(
                             item("&File...", Msg::NewFile)
                                 .image(icon::NEW_FILE)
-                                .shortcut(Shortcut::ctrl('n')),
+                                .with_shortcut(Shortcut::ctrl('n')),
                         ),
                 )
                 .submenu(
@@ -1110,7 +1110,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                         .item(
                             item("&Project...", Msg::OpenProject)
                                 .image(icon::OPEN)
-                                .shortcut(Shortcut::new(
+                                .with_shortcut(Shortcut::new(
                                     Key::Char('o'),
                                     Modifiers {
                                         ctrl: true,
@@ -1122,7 +1122,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                         .item(
                             item("&File...", Msg::ShowOpen)
                                 .image(icon::OPEN)
-                                .shortcut(Shortcut::ctrl('o')),
+                                .with_shortcut(Shortcut::ctrl('o')),
                         ),
                 )
                 .separator()
@@ -1132,12 +1132,12 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     item("&Save Form1.cs", Msg::Save)
                         .image(icon::SAVE)
-                        .shortcut(Shortcut::ctrl('s')),
+                        .with_shortcut(Shortcut::ctrl('s')),
                 )
                 .item(
                     item("Save A&ll", Msg::SaveAll)
                         .image(icon::SAVE_ALL)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Char('s'),
                             Modifiers {
                                 ctrl: true,
@@ -1157,40 +1157,43 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&Undo")
                         .image(icon::UNDO)
-                        .shortcut(Shortcut::ctrl('z'))
+                        .with_shortcut(Shortcut::ctrl('z'))
                         .on_click(Msg::Undo),
                 )
                 .item(
                     MenuItem::new("&Redo")
                         .image(icon::REDO)
-                        .shortcut(Shortcut::ctrl('y'))
+                        .with_shortcut(Shortcut::ctrl('y'))
                         .on_click(Msg::Redo),
                 )
                 .separator()
                 .item(
                     item("Cu&t", Msg::Status("Cut"))
                         .image(icon::CUT)
-                        .shortcut(Shortcut::ctrl('x')),
+                        .with_shortcut(Shortcut::ctrl('x')),
                 )
                 .item(
                     item("&Copy", Msg::Status("Copy"))
                         .image(icon::COPY)
-                        .shortcut(Shortcut::ctrl('c')),
+                        .with_shortcut(Shortcut::ctrl('c')),
                 )
                 .item(
                     item("&Paste", Msg::Status("Paste"))
                         .image(icon::PASTE)
-                        .shortcut(Shortcut::ctrl('v')),
+                        .with_shortcut(Shortcut::ctrl('v')),
                 )
                 .item(
                     MenuItem::new("&Delete")
-                        .shortcut(Shortcut::key(Key::Delete))
+                        .with_shortcut(Shortcut::key(Key::Delete))
                         .on_click(Msg::DeleteSelection),
                 )
                 .separator()
-                .item(item("Select &All", Msg::Status("Select All")).shortcut(Shortcut::ctrl('a')))
+                .item(
+                    item("Select &All", Msg::Status("Select All"))
+                        .with_shortcut(Shortcut::ctrl('a')),
+                )
                 .separator()
-                .item(item("&Go To...", Msg::Status("Go To")).shortcut(Shortcut::ctrl('g')))
+                .item(item("&Go To...", Msg::Status("Go To")).with_shortcut(Shortcut::ctrl('g')))
                 .separator()
                 .submenu(
                     "Find and &Replace",
@@ -1198,33 +1201,38 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                         .item(
                             item("&Find...", Msg::ShowFind)
                                 .image(icon::FIND)
-                                .shortcut(Shortcut::ctrl('f')),
+                                .with_shortcut(Shortcut::ctrl('f')),
                         )
-                        .item(item("Find in &Files...", Msg::ShowFindInFiles).shortcut(
-                            Shortcut::new(
-                                Key::Char('f'),
-                                Modifiers {
-                                    ctrl: true,
-                                    shift: true,
-                                    ..Modifiers::NONE
-                                },
+                        .item(
+                            item("Find in &Files...", Msg::ShowFindInFiles).with_shortcut(
+                                Shortcut::new(
+                                    Key::Char('f'),
+                                    Modifiers {
+                                        ctrl: true,
+                                        shift: true,
+                                        ..Modifiers::NONE
+                                    },
+                                ),
                             ),
-                        ))
-                        .item(item("&Replace...", Msg::ShowReplace).shortcut(Shortcut::ctrl('h')))
+                        )
+                        .item(
+                            item("&Replace...", Msg::ShowReplace)
+                                .with_shortcut(Shortcut::ctrl('h')),
+                        )
                         .separator()
                         .item(
                             MenuItem::new("Find &Symbol...")
-                                .shortcut(Shortcut::new(Key::F(12), Modifiers::ALT))
+                                .with_shortcut(Shortcut::new(Key::F(12), Modifiers::ALT))
                                 .on_click(Msg::ShowFindSymbol),
                         ),
                 )
                 .item(
                     item("Next Find &Result", Msg::NextFindResult(true))
-                        .shortcut(Shortcut::key(Key::F(4))),
+                        .with_shortcut(Shortcut::key(Key::F(4))),
                 )
                 .item(
                     item("Previous Find Res&ult", Msg::NextFindResult(false))
-                        .shortcut(Shortcut::new(Key::F(4), Modifiers::SHIFT)),
+                        .with_shortcut(Shortcut::new(Key::F(4), Modifiers::SHIFT)),
                 ),
         )
         .submenu(
@@ -1233,14 +1241,14 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&Toolbox")
                         .image(icon::TOOLBOX)
-                        .shortcut(Shortcut::new(Key::F(12), Modifiers::NONE))
+                        .with_shortcut(Shortcut::new(Key::F(12), Modifiers::NONE))
                         .checked(true)
                         .on_click(Msg::TogglePane("toolbox")),
                 )
                 .item(
                     MenuItem::new("&Server Explorer")
                         .image(icon::SERVER)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Char('s'),
                             Modifiers {
                                 ctrl: true,
@@ -1254,7 +1262,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&Solution Explorer")
                         .image(icon::SOLUTION)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::F(11),
                             Modifiers {
                                 ctrl: true,
@@ -1269,7 +1277,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&Class View")
                         .image(icon::CLASS)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::F(11),
                             Modifiers {
                                 ctrl: true,
@@ -1289,7 +1297,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&Output")
                         .image(icon::OUTPUT)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Char('o'),
                             Modifiers {
                                 ctrl: true,
@@ -1303,7 +1311,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&Task List")
                         .image(icon::TASK)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::F(2),
                             Modifiers {
                                 ctrl: true,
@@ -1317,7 +1325,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&Find Results")
                         .image(icon::FIND)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::F(2),
                             Modifiers {
                                 ctrl: true,
@@ -1333,7 +1341,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                     Menu::new()
                         .item(
                             MenuItem::new("&Object Browser")
-                                .shortcut(Shortcut::new(
+                                .with_shortcut(Shortcut::new(
                                     Key::Char('j'),
                                     Modifiers {
                                         ctrl: true,
@@ -1345,7 +1353,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                         )
                         .item(
                             MenuItem::new("&Command Window")
-                                .shortcut(Shortcut::new(
+                                .with_shortcut(Shortcut::new(
                                     Key::Char('a'),
                                     Modifiers {
                                         ctrl: true,
@@ -1393,12 +1401,12 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .separator()
                 .item(
                     MenuItem::new("&Next Error")
-                        .shortcut(Shortcut::key(Key::F(8)))
+                        .with_shortcut(Shortcut::key(Key::F(8)))
                         .on_click(Msg::NextBuildError),
                 )
                 .item(
                     MenuItem::new("&Previous Error")
-                        .shortcut(Shortcut::new(Key::F(8), Modifiers::SHIFT))
+                        .with_shortcut(Shortcut::new(Key::F(8), Modifiers::SHIFT))
                         .on_click(Msg::PreviousBuildError),
                 ),
         )
@@ -1441,7 +1449,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     item("&Build Solution", Msg::BuildSolution)
                         .image(icon::BUILD)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Char('b'),
                             Modifiers {
                                 ctrl: true,
@@ -1460,12 +1468,12 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     item("Build &Selection", Msg::BuildSolution)
                         .image(icon::BUILD_SELECTION)
-                        .shortcut(Shortcut::new(Key::F(6), Modifiers::SHIFT)),
+                        .with_shortcut(Shortcut::new(Key::F(6), Modifiers::SHIFT)),
                 )
                 .item(
                     item("&Cancel Build", Msg::Status("Cancel Build"))
                         .image(icon::CANCEL_BUILD)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Char('c'),
                             Modifiers {
                                 ctrl: true,
@@ -1486,7 +1494,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     item("&Start", Msg::StartDebugging)
                         .image(icon::START)
-                        .shortcut(Shortcut::key(Key::F(5)))
+                        .with_shortcut(Shortcut::key(Key::F(5)))
                         .default(true),
                 )
                 .item(
@@ -1495,7 +1503,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                         Msg::Status("Start Without Debugging"),
                     )
                     .image(icon::START)
-                    .shortcut(Shortcut::new(Key::F(5), Modifiers::CTRL)),
+                    .with_shortcut(Shortcut::new(Key::F(5), Modifiers::CTRL)),
                 )
                 .separator()
                 .item(item("&Processes...", Msg::Status("Processes")).image(icon::SERVER))
@@ -1503,33 +1511,33 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 .item(
                     item("&Step Into", Msg::StepInto)
                         .image(icon::START)
-                        .shortcut(Shortcut::key(Key::F(11))),
+                        .with_shortcut(Shortcut::key(Key::F(11))),
                 )
                 .item(
                     item("Step &Over", Msg::StepOver)
                         .image(icon::START)
-                        .shortcut(Shortcut::key(Key::F(10))),
+                        .with_shortcut(Shortcut::key(Key::F(10))),
                 )
                 .item(
                     item("Step &Out", Msg::StepOut)
                         .image(icon::START)
-                        .shortcut(Shortcut::new(Key::F(11), Modifiers::SHIFT)),
+                        .with_shortcut(Shortcut::new(Key::F(11), Modifiers::SHIFT)),
                 )
                 .separator()
                 .item(
                     item("Toggle &Breakpoint", Msg::ToggleBreakpoint)
                         .image(icon::BREAK)
-                        .shortcut(Shortcut::key(Key::F(9))),
+                        .with_shortcut(Shortcut::key(Key::F(9))),
                 )
                 .item(
                     item("&Stop Debugging", Msg::StopDebugging)
                         .image(icon::STOP)
-                        .shortcut(Shortcut::new(Key::F(5), Modifiers::SHIFT)),
+                        .with_shortcut(Shortcut::new(Key::F(5), Modifiers::SHIFT)),
                 )
                 .separator()
                 .item(
                     item("&QuickWatch...", Msg::ShowQuickWatch)
-                        .shortcut(Shortcut::new(Key::F(9), Modifiers::SHIFT)),
+                        .with_shortcut(Shortcut::new(Key::F(9), Modifiers::SHIFT)),
                 )
                 .separator()
                 .submenu(
@@ -1537,17 +1545,17 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                     Menu::new()
                         .item(
                             item("&Disassembly", Msg::ShowDisassembly)
-                                .shortcut(Shortcut::new(Key::Char('8'), Modifiers::ALT)),
+                                .with_shortcut(Shortcut::new(Key::Char('8'), Modifiers::ALT)),
                         )
                         .item(
                             item("&Registers", Msg::ShowRegisters)
-                                .shortcut(Shortcut::new(Key::Char('5'), Modifiers::ALT)),
+                                .with_shortcut(Shortcut::new(Key::Char('5'), Modifiers::ALT)),
                         )
                         .submenu(
                             "&Memory",
                             Menu::new().item(
                                 item("Memory &1", Msg::ShowMemory)
-                                    .shortcut(Shortcut::new(Key::Char('6'), Modifiers::ALT)),
+                                    .with_shortcut(Shortcut::new(Key::Char('6'), Modifiers::ALT)),
                             ),
                         ),
                 )
@@ -1575,7 +1583,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                 Menu::new()
                     .item(
                         MenuItem::new("&Macro Explorer")
-                            .shortcut(Shortcut::new(Key::F(8), Modifiers::ALT))
+                            .with_shortcut(Shortcut::new(Key::F(8), Modifiers::ALT))
                             .on_click(Msg::ShowMacroExplorer),
                     )
                     .separator()
@@ -1601,7 +1609,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
         Menu::new()
             .item(
                 item("&Contents", Msg::Help(HelpMsg::Show(HelpWindow::Contents)))
-                    .shortcut(Shortcut::key(Key::F(1))),
+                    .with_shortcut(Shortcut::key(Key::F(1))),
             )
             .item(item("&Index", Msg::Help(HelpMsg::Show(HelpWindow::Index))))
             .item(item(
@@ -1613,7 +1621,7 @@ fn main_menu(theme: ThemeChoice, designer: bool) -> Menu<Msg> {
                     "&Dynamic Help",
                     Msg::Help(HelpMsg::Show(HelpWindow::Dynamic)),
                 )
-                .shortcut(Shortcut::new(Key::F(1), Modifiers::CTRL)),
+                .with_shortcut(Shortcut::new(Key::F(1), Modifiers::CTRL)),
             )
             .separator()
             .item(item("&About Bevel Workbench", Msg::About).image(icon::HELP)),
@@ -2427,7 +2435,7 @@ impl Workbench {
                 .read_only(true)
                 .align(Align::Client)
                 .word_wrap(true)
-                .scroll_bars(ScrollBars::Vertical)
+                .with_scroll_bars(ScrollBars::Vertical)
                 .highlighter(browser_highlighter),
         );
         let split = ui.add(
@@ -2448,9 +2456,9 @@ impl Workbench {
             ListView::new()
                 .align(Align::Client)
                 .images(glyphs::images())
-                .column(Column::new("Name").width(170))
-                .column(Column::new("Type").width(130))
-                .column(Column::new("Access").width(80))
+                .column(Column::new("Name").with_width(170))
+                .column(Column::new("Type").with_width(130))
+                .column(Column::new("Access").with_width(80))
                 .on_change(Msg::BrowserMember),
         );
         self.object_browser = Some(ObjectBrowser {
@@ -2644,10 +2652,10 @@ impl Workbench {
                 DockSide::Bottom,
                 ListView::new()
                     .images(glyphs::images())
-                    .column(Column::new("Name").width(180))
-                    .column(Column::new("Kind").width(80))
-                    .column(Column::new("Assembly").width(130))
-                    .column(Column::new("Type").width(160))
+                    .column(Column::new("Name").with_width(180))
+                    .column(Column::new("Kind").with_width(80))
+                    .column(Column::new("Assembly").with_width(130))
+                    .column(Column::new("Type").with_width(160))
                     .on_activate(Msg::SymbolActivated),
             );
             self.symbol_panel = Some(panel);
@@ -3856,7 +3864,7 @@ impl Workbench {
             .components
             .first()
             .map_or((460, 300), |form| (form.width, form.height));
-        let grid = ui[self.surface].grid_value();
+        let grid = ui[self.surface].grid();
         let outcome =
             layout_tools::apply(command, &mut self.components, &self.selection, form, grid);
         if !outcome.changed {
@@ -4719,7 +4727,7 @@ impl Workbench {
         ui[self.code].set_text(text);
         ui.activate_panel(self.code_doc);
         ui.focus(self.code);
-        ui.set_panel_dirty(self.code_doc, true);
+        ui.set_dirty(self.code_doc, true);
         self.update_position(ui);
         self.schedule_outline(ui);
         ui[self.status].set_text(0, "Demo errors introduced: Build Solution (Ctrl+Shift+B)");
@@ -4880,7 +4888,7 @@ impl Workbench {
                 .read_only(true)
                 .align(Align::Client)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .want_tab(true),
         );
         self.companion_docs.push(CompanionDoc {
@@ -5345,7 +5353,7 @@ impl Workbench {
         let mut editor = Memo::new(source.to_owned())
             .align(Align::Client)
             .word_wrap(false)
-            .scroll_bars(ScrollBars::Both)
+            .with_scroll_bars(ScrollBars::Both)
             .want_tab(true)
             .highlighter(cs_highlighter);
         if let Some(font) = &self.mono_font {
@@ -6431,7 +6439,7 @@ impl Application for Workbench {
             layout_tools::toolbar(images.clone())
                 .band("layout", "Layout")
                 .visible(false)
-                .hint("Layout"),
+                .with_hint("Layout"),
         );
 
         let status = form.add(
@@ -6453,7 +6461,7 @@ impl Application for Workbench {
                     top: 160,
                     bottom: 190,
                 })
-                .dirty_marker(DirtyMarker::Star)
+                .with_dirty_marker(DirtyMarker::Star)
                 .active_files_menu(true)
                 .on_close(|id| Msg::DockClose(id.to_owned()))
                 .on_activate(|id| Msg::DockActivate(id.to_owned()))
@@ -6504,7 +6512,7 @@ impl Application for Workbench {
                 .auto_size(true)
                 .form_caption("Form1")
                 .form_size(460, 300)
-                .grid(Some(8))
+                .with_grid(Some(8))
                 .snap(true)
                 .guides(false)
                 .keyboard_style(DesignKeyboard::Windows)
@@ -6526,8 +6534,8 @@ impl Application for Workbench {
             .word_wrap(false)
             .mark_margin(20)
             .line_numbers(true)
-            .tab_stops(8)
-            .scroll_bars(ScrollBars::Both)
+            .with_tab_stops(8)
+            .with_scroll_bars(ScrollBars::Both)
             .want_tab(true)
             .on_scroll(Msg::CodeScrolled)
             .on_change(|_| Msg::CodeChanged)
@@ -6734,7 +6742,7 @@ impl Application for Workbench {
             DockSide::Bottom,
             Memo::new("")
                 .read_only(true)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .word_wrap(false),
         );
         let mut task_view = ListView::new()
@@ -6742,7 +6750,7 @@ impl Application for Workbench {
             .row_select(true)
             .on_activate(Msg::TaskActivated);
         for (caption, width) in [("!", 28), ("Description", 360), ("File", 300), ("Line", 60)] {
-            task_view = task_view.column(Column::new(caption).width(width));
+            task_view = task_view.column(Column::new(caption).with_width(width));
         }
         // VS.NET's Task List has a filter row above its grid. The demo's own list is the
         // grid; the combo is the "Build Error tasks" filter.
@@ -6775,8 +6783,8 @@ impl Application for Workbench {
         // Watch 1 (editable name cells), Call Stack (an arrow on the current frame) and
         // Breakpoints, beside Output.
         let autos_view = ListView::new()
-            .column(Column::new("Name").width(190))
-            .column(Column::new("Value").width(220));
+            .column(Column::new("Name").with_width(190))
+            .column(Column::new("Value").with_width(220));
         let (autos_panel, autos_view) = form.ui().dock_tool(
             outer,
             DockPanel::new("Autos").id("autos"),
@@ -6784,8 +6792,8 @@ impl Application for Workbench {
             autos_view,
         );
         let locals_view = ListView::new()
-            .column(Column::new("Name").width(190))
-            .column(Column::new("Value").width(220));
+            .column(Column::new("Name").with_width(190))
+            .column(Column::new("Value").with_width(220));
         let (locals_panel, locals_view) = form.ui().dock_tool(
             outer,
             DockPanel::new("Locals").id("locals"),
@@ -6793,8 +6801,8 @@ impl Application for Workbench {
             locals_view,
         );
         let watch_grid = Grid::new()
-            .column(GridColumn::new("Name").width(190))
-            .column(GridColumn::new("Value").width(250))
+            .column(GridColumn::new("Name").with_width(190))
+            .column(GridColumn::new("Value").with_width(250))
             .row_select(true)
             .on_edit(Msg::WatchEdited);
         let (watch_panel, watch_grid) = form.ui().dock_tool(
@@ -6807,8 +6815,8 @@ impl Application for Workbench {
         frame_images.add(&debug::current_frame_image());
         let callstack_view = ListView::new()
             .small_images(frame_images)
-            .column(Column::new("Function").width(250))
-            .column(Column::new("Line").width(80));
+            .column(Column::new("Function").with_width(250))
+            .column(Column::new("Line").with_width(80));
         let (callstack_panel, callstack_view) = form.ui().dock_tool(
             outer,
             DockPanel::new("Call Stack").id("callstack"),
@@ -6816,11 +6824,11 @@ impl Application for Workbench {
             callstack_view,
         );
         let breakpoints_grid = Grid::new()
-            .column(GridColumn::new("Enabled").width(58).check())
-            .column(GridColumn::new("File").width(100).read_only())
-            .column(GridColumn::new("Line").width(56).read_only())
-            .column(GridColumn::new("Condition").width(150).read_only())
-            .column(GridColumn::new("Pass Count").width(80).read_only())
+            .column(GridColumn::new("Enabled").with_width(58).check())
+            .column(GridColumn::new("File").with_width(100).read_only())
+            .column(GridColumn::new("Line").with_width(56).read_only())
+            .column(GridColumn::new("Condition").with_width(150).read_only())
+            .column(GridColumn::new("Pass Count").with_width(80).read_only())
             .row_select(true)
             .on_select(|row, _| Msg::BreakpointSelected(row))
             .on_edit(|row, col, text| Msg::BreakpointEnabled(row, col == 0 && text != "False"))
@@ -7302,13 +7310,13 @@ impl Workbench {
                 self.file_result(result, ui);
             }
             Msg::Save => {
-                ui.set_panel_dirty(self.code_doc, false);
+                ui.set_dirty(self.code_doc, false);
                 self.log_output(ui, "Saved Form1.cs.");
                 ui[self.status].set_text(0, "Form1.cs saved");
             }
             Msg::SaveAll => {
-                ui.set_panel_dirty(self.code_doc, false);
-                ui.set_panel_dirty(self.designer_doc, false);
+                ui.set_dirty(self.code_doc, false);
+                ui.set_dirty(self.designer_doc, false);
                 self.log_output(ui, "Saved all files.");
                 ui[self.status].set_text(0, "All files saved");
             }
@@ -7851,7 +7859,7 @@ impl Workbench {
             Msg::PreviousBuildError => self.cycle_build_error(ui, false),
             Msg::IntroduceErrors => self.introduce_errors(ui),
             Msg::CodeChanged => {
-                ui.set_panel_dirty(self.code_doc, true);
+                ui.set_dirty(self.code_doc, true);
                 self.update_position(ui);
                 self.schedule_outline(ui);
             }

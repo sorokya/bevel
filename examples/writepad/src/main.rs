@@ -1906,12 +1906,12 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
         .submenu(
             "&File",
             Menu::new()
-                .item(item("&New", Msg::Tool(Tool::New)).shortcut(Shortcut::ctrl('n')))
-                .item(item("&Open...", Msg::Open).shortcut(Shortcut::ctrl('o')))
-                .item(item("&Save", Msg::Save).shortcut(Shortcut::ctrl('s')))
+                .item(item("&New", Msg::Tool(Tool::New)).with_shortcut(Shortcut::ctrl('n')))
+                .item(item("&Open...", Msg::Open).with_shortcut(Shortcut::ctrl('o')))
+                .item(item("&Save", Msg::Save).with_shortcut(Shortcut::ctrl('s')))
                 .item(item("Save &As...", Msg::SaveAs))
                 .separator()
-                .item(item("&Print...", Msg::Print).shortcut(Shortcut::ctrl('p')))
+                .item(item("&Print...", Msg::Print).with_shortcut(Shortcut::ctrl('p')))
                 .item(item("Print Pre&view", Msg::Preview))
                 .item(item("Page Set&up...", Msg::PageSetup))
                 .separator()
@@ -1920,17 +1920,17 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
         .submenu(
             "&Edit",
             Menu::new()
-                .item(item("&Undo", Msg::Undo).shortcut(Shortcut::ctrl('z')))
+                .item(item("&Undo", Msg::Undo).with_shortcut(Shortcut::ctrl('z')))
                 .separator()
-                .item(item("Cu&t", Msg::Cut).shortcut(Shortcut::ctrl('x')))
-                .item(item("&Copy", Msg::Copy).shortcut(Shortcut::ctrl('c')))
-                .item(item("&Paste", Msg::Paste).shortcut(Shortcut::ctrl('v')))
+                .item(item("Cu&t", Msg::Cut).with_shortcut(Shortcut::ctrl('x')))
+                .item(item("&Copy", Msg::Copy).with_shortcut(Shortcut::ctrl('c')))
+                .item(item("&Paste", Msg::Paste).with_shortcut(Shortcut::ctrl('v')))
                 .item(item("Paste &Special...", Msg::PasteSpecial))
-                .item(item("Select &All", Msg::SelectAll).shortcut(Shortcut::ctrl('a')))
+                .item(item("Select &All", Msg::SelectAll).with_shortcut(Shortcut::ctrl('a')))
                 .separator()
-                .item(item("&Find...", Msg::ShowFind).shortcut(Shortcut::ctrl('f')))
-                .item(item("Find &Next", Msg::FindNext).shortcut(Shortcut::key(Key::F(3))))
-                .item(item("Rep&lace...", Msg::ShowReplace).shortcut(Shortcut::ctrl('h'))),
+                .item(item("&Find...", Msg::ShowFind).with_shortcut(Shortcut::ctrl('f')))
+                .item(item("Find &Next", Msg::FindNext).with_shortcut(Shortcut::key(Key::F(3))))
+                .item(item("Rep&lace...", Msg::ShowReplace).with_shortcut(Shortcut::ctrl('h'))),
         )
         .submenu(
             "&View",
@@ -1981,7 +1981,7 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
         .submenu(
             "&Help",
             Menu::new()
-                .item(item("&Help Topics", Msg::Help).shortcut(Shortcut::key(Key::F(1))))
+                .item(item("&Help Topics", Msg::Help).with_shortcut(Shortcut::key(Key::F(1))))
                 .separator()
                 .item(item("&About Bevel Write", Msg::About)),
         )

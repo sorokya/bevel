@@ -39,12 +39,12 @@ fn menu_bar(status_bar: bool) -> Menu<Msg> {
                 .item(
                     MenuItem::new("&New")
                         .on_click(Msg::New)
-                        .shortcut(Shortcut::ctrl('n')),
+                        .with_shortcut(Shortcut::ctrl('n')),
                 )
                 .item(
                     MenuItem::new("&Open...")
                         .on_click(Msg::Open)
-                        .shortcut(Shortcut::ctrl('o')),
+                        .with_shortcut(Shortcut::ctrl('o')),
                 )
                 .item(MenuItem::new("&Print...").enabled(false))
                 .separator()

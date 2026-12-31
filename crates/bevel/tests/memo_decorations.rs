@@ -53,7 +53,7 @@ impl Application for App {
                 .font(mono)
                 .font_size(10)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .bounds(8, 8, 316, 216),
         );
         App { memo }

@@ -127,8 +127,8 @@ impl Application for TextColorsApp {
             .hide_selection(false)
             .bounds(12, 96, 416, 160);
         grid = grid
-            .column(GridColumn::new("Name").width(220))
-            .column(GridColumn::new("State").width(120));
+            .column(GridColumn::new("Name").with_width(220))
+            .column(GridColumn::new("State").with_width(120));
         grid.set_cells([
             vec!["normal".into(), "ready".into()],
             vec!["missing: key".into(), "error".into()],

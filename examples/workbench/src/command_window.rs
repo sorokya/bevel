@@ -155,7 +155,7 @@ impl CommandWindow {
         let mut memo = Memo::new("> ")
             .align(Align::Client)
             .word_wrap(false)
-            .scroll_bars(ScrollBars::Vertical)
+            .with_scroll_bars(ScrollBars::Vertical)
             .want_tab(false)
             .completion_style(CompletionStyle::IntelliSense)
             .completion_rows(8)

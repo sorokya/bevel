@@ -529,7 +529,7 @@ impl<M: 'static> ListView<M> {
     }
 
     /// How the rows show: report, large icons, small icons or a plain list.
-    pub fn style(mut self, style: ListViewStyle) -> Self {
+    pub fn with_style(mut self, style: ListViewStyle) -> Self {
         self.set_style(style);
         self
     }
@@ -547,7 +547,7 @@ impl<M: 'static> ListView<M> {
     }
 
     /// How the rows show: report, large icons, small icons or a plain list.
-    pub fn view_style(&self) -> ListViewStyle {
+    pub fn style(&self) -> ListViewStyle {
         self.style
     }
 
@@ -2804,8 +2804,8 @@ mod tests {
 
     fn view() -> ListView<u8> {
         ListView::new()
-            .column(Column::new("Name").width(150))
-            .column(Column::new("Size").width(80))
+            .column(Column::new("Name").with_width(150))
+            .column(Column::new("Size").with_width(80))
             .items((0..20).map(|i| ListItem::new(format!("File {i}")).subitem("1 KB")))
             .bounds(0, 0, 250, 150)
     }
@@ -2817,7 +2817,7 @@ mod tests {
         assert_eq!(layout.header, Rect::new(2, 2, 230, 17));
         assert!(layout.vbar.is_some(), "20 rows of 14 px don't fit");
         assert!(layout.hbar.is_none(), "230 px of columns fit");
-        let wide = view().column(Column::new("Type").width(100));
+        let wide = view().column(Column::new("Type").with_width(100));
         let layout = wide.layout(None, &ThemeMetrics::default());
         assert!(layout.hbar.is_some() && layout.corner.is_some());
         assert_eq!(view().report_row_height(None), 14);
@@ -2852,8 +2852,8 @@ mod tests {
     fn fixed_row_height_drives_layout_hit_testing_and_scrolling() {
         let metrics = ThemeMetrics::default();
         let mut v = ListView::<u8>::new()
-            .column(Column::new("Name").width(150))
-            .column(Column::new("Size").width(80))
+            .column(Column::new("Name").with_width(150))
+            .column(Column::new("Size").with_width(80))
             .items((0..20).map(|i| ListItem::new(format!("File {i}")).subitem("1 KB")))
             .row_height(18)
             .bounds(0, 0, 250, 150);
@@ -2904,7 +2904,7 @@ mod tests {
     #[test]
     fn groups_keep_item_indexes_at_the_api() {
         let mut v = ListView::<u8>::new()
-            .column(Column::new("Name").width(150))
+            .column(Column::new("Name").with_width(150))
             .items((0..6).map(|i| ListItem::new(format!("Item {i}"))))
             .groups([
                 ListGroup::new("First").items(3),
@@ -2929,7 +2929,7 @@ mod tests {
     #[test]
     fn groups_beyond_the_rows_are_clamped() {
         let mut v = ListView::<u8>::new()
-            .column(Column::new("Name").width(150))
+            .column(Column::new("Name").with_width(150))
             .items((0..2).map(|i| ListItem::new(format!("Item {i}"))))
             .groups([ListGroup::new("Many").items(9)]);
         v.set_selected(Some(1));
@@ -2940,7 +2940,7 @@ mod tests {
     #[test]
     fn check_boxes_are_per_item_and_settable() {
         let mut view = ListView::<u8>::new()
-            .column(Column::new("Name").width(120))
+            .column(Column::new("Name").with_width(120))
             .items([
                 ListItem::new("a").checked(true),
                 ListItem::new("b").checked(false),
@@ -2957,7 +2957,7 @@ mod tests {
     #[test]
     fn set_image_replaces_one_list_image_in_place() {
         let mut list = ListView::<u8>::new()
-            .style(ListViewStyle::LargeIcon)
+            .with_style(ListViewStyle::LargeIcon)
             .images(ImageList::new(2, 2))
             .items([ListItem::new("a").image(0), ListItem::new("b").image(0)]);
         let red = Image::from_rgba(2, 2, [255, 0, 0, 255].repeat(4)).expect("red");
@@ -2979,7 +2979,7 @@ mod tests {
     #[test]
     fn icon_view_hit_tests_follow_the_grid() {
         let mut v = ListView::<u8>::new()
-            .style(ListViewStyle::LargeIcon)
+            .with_style(ListViewStyle::LargeIcon)
             .items((0..7).map(|i| ListItem::new(format!("Item {i}"))));
         // The default 250 px width fits three 75 px cells.
         assert_eq!(v.icon_columns(250), 3);
@@ -2995,7 +2995,7 @@ mod tests {
         assert_eq!(v.item_at(area, Point::new(10, 10), None), Some(3));
 
         v.set_style(ListViewStyle::SmallIcon);
-        assert_eq!(v.view_style(), ListViewStyle::SmallIcon);
+        assert_eq!(v.style(), ListViewStyle::SmallIcon);
         assert_eq!(v.item_at(area, Point::new(10, 10), None), Some(0));
         assert_eq!(v.item_at(area, Point::new(10, 140), None), None);
         v.set_style(ListViewStyle::List);

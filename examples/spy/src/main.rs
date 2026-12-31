@@ -656,7 +656,7 @@ fn main_menu() -> Menu<Msg> {
             "&Search",
             Menu::new().item(
                 MenuItem::new("&Find Window...")
-                    .shortcut(Shortcut::new(Key::F(3), Modifiers::ALT))
+                    .with_shortcut(Shortcut::new(Key::F(3), Modifiers::ALT))
                     .on_click(Msg::FindOpen),
             ),
         )
@@ -700,12 +700,12 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Start/Stop Logging")
-                        .shortcut(Shortcut::key(Key::F(8)))
+                        .with_shortcut(Shortcut::key(Key::F(8)))
                         .on_click(Msg::ToggleLogging),
                 )
                 .item(
                     MenuItem::new("&Clear")
-                        .shortcut(Shortcut::key(Key::Delete))
+                        .with_shortcut(Shortcut::key(Key::Delete))
                         .on_click(Msg::ClearLog),
                 )
                 .separator()
@@ -913,7 +913,7 @@ impl Spy {
                     .align(Align::Client)
                     .read_only(true)
                     .window_background(true)
-                    .scroll_bars(ScrollBars::Both)
+                    .with_scroll_bars(ScrollBars::Both)
                     .word_wrap(false)
                     .line_numbers(self.output_line_numbers);
                 if let Some(font) = theme_fonts::load(MONO_FILE) {

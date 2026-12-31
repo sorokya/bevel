@@ -73,7 +73,7 @@ impl Application for App {
                     Menu::new()
                         .item(
                             MenuItem::new("Toggle &Breakpoint")
-                                .shortcut(Shortcut::key(Key::F(5)))
+                                .with_shortcut(Shortcut::key(Key::F(5)))
                                 .on_click(Msg::ToggleCaret),
                         )
                         .item(MenuItem::new("&Reset")),
@@ -86,7 +86,7 @@ impl Application for App {
                 .mark_margin(24)
                 .line_numbers(true)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .bounds(8, 8, 316, 216)
                 .on_gutter_click(Msg::Gutter)
                 .hover_hint(|text, index| {

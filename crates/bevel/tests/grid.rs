@@ -32,12 +32,12 @@ struct GridApp {
 
 fn columns() -> Vec<GridColumn> {
     vec![
-        GridColumn::new("Name").width(90),
+        GridColumn::new("Name").with_width(90),
         GridColumn::new("Size")
-            .width(60)
-            .alignment(Alignment::Right),
-        GridColumn::new("Kind").width(80),
-        GridColumn::new("Done").width(50).check(),
+            .with_width(60)
+            .with_alignment(Alignment::Right),
+        GridColumn::new("Kind").with_width(80),
+        GridColumn::new("Done").with_width(50).check(),
     ]
 }
 
@@ -62,7 +62,7 @@ impl Application for GridApp {
         let mut form = ui.form().caption("Grid").position(4, 4).size(450, 330);
         let mut grid = Grid::new()
             .bounds(8, 8, 240, 164)
-            .row_height(24)
+            .with_row_height(24)
             .on_select(Msg::Select)
             .on_edit(Msg::Edit)
             .on_header_click(Msg::Header)
@@ -126,9 +126,9 @@ fn scroll_grid(
         .caption("Grid scroll test")
         .position(0, 0)
         .size(width + 16, height + 16);
-    let mut grid = Grid::new().bounds(8, 8, width, height).row_height(24);
+    let mut grid = Grid::new().bounds(8, 8, width, height).with_row_height(24);
     for (caption, column_width) in columns {
-        grid = grid.column(GridColumn::new(*caption).width(*column_width));
+        grid = grid.column(GridColumn::new(*caption).with_width(*column_width));
     }
     grid.set_cells((0..2).map(|row| {
         columns
@@ -305,7 +305,7 @@ fn the_header_clicks_and_resizes() {
         Point::new(r.x + 2 + 22 + 90, r.y + 10),
         Point::new(r.x + 2 + 22 + 120, r.y + 10),
     );
-    assert_eq!(h.ui()[grid].columns()[0].get_width(), 120);
+    assert_eq!(h.ui()[grid].columns()[0].width(), 120);
     assert!(h.app().log.contains(&Msg::Resized(0, 120)));
 }
 
@@ -333,7 +333,7 @@ fn rows_resize_by_dragging_the_fixed_column() {
     let x = r.x + 2 + 10;
     let y = r.y + 2 + 24 + 48;
     h.drag(Point::new(x, y), Point::new(x, y + 10));
-    assert_eq!(h.ui()[grid].get_row_height(1), 34);
+    assert_eq!(h.ui()[grid].row_height(1), 34);
     assert!(h.app().log.is_empty(), "a row drag sends no message");
 }
 
@@ -512,7 +512,7 @@ fn header_continues_over_the_scrollbar_without_an_empty_stub() {
     let mut grid = Grid::new()
         .bounds(8, 8, 200, 100)
         .indicator(false)
-        .column(GridColumn::new("Name").width(60));
+        .column(GridColumn::new("Name").with_width(60));
     grid.set_cells((0..20).map(|row| vec![format!("Row {row}")]));
     let grid = form.add(grid);
     let image = h.render();
@@ -649,20 +649,20 @@ impl Application for EditorApp {
             .size(520, 230);
         let mut grid = Grid::new()
             .bounds(8, 8, 484, 180)
-            .row_height(24)
+            .with_row_height(24)
             .row_select(true)
             .on_select(EditorMsg::Select)
             .on_edit(EditorMsg::Edit)
             .on_app_edit(EditorMsg::AppEdit)
             .on_app_edit_text(EditorMsg::AppEditText);
         let columns = [
-            GridColumn::new("Name").width(140),
-            GridColumn::new("Kind").width(110).app_edit(),
+            GridColumn::new("Name").with_width(140),
+            GridColumn::new("Kind").with_width(110).app_edit(),
             GridColumn::new("Size")
-                .width(55)
-                .alignment(Alignment::Right),
-            GridColumn::new("Done").width(45).check(),
-            GridColumn::new("Type").width(90).combo(["One", "Two"]),
+                .with_width(55)
+                .with_alignment(Alignment::Right),
+            GridColumn::new("Done").with_width(45).check(),
+            GridColumn::new("Type").with_width(90).combo(["One", "Two"]),
         ];
         for column in columns {
             grid = grid.column(column);

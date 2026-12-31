@@ -117,7 +117,7 @@ impl Application for CalendarApp {
         let mut form = ui.form().caption("Calendar").position(4, 4).size(208, 220);
         form.add(
             MonthCalendar::new()
-                .date(date)
+                .with_date(date)
                 .today(date)
                 .bounds(8, 8, 160, 147),
         );
@@ -150,7 +150,7 @@ impl Application for PickerApp {
         let mut form = ui.form().caption("Date").position(4, 4).size(240, 80);
         let picker = form.add(
             DateTimePicker::new(DtpStyle::ShortDate)
-                .date(Some(Date::new(2026, 3, 7)))
+                .with_date(Some(Date::new(2026, 3, 7)))
                 .bounds(8, 8, 145, 21),
         );
         Self { picker }

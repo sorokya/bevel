@@ -33,13 +33,13 @@ impl Application for ArrowApp {
         let bar = form.add(
             ScrollBar::horizontal()
                 .range(100, 20)
-                .position(20)
+                .with_position(20)
                 .bounds(16, 16, 120, 16),
         );
         let disabled = form.add(
             ScrollBar::horizontal()
                 .range(100, 20)
-                .position(20)
+                .with_position(20)
                 .enabled(false)
                 .bounds(16, 40, 120, 16),
         );

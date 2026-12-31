@@ -76,10 +76,10 @@ impl QuickWatchDialog {
             Grid::new()
                 .indicator(false)
                 .header(true)
-                .row_height(18)
-                .column(GridColumn::new("Name").width(120).read_only())
-                .column(GridColumn::new("Value").width(140))
-                .column(GridColumn::new("Type").width(220).read_only())
+                .with_row_height(18)
+                .column(GridColumn::new("Name").with_width(120).read_only())
+                .column(GridColumn::new("Value").with_width(140))
+                .column(GridColumn::new("Type").with_width(220).read_only())
                 .bounds(10, 72, 500, 182)
                 .on_edit(|row, col, text| {
                     if col == 1 {

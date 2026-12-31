@@ -86,7 +86,7 @@ impl<M: 'static> SpinEdit<M> {
     /// ```no_run
     /// # use bevel::{SpinEdit, Ui};
     /// # fn build(ui: &mut Ui<()>) {
-    /// ui.form().add(SpinEdit::new().range(0, 100).value(25));
+    /// ui.form().add(SpinEdit::new().range(0, 100).with_value(25));
     /// # }
     /// ```
     pub fn new() -> Self {
@@ -117,7 +117,7 @@ impl<M: 'static> SpinEdit<M> {
     }
 
     /// The starting value, clamped to the range. Silent.
-    pub fn value(mut self, value: i32) -> Self {
+    pub fn with_value(mut self, value: i32) -> Self {
         self.set_value(value);
         self
     }
@@ -179,7 +179,7 @@ impl<M: 'static> SpinEdit<M> {
     }
 
     /// The current value.
-    pub fn get_value(&self) -> i32 {
+    pub fn value(&self) -> i32 {
         self.value
     }
 

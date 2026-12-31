@@ -38,7 +38,7 @@ impl Application for CommitApp {
             .size(520, 360);
         let spin = form.add(
             SpinEdit::new()
-                .value(5)
+                .with_value(5)
                 .range(0, 10_000)
                 .on_change(CommitMsg::Spin)
                 .bounds(8, 8, 121, 21),
@@ -47,8 +47,8 @@ impl Application for CommitApp {
         let memo = form.add(Memo::new("memo").bounds(8, 68, 180, 60));
         let mut grid = Grid::new()
             .bounds(8, 140, 240, 100)
-            .column(GridColumn::new("Name").width(100))
-            .column(GridColumn::new("Value").width(100))
+            .column(GridColumn::new("Name").with_width(100))
+            .column(GridColumn::new("Value").with_width(100))
             .on_edit(CommitMsg::Grid);
         grid.set_cells(vec![
             vec!["a".to_owned(), "b".to_owned()],
@@ -194,27 +194,27 @@ impl Application for GridKeyApp {
             Menu::new()
                 .item(
                     MenuItem::new("&Delete")
-                        .shortcut(Shortcut::key(Key::Delete))
+                        .with_shortcut(Shortcut::key(Key::Delete))
                         .on_click(KeyMsg::Menu("delete")),
                 )
                 .item(
                     MenuItem::new("Select &All")
-                        .shortcut(Shortcut::command('a'))
+                        .with_shortcut(Shortcut::command('a'))
                         .on_click(KeyMsg::Menu("select-all")),
                 )
                 .item(
                     MenuItem::new("Cu&t")
-                        .shortcut(Shortcut::command('x'))
+                        .with_shortcut(Shortcut::command('x'))
                         .on_click(KeyMsg::Menu("cut")),
                 )
                 .item(
                     MenuItem::new("&Copy")
-                        .shortcut(Shortcut::command('c'))
+                        .with_shortcut(Shortcut::command('c'))
                         .on_click(KeyMsg::Menu("copy")),
                 )
                 .item(
                     MenuItem::new("&Paste")
-                        .shortcut(Shortcut::command('v'))
+                        .with_shortcut(Shortcut::command('v'))
                         .on_click(KeyMsg::Menu("paste")),
                 ),
         );
@@ -227,8 +227,8 @@ impl Application for GridKeyApp {
             .accelerators_first(true);
         let mut grid = Grid::new()
             .bounds(8, 8, 300, 160)
-            .column(GridColumn::new("Name").width(120))
-            .column(GridColumn::new("Value").width(120))
+            .column(GridColumn::new("Name").with_width(120))
+            .column(GridColumn::new("Value").with_width(120))
             .on_edit(KeyMsg::Edit);
         grid.set_cells(vec![
             vec!["row0".to_owned(), "hello".to_owned()],

@@ -755,7 +755,9 @@ impl<M: 'static> PropertyGrid<M> {
             selected: None,
             editing: None,
             edit: Edit::new(""),
-            memo: Memo::new("").word_wrap(true).scroll_bars(ScrollBars::None),
+            memo: Memo::new("")
+                .word_wrap(true)
+                .with_scroll_bars(ScrollBars::None),
             drop: None,
             scroll: Scroll::new(crate::scroll::Orientation::Vertical),
             name_width: 0,

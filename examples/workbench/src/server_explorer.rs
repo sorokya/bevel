@@ -638,8 +638,8 @@ impl DataLinkDialog {
             advanced_sheet,
             ListView::new()
                 .row_select(true)
-                .column(Column::new("Property").width(180))
-                .column(Column::new("Value").width(180))
+                .column(Column::new("Property").with_width(180))
+                .column(Column::new("Value").with_width(180))
                 .items([
                     bevel::ListItem::new("Network library").subitem("DBMSSOCN"),
                     bevel::ListItem::new("Connect timeout").subitem("15"),
@@ -653,8 +653,8 @@ impl DataLinkDialog {
             all_sheet,
             ListView::new()
                 .row_select(true)
-                .column(Column::new("Property").width(180))
-                .column(Column::new("Value").width(180))
+                .column(Column::new("Property").with_width(180))
+                .column(Column::new("Value").with_width(180))
                 .items([
                     bevel::ListItem::new("Data Source").subitem("BEVEL-DEV"),
                     bevel::ListItem::new("Initial Catalog").subitem("BevelApp1"),
@@ -897,7 +897,7 @@ pub fn grid_columns(table: &Table) -> Vec<GridColumn> {
     table
         .columns
         .iter()
-        .map(|column| GridColumn::new(column.clone()).width(140).read_only())
+        .map(|column| GridColumn::new(column.clone()).with_width(140).read_only())
         .collect()
 }
 

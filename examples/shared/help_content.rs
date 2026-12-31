@@ -1119,7 +1119,7 @@ order; the zone lays them out with splitters between them.
 
 ```
 let (panel, outline) = ui.dock_tool(host, \"Outline\", DockSide::Right, TreeView::new());
-ui.set_panel_dirty(panel, true);
+ui.set_dirty(panel, true);
 ui.close_panel(panel);
 ui.show_panel(panel);
 ```

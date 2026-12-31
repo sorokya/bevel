@@ -35,7 +35,7 @@ impl Application for App {
         let mut form = ui.form().caption("Memo").position(4, 4).size(320, 260);
         let memo = form.add(
             Memo::new("one\r\ntwo\r\nthree")
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .bounds(8, 8, 280, 200)
                 .on_change(Msg::Changed)
                 .on_scroll(Msg::Scrolled),
@@ -610,7 +610,7 @@ impl Application for Sheet {
                  A second line shows the caret and selection.\r\n\r\n\
                  More lines make the vertical bar scrollable.",
             )
-            .scroll_bars(ScrollBars::Vertical)
+            .with_scroll_bars(ScrollBars::Vertical)
             .bounds(8, 8, 164, 100),
         );
         form.add(
@@ -619,19 +619,19 @@ impl Application for Sheet {
                  \tsecond line after a tab\r\nthird line\r\nfourth line\r\nfifth line",
             )
             .word_wrap(false)
-            .scroll_bars(ScrollBars::Both)
+            .with_scroll_bars(ScrollBars::Both)
             .bounds(180, 8, 172, 100),
         );
         form.add(
             Memo::new("Read only\r\nSelectable and copyable, but not editable.")
                 .read_only(true)
-                .scroll_bars(ScrollBars::Vertical)
+                .with_scroll_bars(ScrollBars::Vertical)
                 .bounds(8, 116, 164, 100),
         );
         form.add(
             Memo::new("Disabled memo\r\nThe face color, not the window color.")
                 .enabled(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .bounds(180, 116, 172, 100),
         );
         Sheet { wrapped }
@@ -802,7 +802,7 @@ impl Application for GripApp {
         let memo = form.add(
             Memo::new(grip_text())
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .align(bevel::Align::Client),
         );
         GripApp {
@@ -833,7 +833,7 @@ impl Application for GripDialog {
         let memo = form.add(
             Memo::new(grip_text())
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .align(bevel::Align::Client),
         );
         GripDialog { memo }

@@ -85,7 +85,7 @@ is open without losing the filter or selection. Every setter (`set_rows`, `set_r
 
 ```rust,ignore
 let mut list = ListView::new()
-    .style(ListViewStyle::Report)
+    .with_style(ListViewStyle::Report)
     .images(images.clone())
     .multi_select(true)
     .bounds(8, 8, 400, 200)
@@ -93,7 +93,7 @@ let mut list = ListView::new()
     .on_activate(Msg::Open)
     .on_column_click(Msg::SortBy);
 for (i, title) in ["Name", "Size", "Type"].iter().enumerate() {
-    list = list.column(Column::new(*title).width([180, 80, 120][i]));
+    list = list.column(Column::new(*title).with_width([180, 80, 120][i]));
 }
 let list = form.add(list);
 ui[list].set_items([
@@ -191,8 +191,8 @@ let grid = form.add(
         .on_header_click(Msg::SortBy),
 );
 ui[grid].set_columns([
-    GridColumn::new("Name").width(180),
-    GridColumn::new("Size").width(80).alignment(Alignment::Right),
+    GridColumn::new("Name").with_width(180),
+    GridColumn::new("Size").with_width(80).with_alignment(Alignment::Right),
 ]);
 ui[grid].set_cells([
     vec!["readme.txt".into(), "1024".into()],
@@ -203,7 +203,7 @@ ui[grid].set_sort_indicator(Some((1, false)));
 ```
 
 `GridColumn` controls width, alignment and edit style (`GridEdit::Text`, `None`, `Check`,
-`Combo` or `App`; `.check()`, `.read_only()`, `.combo(...)`, `.app_edit()` and `.edit(...)`
+`Combo` or `App`; `.check()`, `.read_only()`, `.combo(...)`, `.app_edit()` and `.with_edit(...)`
 are the shortcuts). `set_cells` takes any iterator of rows (`Vec<String>` per row); `rows`,
 `cols`, `caret`, `selection` and `set_selected` are the query/setter pair. `set_selected` scrolls the cell
 into view immediately (clamping past the end), and `ensure_visible((row, column))` scrolls a
@@ -239,8 +239,8 @@ normal setters after its picker reports a choice.
 ```rust,ignore
 let grid = form.add(
     Grid::new()
-        .column(GridColumn::new("Name").width(160))
-        .column(GridColumn::new("Kind").width(120).app_edit())
+        .column(GridColumn::new("Name").with_width(160))
+        .column(GridColumn::new("Kind").with_width(120).app_edit())
         .on_app_edit(Msg::OpenKindPicker), // (row, col, rect)
         .on_app_edit_text(Msg::OpenKindPickerFiltered), // (row, col, rect, text)
 );

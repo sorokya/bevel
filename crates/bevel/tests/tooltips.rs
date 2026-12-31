@@ -55,12 +55,12 @@ impl Application for Tooltips {
         );
         let hint = form.add(
             Label::new("A hint")
-                .hint("Saves the active document")
+                .with_hint("Saves the active document")
                 .bounds(20, 60, 100, 13),
         );
         let corner = form.add(
             Label::new("Corner")
-                .hint("Corner hint")
+                .with_hint("Corner hint")
                 .bounds(330, 260, 50, 13),
         );
         Tooltips {
@@ -349,7 +349,7 @@ impl Application for RichTooltips {
                 .tooltip(
                     Tooltip::new("Quartered picture")
                         .line("Shown above the text")
-                        .image(picture.clone()),
+                        .with_image(picture.clone()),
                 )
                 .bounds(20, 60, 100, 13),
         );
@@ -358,7 +358,7 @@ impl Application for RichTooltips {
                 .tooltip(
                     Tooltip::new("Quartered picture")
                         .line("Shown above the text")
-                        .image(picture.clone())
+                        .with_image(picture.clone())
                         .image_position(TooltipImagePosition::Left),
                 )
                 .bounds(150, 60, 100, 13),
@@ -367,7 +367,7 @@ impl Application for RichTooltips {
         let huge = bevel::Image::from_rgba(512, 512, huge_rgba).expect("a large image");
         let big = form.add(
             Label::new("Huge")
-                .tooltip(Tooltip::new("A picture capped to 256 px").image(huge))
+                .tooltip(Tooltip::new("A picture capped to 256 px").with_image(huge))
                 .bounds(250, 60, 100, 13),
         );
         RichTooltips { above, beside, big }
@@ -550,7 +550,7 @@ fn an_explicit_accessible_description_is_separate_from_the_tooltip() {
             let mut form = ui.form().caption("Descriptions").size(320, 200);
             let label = form.add(
                 Label::new("Plain")
-                    .accessible_description("Screen reader description")
+                    .with_accessible_description("Screen reader description")
                     .bounds(20, 60, 120, 14),
             );
             App2 { label }

@@ -261,9 +261,12 @@ impl Application for Split {
         for i in 0..8 {
             form.add_to(
                 scroll,
-                Panel::new()
-                    .caption(format!("Panel {i}"))
-                    .bounds(8 + i * 30, 8 + i * 40, 150, 33),
+                Panel::new().with_caption(format!("Panel {i}")).bounds(
+                    8 + i * 30,
+                    8 + i * 40,
+                    150,
+                    33,
+                ),
             );
             last = Some(form.add_to(
                 scroll,

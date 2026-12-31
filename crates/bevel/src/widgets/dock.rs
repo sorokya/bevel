@@ -410,7 +410,7 @@ impl DockPanel {
     }
 
     /// Marks the document modified. The host shows the host's [`DirtyMarker`] style in the
-    /// tab; an app usually also calls [`Ui::set_panel_dirty`](crate::Ui::set_panel_dirty).
+    /// tab; an app usually also calls [`Ui::set_dirty`](crate::Ui::set_dirty).
     pub fn dirty(mut self, dirty: bool) -> Self {
         self.dirty = dirty;
         self
@@ -422,7 +422,7 @@ impl DockPanel {
     }
 
     /// Sets the tooltip shown when the pointer rests on the panel's tab or caption.
-    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+    pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
         self.hint = hint.into();
         self
     }
@@ -433,7 +433,7 @@ impl DockPanel {
     }
 
     /// The panel's optional tab/caption tooltip.
-    pub fn hint_text(&self) -> &str {
+    pub fn hint(&self) -> &str {
         &self.hint
     }
 
@@ -1509,7 +1509,7 @@ impl<M: 'static> DockHost<M> {
 
     /// How modified documents are marked: no marker (C++Builder 5) or a " *" suffix
     /// (VS2002). Off by default; Bevel Workbench turns the star on.
-    pub fn dirty_marker(mut self, marker: DirtyMarker) -> Self {
+    pub fn with_dirty_marker(mut self, marker: DirtyMarker) -> Self {
         self.dirty_marker = marker;
         self
     }
@@ -1536,7 +1536,7 @@ impl<M: 'static> DockHost<M> {
     }
 
     /// The host's dirty marker style.
-    pub fn dirty_marker_style(&self) -> DirtyMarker {
+    pub fn dirty_marker(&self) -> DirtyMarker {
         self.dirty_marker
     }
 
@@ -3260,7 +3260,7 @@ impl<M: 'static> DockHost<M> {
             .and_then(|entry| entry.badge.as_ref())
     }
 
-    /// Marks a document modified (silent). [`Ui::set_panel_dirty`](crate::Ui::set_panel_dirty)
+    /// Marks a document modified (silent). [`Ui::set_dirty`](crate::Ui::set_dirty)
     /// also updates the panel widget.
     pub(crate) fn set_panel_dirty(&mut self, panel: WidgetId, dirty: bool) {
         if let Some(entry) = self.entry_mut(panel) {

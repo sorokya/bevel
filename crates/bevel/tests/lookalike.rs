@@ -405,8 +405,8 @@ impl Application for XpMouse {
         form.add(Label::new("Slow").bounds(79, 219, 35, 17));
         form.add(
             TrackBar::<()>::horizontal()
-                .range(0, 10)
-                .position(6)
+                .with_range(0, 10)
+                .with_position(6)
                 .frequency(1)
                 .wide_channel(false)
                 .tick_marks(TickMarks::BottomRight)
@@ -865,7 +865,7 @@ fn wordpad_body(form: &mut bevel::FormBuilder<'_, ()>, classic: bool) {
         form.add(
             ScrollBar::<()>::vertical()
                 .range(0, 60)
-                .position(0)
+                .with_position(0)
                 .bounds(580, 81, 12, 250),
         );
     }
@@ -1010,11 +1010,11 @@ impl Application for VistaExplorer {
         // rows are blank and the text is drawn as Labels at the measured positions.
         form.add(
             ListView::<()>::new()
-                .column(Column::new("Name").width(92))
-                .column(Column::new("Type").width(72))
-                .column(Column::new("Total Size").width(78))
-                .column(Column::new("Free Space").width(86))
-                .column(Column::new("").width(200))
+                .column(Column::new("Name").with_width(92))
+                .column(Column::new("Type").with_width(72))
+                .column(Column::new("Total Size").with_width(78))
+                .column(Column::new("Free Space").with_width(86))
+                .column(Column::new("").with_width(200))
                 .items((0..12).map(|_| ListItem::new("")))
                 .bounds(159, 59, 569, 381),
         );
@@ -1575,28 +1575,28 @@ fn vm_notepad_menu() -> Menu<()> {
         .submenu(
             "&File",
             Menu::new()
-                .item(MenuItem::new("&New").shortcut(Shortcut::ctrl('N')))
-                .item(MenuItem::new("&Open...").shortcut(Shortcut::ctrl('O')))
-                .item(MenuItem::new("&Save").shortcut(Shortcut::ctrl('S')))
+                .item(MenuItem::new("&New").with_shortcut(Shortcut::ctrl('N')))
+                .item(MenuItem::new("&Open...").with_shortcut(Shortcut::ctrl('O')))
+                .item(MenuItem::new("&Save").with_shortcut(Shortcut::ctrl('S')))
                 .item(MenuItem::new("Save &As..."))
                 .separator()
                 .item(MenuItem::new("Page Set&up..."))
-                .item(MenuItem::new("&Print...").shortcut(Shortcut::ctrl('P')))
+                .item(MenuItem::new("&Print...").with_shortcut(Shortcut::ctrl('P')))
                 .separator()
                 .item(MenuItem::new("E&xit")),
         )
         .submenu(
             "&Edit",
             Menu::new()
-                .item(MenuItem::new("&Undo").shortcut(Shortcut::ctrl('Z')))
+                .item(MenuItem::new("&Undo").with_shortcut(Shortcut::ctrl('Z')))
                 .separator()
-                .item(MenuItem::new("Cu&t").shortcut(Shortcut::ctrl('X')))
-                .item(MenuItem::new("&Copy").shortcut(Shortcut::ctrl('C')))
-                .item(MenuItem::new("&Paste").shortcut(Shortcut::ctrl('V')))
-                .item(MenuItem::new("De&lete").shortcut(Shortcut::key(Key::Delete)))
+                .item(MenuItem::new("Cu&t").with_shortcut(Shortcut::ctrl('X')))
+                .item(MenuItem::new("&Copy").with_shortcut(Shortcut::ctrl('C')))
+                .item(MenuItem::new("&Paste").with_shortcut(Shortcut::ctrl('V')))
+                .item(MenuItem::new("De&lete").with_shortcut(Shortcut::key(Key::Delete)))
                 .separator()
-                .item(MenuItem::new("Select &All").shortcut(Shortcut::ctrl('A')))
-                .item(MenuItem::new("Time/&Date").shortcut(Shortcut::key(Key::F(5)))),
+                .item(MenuItem::new("Select &All").with_shortcut(Shortcut::ctrl('A')))
+                .item(MenuItem::new("Time/&Date").with_shortcut(Shortcut::key(Key::F(5)))),
         )
         .submenu(
             "F&ormat",
@@ -1656,7 +1656,7 @@ fn add_notepad_edit(
             .font_size(10)
             .line_pitch(13)
             .word_wrap(false)
-            .scroll_bars(ScrollBars::Both)
+            .with_scroll_bars(ScrollBars::Both)
             .bounds(0, 0, width + 17, height + 17),
     );
 }
@@ -1848,8 +1848,8 @@ fn mouse_buttons_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons) {
     form.add(Label::new("Slow").bounds(78, 222, 35, 17));
     form.add(
         TrackBar::<()>::horizontal()
-            .range(0, 10)
-            .position(6)
+            .with_range(0, 10)
+            .with_position(6)
             .frequency(1)
             .wide_channel(false)
             .tick_marks(TickMarks::BottomRight)
@@ -2006,8 +2006,8 @@ fn pointer_options_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons)
     form.add(Label::new("Slow").bounds(76, 88, 35, 17));
     form.add(
         TrackBar::<()>::horizontal()
-            .range(0, 10)
-            .position(5)
+            .with_range(0, 10)
+            .with_position(5)
             .frequency(1)
             .wide_channel(false)
             .tick_marks(TickMarks::BottomRight)
@@ -2048,8 +2048,8 @@ fn pointer_options_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons)
     form.add(Label::new("Short").bounds(76, 261, 35, 17).enabled(false));
     form.add(
         TrackBar::<()>::horizontal()
-            .range(0, 10)
-            .position(10)
+            .with_range(0, 10)
+            .with_position(10)
             .frequency(2)
             .wide_channel(false)
             .tick_marks(TickMarks::BottomRight)
@@ -2674,7 +2674,7 @@ fn date_time_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons, pose:
     form.add(
         SpinEdit::<()>::new()
             .range(0, 9999)
-            .value(2026)
+            .with_value(2026)
             .bounds(112, 57, 79, 21),
     );
     let mut calendar = Canvas::new().bounds(28, 82, 159, 128);
@@ -2909,8 +2909,8 @@ impl Application for VistaMouseButtonsVm {
         form.add(Label::new("Slow").bounds(79, 219, 35, 17));
         form.add(
             TrackBar::<()>::horizontal()
-                .range(0, 10)
-                .position(6)
+                .with_range(0, 10)
+                .with_position(6)
                 .frequency(1)
                 .wide_channel(false)
                 .tick_marks(TickMarks::BottomRight)
@@ -2989,8 +2989,8 @@ impl Application for VistaPointerOptionsVm {
         form.add(Label::new("Slow").bounds(77, 87, 35, 17));
         form.add(
             TrackBar::<()>::horizontal()
-                .range(0, 10)
-                .position(6)
+                .with_range(0, 10)
+                .with_position(6)
                 .frequency(1)
                 .wide_channel(false)
                 .tick_marks(TickMarks::BottomRight)
@@ -3029,8 +3029,8 @@ impl Application for VistaPointerOptionsVm {
         form.add(Label::new("Short").bounds(73, 260, 35, 17).enabled(false));
         form.add(
             TrackBar::<()>::horizontal()
-                .range(0, 10)
-                .position(10)
+                .with_range(0, 10)
+                .with_position(10)
                 .frequency(1)
                 .wide_channel(false)
                 .tick_marks(TickMarks::BottomRight)
@@ -3256,11 +3256,11 @@ impl Application for XpExplorerVm {
         form.add(Splitter::new().bounds(200, 62, 3, 482));
         form.add(
             ListView::<()>::new()
-                .column(Column::new("Name").width(120))
-                .column(Column::new("Type").width(190))
-                .column(Column::new("Total Size").width(84))
-                .column(Column::new("Free Space").width(72))
-                .column(Column::new("Comments").width(100))
+                .column(Column::new("Name").with_width(120))
+                .column(Column::new("Type").with_width(190))
+                .column(Column::new("Total Size").with_width(84))
+                .column(Column::new("Free Space").with_width(72))
+                .column(Column::new("Comments").with_width(100))
                 .items([
                     ListItem::new("Shared Documents").subitem("File Folder"),
                     ListItem::new("John's Documents").subitem("File Folder"),
@@ -3383,11 +3383,11 @@ impl Application for VistaComputerVm {
 
         form.add(
             ListView::<()>::new()
-                .column(Column::new("Name").width(92))
-                .column(Column::new("Type").width(72))
-                .column(Column::new("Total Size").width(78))
-                .column(Column::new("Free Space").width(86))
-                .column(Column::new("").width(216))
+                .column(Column::new("Name").with_width(92))
+                .column(Column::new("Type").with_width(72))
+                .column(Column::new("Total Size").with_width(78))
+                .column(Column::new("Free Space").with_width(86))
+                .column(Column::new("").with_width(216))
                 .items([
                     ListItem::new("Local Disk (C:)")
                         .subitem("Local Disk")
@@ -3410,9 +3410,9 @@ impl Application for VistaComputerVm {
         );
         form.add(
             ProgressBar::horizontal()
-                .style(ProgressStyle::Capacity)
-                .range(0, 399)
-                .position(273)
+                .with_style(ProgressStyle::Capacity)
+                .with_range(0, 399)
+                .with_position(273)
                 .bounds(221, 132, 157, 13),
         );
 
@@ -3823,9 +3823,9 @@ impl Application for ClassicRegeditVm {
         form.ui()[tree].set_selected(Some(root));
         form.add(
             ListView::<()>::new()
-                .column(Column::new("Name").width(120))
-                .column(Column::new("Type").width(120))
-                .column(Column::new("Data").width(132))
+                .column(Column::new("Name").with_width(120))
+                .column(Column::new("Type").with_width(120))
+                .column(Column::new("Data").with_width(132))
                 .items([ListItem::new("(Default)")
                     .subitem("REG_SZ")
                     .subitem("(value not set)")])

@@ -74,7 +74,7 @@ impl Application for App {
             Memo::new("")
                 .bounds(8, 8, 344, 224)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .completion_style(CompletionStyle::IntelliSense)
                 .completion_source(ref_items)
                 .signature_source(signature_source)

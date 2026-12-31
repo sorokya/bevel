@@ -288,7 +288,7 @@ impl<M: 'static> ColorDialog<M> {
             i32::from(self.current.g),
             i32::from(self.current.b),
         ];
-        let values = std::array::from_fn::<i32, 6, _>(|index| self.fields[index].get_value());
+        let values = std::array::from_fn::<i32, 6, _>(|index| self.fields[index].value());
         let changed = (0..6).find(|index| values[*index] != before[*index]);
         let Some(index) = changed else {
             return;

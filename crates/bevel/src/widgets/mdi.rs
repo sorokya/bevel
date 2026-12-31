@@ -1000,7 +1000,7 @@ impl<M: 'static> MdiHost<M> {
             .item(
                 MenuItem::new(system.close.as_ref())
                     .command(Self::system_command(window, 5))
-                    .shortcut(crate::menu::Shortcut::new(
+                    .with_shortcut(crate::menu::Shortcut::new(
                         Key::F(4),
                         crate::input::Modifiers::command_modifier(),
                     ))
@@ -1010,7 +1010,7 @@ impl<M: 'static> MdiHost<M> {
             .item(
                 MenuItem::new(self.mdi.next.as_ref())
                     .command(Self::system_command(window, 6))
-                    .shortcut(crate::menu::Shortcut::new(
+                    .with_shortcut(crate::menu::Shortcut::new(
                         Key::F(6),
                         crate::input::Modifiers::command_modifier(),
                     ))

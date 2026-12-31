@@ -20,7 +20,7 @@ impl Application for App {
         let mut form = ui.form().caption("List").size(360, 260);
         let list = form.add(
             ListView::new()
-                .column(Column::new("Name").width(200))
+                .column(Column::new("Name").with_width(200))
                 .items((0..80).map(|i| ListItem::new(format!("Row {i}"))))
                 .on_scroll(|row| row)
                 .bounds(8, 8, 240, 180),
@@ -66,7 +66,7 @@ impl Application for IconApp {
         let first = images.push(black);
         let list = form.add(
             ListView::new()
-                .style(ListViewStyle::LargeIcon)
+                .with_style(ListViewStyle::LargeIcon)
                 .images(images)
                 .items((0..12).map(|i| ListItem::new(format!("Item {i}")).image(first)))
                 .bounds(8, 8, 240, 260),

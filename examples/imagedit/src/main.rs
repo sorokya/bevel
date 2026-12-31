@@ -395,17 +395,17 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&New...")
-                        .shortcut(Shortcut::ctrl('n'))
+                        .with_shortcut(Shortcut::ctrl('n'))
                         .on_click(Msg::NewOpen),
                 )
                 .item(
                     MenuItem::new("&Open...")
-                        .shortcut(Shortcut::ctrl('o'))
+                        .with_shortcut(Shortcut::ctrl('o'))
                         .on_click(Msg::OpenFile),
                 )
                 .item(
                     MenuItem::new("Save &As...")
-                        .shortcut(Shortcut::ctrl('s'))
+                        .with_shortcut(Shortcut::ctrl('s'))
                         .on_click(Msg::SaveFile),
                 )
                 .separator()
@@ -416,39 +416,39 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Undo")
-                        .shortcut(Shortcut::ctrl('z'))
+                        .with_shortcut(Shortcut::ctrl('z'))
                         .on_click(Msg::Undo),
                 )
                 .item(
                     MenuItem::new("&Redo")
-                        .shortcut(Shortcut::ctrl('y'))
+                        .with_shortcut(Shortcut::ctrl('y'))
                         .on_click(Msg::Redo),
                 )
                 .separator()
                 .item(
                     MenuItem::new("Cu&t")
-                        .shortcut(Shortcut::ctrl('x'))
+                        .with_shortcut(Shortcut::ctrl('x'))
                         .on_click(Msg::Cut),
                 )
                 .item(
                     MenuItem::new("&Copy")
-                        .shortcut(Shortcut::ctrl('c'))
+                        .with_shortcut(Shortcut::ctrl('c'))
                         .on_click(Msg::Copy),
                 )
                 .item(
                     MenuItem::new("&Paste")
-                        .shortcut(Shortcut::ctrl('v'))
+                        .with_shortcut(Shortcut::ctrl('v'))
                         .on_click(Msg::Paste),
                 )
                 .separator()
                 .item(
                     MenuItem::new("Select &All")
-                        .shortcut(Shortcut::ctrl('a'))
+                        .with_shortcut(Shortcut::ctrl('a'))
                         .on_click(Msg::SelectAll),
                 )
                 .item(
                     MenuItem::new("&Delete")
-                        .shortcut(Shortcut::key(Key::Delete))
+                        .with_shortcut(Shortcut::key(Key::Delete))
                         .on_click(Msg::DeleteSelection),
                 ),
         )
@@ -1401,14 +1401,14 @@ impl ImageEditor {
         let spin_width = form.add(
             SpinEdit::new()
                 .range(1, 512)
-                .value(width)
+                .with_value(width)
                 .bounds(96, 18, 70, 21),
         );
         form.add(Label::new("&Height:").bounds(22, 50, 60, 14));
         let spin_height = form.add(
             SpinEdit::new()
                 .range(1, 512)
-                .value(height)
+                .with_value(height)
                 .bounds(96, 48, 70, 21),
         );
         let mut depth = Vec::new();
@@ -1455,8 +1455,8 @@ impl ImageEditor {
         let Some(size) = self.size_form.take() else {
             return;
         };
-        let width = ui[size.width].get_value();
-        let height = ui[size.height].get_value();
+        let width = ui[size.width].value();
+        let height = ui[size.height].value();
         for (index, radio) in size.depth.iter().enumerate() {
             if ui[*radio].is_checked() {
                 self.depth = [1, 4, 8, 24][index];

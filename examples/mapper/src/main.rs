@@ -155,17 +155,17 @@ fn main_menu(grid: bool, animate: bool) -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&New")
-                        .shortcut(Shortcut::ctrl('n'))
+                        .with_shortcut(Shortcut::ctrl('n'))
                         .on_click(Msg::New),
                 )
                 .item(
                     MenuItem::new("&Open Sample")
-                        .shortcut(Shortcut::ctrl('o'))
+                        .with_shortcut(Shortcut::ctrl('o'))
                         .on_click(Msg::OpenSample),
                 )
                 .item(
                     MenuItem::new("&Generate...")
-                        .shortcut(Shortcut::ctrl('g'))
+                        .with_shortcut(Shortcut::ctrl('g'))
                         .on_click(Msg::Generate),
                 )
                 .separator()
@@ -187,12 +187,12 @@ fn main_menu(grid: bool, animate: bool) -> Menu<Msg> {
                 .separator()
                 .item(
                     MenuItem::new("Zoom &In")
-                        .shortcut(Shortcut::ctrl('='))
+                        .with_shortcut(Shortcut::ctrl('='))
                         .on_click(Msg::ZoomIn),
                 )
                 .item(
                     MenuItem::new("Zoom &Out")
-                        .shortcut(Shortcut::ctrl('-'))
+                        .with_shortcut(Shortcut::ctrl('-'))
                         .on_click(Msg::ZoomOut),
                 ),
         )
@@ -257,8 +257,8 @@ impl Application for Mapper {
             side,
             TrackBar::horizontal()
                 .bounds(4, 320, 124, 30)
-                .range(1, 4)
-                .position(2)
+                .with_range(1, 4)
+                .with_position(2)
                 .page_size(1)
                 .on_change(Msg::Zoom),
         );

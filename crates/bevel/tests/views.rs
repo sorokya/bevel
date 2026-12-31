@@ -99,9 +99,13 @@ impl Application for Views {
         let list = form.add(
             ListView::new()
                 .images(images)
-                .column(Column::new("Name").width(100))
-                .column(Column::new("Size").width(60).alignment(Alignment::Right))
-                .column(Column::new("Type").width(90))
+                .column(Column::new("Name").with_width(100))
+                .column(
+                    Column::new("Size")
+                        .with_width(60)
+                        .with_alignment(Alignment::Right),
+                )
+                .column(Column::new("Type").with_width(90))
                 .on_change(Msg::File)
                 .on_activate(Msg::Open)
                 .on_column_click(Msg::Sort)
@@ -110,8 +114,8 @@ impl Application for Views {
         );
         let big = form.add(
             ListView::new()
-                .column(Column::new("Row").width(120))
-                .column(Column::new("Square").width(120))
+                .column(Column::new("Row").with_width(120))
+                .column(Column::new("Square").with_width(120))
                 .row_select(true)
                 .virtual_rows(100_000, |row| {
                     ListItem::new(format!("Row {row}")).subitem(format!("{}", row * row))
@@ -420,21 +424,41 @@ impl Application for SubitemIcons {
         let icon_only = form.add(
             ListView::new()
                 .images(images.clone())
-                .column(Column::new("Name").width(60))
-                .column(Column::new("18").width(18).alignment(Alignment::Center))
-                .column(Column::new("19").width(19).alignment(Alignment::Center))
-                .column(Column::new("20").width(20).alignment(Alignment::Center))
-                .column(Column::new("21").width(21).alignment(Alignment::Center))
-                .column(Column::new("22").width(22).alignment(Alignment::Center))
+                .column(Column::new("Name").with_width(60))
+                .column(
+                    Column::new("18")
+                        .with_width(18)
+                        .with_alignment(Alignment::Center),
+                )
+                .column(
+                    Column::new("19")
+                        .with_width(19)
+                        .with_alignment(Alignment::Center),
+                )
+                .column(
+                    Column::new("20")
+                        .with_width(20)
+                        .with_alignment(Alignment::Center),
+                )
+                .column(
+                    Column::new("21")
+                        .with_width(21)
+                        .with_alignment(Alignment::Center),
+                )
+                .column(
+                    Column::new("22")
+                        .with_width(22)
+                        .with_alignment(Alignment::Center),
+                )
                 .items([item])
                 .bounds(10, 10, 270, 70),
         );
         let with_text = form.add(
             ListView::new()
                 .images(images)
-                .column(Column::new("Name").width(60))
-                .column(Column::new("Narrow").width(20))
-                .column(Column::new("Wide").width(90))
+                .column(Column::new("Name").with_width(60))
+                .column(Column::new("Narrow").with_width(20))
+                .column(Column::new("Wide").with_width(90))
                 .items([ListItem::new("Row")
                     .subitem("Hello")
                     .subitem_image(1, 5)
@@ -596,7 +620,7 @@ fn column_headers_sort_and_resize() {
         Point::new(r.x + 2 + 99, r.y + 10),
         Point::new(r.x + 2 + 139, r.y + 10),
     );
-    assert_eq!(h.ui()[list].columns()[0].get_width(), 140);
+    assert_eq!(h.ui()[list].columns()[0].width(), 140);
     assert_eq!(h.app().log.len(), 1, "resizing doesn't click");
     h.assert_snapshot("list_view_resized");
 }
@@ -651,9 +675,13 @@ impl Application for Grouped {
         let mut form = ui.form().caption("Grouped").position(4, 4).size(320, 200);
         form.add(
             ListView::<()>::new()
-                .column(Column::new("Name").width(120))
-                .column(Column::new("Type").width(90))
-                .column(Column::new("Size").width(60).alignment(Alignment::Right))
+                .column(Column::new("Name").with_width(120))
+                .column(Column::new("Type").with_width(90))
+                .column(
+                    Column::new("Size")
+                        .with_width(60)
+                        .with_alignment(Alignment::Right),
+                )
                 .items([
                     ListItem::new("Shared Documents").subitem("File Folder"),
                     ListItem::new("John's Documents").subitem("File Folder"),
@@ -729,13 +757,13 @@ impl Application for HoverViews {
             TreeNode::new("Beta").tooltip(
                 Tooltip::new("Beta rich")
                     .line("With picture")
-                    .image(solid(16, [220, 40, 40, 255])),
+                    .with_image(solid(16, [220, 40, 40, 255])),
             ),
         );
         let list = form.add(
             ListView::new()
-                .column(Column::new("Name").width(150))
-                .column(Column::new("Size").width(60))
+                .column(Column::new("Name").with_width(150))
+                .column(Column::new("Size").with_width(60))
                 .images({
                     let mut images = ImageList::new(16, 16);
                     images.push(solid(16, [210, 30, 30, 255]));
@@ -749,7 +777,7 @@ impl Application for HoverViews {
                     ListItem::new("Two").image(0).subitem("2 KB").tooltip(
                         Tooltip::new("Row two rich")
                             .line("Second line")
-                            .image(solid(16, [40, 90, 210, 255])),
+                            .with_image(solid(16, [40, 90, 210, 255])),
                     ),
                 ])
                 .on_hover(HoverMsg::ListHover)
@@ -944,7 +972,7 @@ impl Application for ClickApp {
         let mut form = ui.form().caption("Clicks").position(4, 4).size(340, 200);
         let list = form.add(
             ListView::new()
-                .column(Column::new("Name").width(120))
+                .column(Column::new("Name").with_width(120))
                 .items([
                     ListItem::new("One"),
                     ListItem::new("Two"),

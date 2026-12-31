@@ -623,7 +623,7 @@ fn the_gutter_follows_the_code_page() {
     h.render();
     assert_eq!(h.ui()[code].line_height(), 15, "10 pt bevel Mono");
     assert!(
-        h.ui()[code].line_numbers_on(),
+        h.ui()[code].is_line_numbers(),
         "the code pane shows numbers"
     );
     assert!(
@@ -808,7 +808,7 @@ fn the_form_back_color_is_control_and_follows_the_theme() {
         bevel::Value::Color(custom),
     ));
     let surface = h.app().surface;
-    assert_eq!(h.ui()[surface].form_color_value(), Some(custom));
+    assert_eq!(h.ui()[surface].form_color(), Some(custom));
 }
 
 #[test]
@@ -950,10 +950,7 @@ fn new_project_dialog_updates_the_path_and_toggles_more() {
         super::new_project::NewProjectAction::Style(bevel::ListViewStyle::SmallIcon),
     ));
     h.render();
-    assert_eq!(
-        h.ui()[templates].view_style(),
-        bevel::ListViewStyle::SmallIcon
-    );
+    assert_eq!(h.ui()[templates].style(), bevel::ListViewStyle::SmallIcon);
     assert!(h.ui()[toolbar].is_down(1));
     h.assert_snapshot("workbench_new_project_small");
 
@@ -1089,9 +1086,9 @@ fn options_apply_on_ok_and_discard_on_cancel() {
     h.send(Msg::Options(super::options::OptionsAction::TabSize(4)));
     h.send(Msg::OptionsResult(bevel::ModalResult::Ok));
     let code = h.app().code;
-    assert!(!h.ui()[code].line_numbers_on());
-    assert!(h.ui()[code].word_wrap_on());
-    assert_eq!(h.ui()[code].tab_stops_value(), 4);
+    assert!(!h.ui()[code].is_line_numbers());
+    assert!(h.ui()[code].is_word_wrap());
+    assert_eq!(h.ui()[code].tab_stops(), 4);
     assert!(!h.app().options_state.line_numbers);
 
     // The status bar follows Environment > General.
@@ -1116,8 +1113,8 @@ fn options_apply_on_ok_and_discard_on_cancel() {
     h.send(Msg::Options(super::options::OptionsAction::Snap(false)));
     h.send(Msg::OptionsResult(bevel::ModalResult::Ok));
     let surface = h.app().surface;
-    assert_eq!(h.ui()[surface].grid_value(), 12);
-    assert!(!h.ui()[surface].snap_on());
+    assert_eq!(h.ui()[surface].grid(), 12);
+    assert!(!h.ui()[surface].is_snap());
 
     // Cancel leaves the committed state alone.
     h.send(Msg::ShowOptions);
@@ -1126,7 +1123,7 @@ fn options_apply_on_ok_and_discard_on_cancel() {
     )));
     h.send(Msg::OptionsResult(bevel::ModalResult::Cancel));
     assert!(!h.app().options_state.line_numbers);
-    assert!(!h.ui()[code].line_numbers_on());
+    assert!(!h.ui()[code].is_line_numbers());
     assert_ne!(h.app().options_state, before);
 }
 
@@ -1879,7 +1876,7 @@ fn menu_items_delete_and_insert_and_edit_through_the_properties_window() {
         .expect("File has a submenu")
         .items()[0];
     assert!(load.is_checked());
-    assert_eq!(load.shortcut_value(), Some(bevel::Shortcut::ctrl('n')));
+    assert_eq!(load.shortcut(), Some(bevel::Shortcut::ctrl('n')));
 
     // Click the submenu item to give the strip the keyboard, then Insert/Delete.
     let point = menu_point(&mut h, 20, 28);

@@ -379,7 +379,7 @@ mod xp_snapshots {
                     .enabled(false),
             );
             form.add(GroupBox::new("Group").bounds(8, 226, 160, 56));
-            form.add(Panel::new().caption("Panel").bounds(180, 226, 160, 56));
+            form.add(Panel::new().with_caption("Panel").bounds(180, 226, 160, 56));
             ui.focus(edit);
             ui.set_keyboard_cues(KeyboardCues::Always);
             Controls {
@@ -787,8 +787,8 @@ mod xp_widgets {
             );
             let header = form.add(
                 Header::new()
-                    .column(Column::new("Name").width(120))
-                    .column(Column::new("Size").width(70))
+                    .column(Column::new("Name").with_width(120))
+                    .column(Column::new("Size").with_width(70))
                     .sort_indicator(Some((0, true)))
                     .align(Align::None)
                     .auto_size(false)
@@ -796,11 +796,11 @@ mod xp_widgets {
             );
             form.add(
                 ListView::new()
-                    .column(Column::new("Name").width(130))
+                    .column(Column::new("Name").with_width(130))
                     .column(
                         Column::new("Size")
-                            .width(70)
-                            .alignment(bevel::Alignment::Right),
+                            .with_width(70)
+                            .with_alignment(bevel::Alignment::Right),
                     )
                     .items([
                         ListItem::new("readme.txt").subitem("4 KB"),
@@ -832,30 +832,30 @@ mod xp_widgets {
             let scroll = form.add(
                 ScrollBar::vertical()
                     .range(100, 40)
-                    .position(20)
+                    .with_position(20)
                     .bounds(156, 254, 17, 110),
             );
             form.add(
                 ScrollBar::horizontal()
                     .range(100, 20)
-                    .position(20)
+                    .with_position(20)
                     .bounds(8, 370, 120, 17),
             );
             form.add(
                 ProgressBar::horizontal()
-                    .position(35)
+                    .with_position(35)
                     .bounds(276, 304, 150, 16),
             );
             form.add(
                 ProgressBar::horizontal()
-                    .position(65)
+                    .with_position(65)
                     .smooth(true)
                     .bounds(440, 304, 142, 16),
             );
             let track = form.add(
                 TrackBar::horizontal()
-                    .range(0, 10)
-                    .position(4)
+                    .with_range(0, 10)
+                    .with_position(4)
                     .wide_channel(false)
                     .tick_marks(TickMarks::BottomRight)
                     .bounds(140, 370, 120, 29),
@@ -1063,8 +1063,8 @@ mod xp_widgets {
 
     fn file_menu() -> Menu<()> {
         Menu::new()
-            .item(MenuItem::new("&New").shortcut(bevel::Shortcut::ctrl('n')))
-            .item(MenuItem::new("&Open...").shortcut(bevel::Shortcut::ctrl('o')))
+            .item(MenuItem::new("&New").with_shortcut(bevel::Shortcut::ctrl('n')))
+            .item(MenuItem::new("&Open...").with_shortcut(bevel::Shortcut::ctrl('o')))
             .item(MenuItem::new("&Print...").enabled(false))
             .separator()
             .item(MenuItem::new("&Recent Files"))
@@ -1355,7 +1355,7 @@ mod vista_snapshots {
                     .enabled(false),
             );
             form.add(GroupBox::new("Group").bounds(8, 226, 160, 56));
-            form.add(Panel::new().caption("Panel").bounds(180, 226, 160, 56));
+            form.add(Panel::new().with_caption("Panel").bounds(180, 226, 160, 56));
             ui.focus(edit);
             ui.set_keyboard_cues(KeyboardCues::Always);
             Controls {
@@ -1730,8 +1730,8 @@ mod vista_widgets {
             );
             let header = form.add(
                 Header::new()
-                    .column(Column::new("Name").width(120))
-                    .column(Column::new("Size").width(70))
+                    .column(Column::new("Name").with_width(120))
+                    .column(Column::new("Size").with_width(70))
                     .sort_indicator(Some((0, true)))
                     .align(Align::None)
                     .auto_size(false)
@@ -1739,11 +1739,11 @@ mod vista_widgets {
             );
             form.add(
                 ListView::new()
-                    .column(Column::new("Name").width(130))
+                    .column(Column::new("Name").with_width(130))
                     .column(
                         Column::new("Size")
-                            .width(70)
-                            .alignment(bevel::Alignment::Right),
+                            .with_width(70)
+                            .with_alignment(bevel::Alignment::Right),
                     )
                     .items([
                         ListItem::new("readme.txt").subitem("4 KB"),
@@ -1775,30 +1775,30 @@ mod vista_widgets {
             let scroll = form.add(
                 ScrollBar::vertical()
                     .range(100, 40)
-                    .position(20)
+                    .with_position(20)
                     .bounds(156, 276, 16, 110),
             );
             form.add(
                 ScrollBar::horizontal()
                     .range(100, 20)
-                    .position(20)
+                    .with_position(20)
                     .bounds(8, 394, 120, 16),
             );
             form.add(
                 ProgressBar::horizontal()
-                    .position(35)
+                    .with_position(35)
                     .bounds(276, 336, 150, 16),
             );
             form.add(
                 ProgressBar::horizontal()
-                    .position(65)
+                    .with_position(65)
                     .smooth(true)
                     .bounds(440, 336, 142, 16),
             );
             let track = form.add(
                 TrackBar::horizontal()
-                    .range(0, 10)
-                    .position(4)
+                    .with_range(0, 10)
+                    .with_position(4)
                     .wide_channel(false)
                     .tick_marks(TickMarks::BottomRight)
                     .bounds(140, 394, 120, 29),
@@ -1911,8 +1911,8 @@ mod vista_widgets {
 
     fn file_menu() -> Menu<()> {
         Menu::new()
-            .item(MenuItem::new("&New").shortcut(bevel::Shortcut::ctrl('n')))
-            .item(MenuItem::new("&Open...").shortcut(bevel::Shortcut::ctrl('o')))
+            .item(MenuItem::new("&New").with_shortcut(bevel::Shortcut::ctrl('n')))
+            .item(MenuItem::new("&Open...").with_shortcut(bevel::Shortcut::ctrl('o')))
             .item(MenuItem::new("&Print...").enabled(false))
             .separator()
             .item(MenuItem::new("&Recent Files"))

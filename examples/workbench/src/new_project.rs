@@ -448,11 +448,11 @@ impl NewProjectDialog {
         );
         let templates = form.add(
             ListView::new()
-                .style(ListViewStyle::LargeIcon)
+                .with_style(ListViewStyle::LargeIcon)
                 .images(large)
                 .small_images(small)
-                .column(Column::new("Name").width(150))
-                .column(Column::new("Description").width(200))
+                .column(Column::new("Name").with_width(150))
+                .column(Column::new("Description").with_width(200))
                 .bounds(190, 22, 334, list_height)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT)
                 .hide_selection(false)

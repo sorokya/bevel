@@ -314,10 +314,10 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
         let list = form.add(
             ListView::<M>::new()
                 .images(icons::list_images())
-                .column(Column::new(file_strings.column_name.as_ref()).width(160))
-                .column(Column::new(file_strings.column_size.as_ref()).width(64))
-                .column(Column::new(file_strings.column_type.as_ref()).width(88))
-                .column(Column::new(file_strings.column_modified.as_ref()).width(100))
+                .column(Column::new(file_strings.column_name.as_ref()).with_width(160))
+                .column(Column::new(file_strings.column_size.as_ref()).with_width(64))
+                .column(Column::new(file_strings.column_type.as_ref()).with_width(88))
+                .column(Column::new(file_strings.column_modified.as_ref()).with_width(100))
                 .show_header(options.view == FileView::Details)
                 .row_select(false)
                 .bounds(list_x, list_y, (width - list_x - 6).max(150), list_height)
@@ -545,7 +545,7 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
         if let Some(list) = ui.get(self.list) {
             list.set_show_header(details);
             if details {
-                let width = list.columns().iter().map(Column::get_width).sum::<i32>();
+                let width = list.columns().iter().map(Column::width).sum::<i32>();
                 list.set_column_width(0, 160.max(width - 252));
             } else {
                 list.set_column_width(0, 300);

@@ -54,7 +54,7 @@ impl Application for App {
             Memo::new(TEXT)
                 .bounds(8, 8, 384, 184)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .link_at(|offset| link_span(TEXT, offset))
                 .on_link_click(Msg::Link)
                 .context_menu_items(move |info, _point| {

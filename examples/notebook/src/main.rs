@@ -477,7 +477,7 @@ impl Notebook {
             self.host,
             MdiChild::new(title),
             Memo::new(text)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .on_files_dropped(|files| Some(Msg::FilesDropped(files.to_vec()))),
         );
         let id = ui.mdi_windows(self.host).last()?.id;
@@ -624,12 +624,12 @@ fn main_menu(window_items: Vec<MenuItem<Msg>>) -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&New")
-                        .shortcut(Shortcut::ctrl('N'))
+                        .with_shortcut(Shortcut::ctrl('N'))
                         .on_click(Msg::New),
                 )
                 .item(
                     MenuItem::new("&Open...")
-                        .shortcut(Shortcut::ctrl('O'))
+                        .with_shortcut(Shortcut::ctrl('O'))
                         .on_click(Msg::Open),
                 )
                 .separator()
@@ -640,7 +640,7 @@ fn main_menu(window_items: Vec<MenuItem<Msg>>) -> Menu<Msg> {
                 )
                 .item(
                     MenuItem::new("&Save")
-                        .shortcut(Shortcut::ctrl('S'))
+                        .with_shortcut(Shortcut::ctrl('S'))
                         .on_click(Msg::Save),
                 )
                 .separator()
@@ -653,23 +653,23 @@ fn main_menu(window_items: Vec<MenuItem<Msg>>) -> Menu<Msg> {
                 .separator()
                 .item(
                     MenuItem::new("Cu&t")
-                        .shortcut(Shortcut::ctrl('X'))
+                        .with_shortcut(Shortcut::ctrl('X'))
                         .on_click(Msg::Cut),
                 )
                 .item(
                     MenuItem::new("&Copy")
-                        .shortcut(Shortcut::ctrl('C'))
+                        .with_shortcut(Shortcut::ctrl('C'))
                         .on_click(Msg::Copy),
                 )
                 .item(
                     MenuItem::new("&Paste")
-                        .shortcut(Shortcut::ctrl('V'))
+                        .with_shortcut(Shortcut::ctrl('V'))
                         .on_click(Msg::Paste),
                 )
                 .separator()
                 .item(
                     MenuItem::new("Select &All")
-                        .shortcut(Shortcut::ctrl('A'))
+                        .with_shortcut(Shortcut::ctrl('A'))
                         .on_click(Msg::SelectAll),
                 ),
         )

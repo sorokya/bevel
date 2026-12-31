@@ -333,7 +333,7 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Print...")
-                        .shortcut(Shortcut::ctrl('p'))
+                        .with_shortcut(Shortcut::ctrl('p'))
                         .on_click(Msg::Tool(Tool::Print)),
                 )
                 .item(MenuItem::new("E&xit").on_click(Msg::Exit)),
@@ -344,7 +344,7 @@ fn main_menu() -> Menu<Msg> {
                 .item(MenuItem::new("&Hide Tabs").on_click(Msg::ToggleNav))
                 .item(
                     MenuItem::new("&Refresh")
-                        .shortcut(Shortcut::key(Key::F(5)))
+                        .with_shortcut(Shortcut::key(Key::F(5)))
                         .on_click(Msg::Tool(Tool::Refresh)),
                 )
                 .item(MenuItem::new("Search &Highlight").on_click(Msg::ToggleHighlight))
@@ -374,7 +374,7 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Back")
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Left,
                             Modifiers {
                                 alt: true,
@@ -385,7 +385,7 @@ fn main_menu() -> Menu<Msg> {
                 )
                 .item(
                     MenuItem::new("&Forward")
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Right,
                             Modifiers {
                                 alt: true,
@@ -396,7 +396,7 @@ fn main_menu() -> Menu<Msg> {
                 )
                 .item(
                     MenuItem::new("&Home")
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Home,
                             Modifiers {
                                 alt: true,
@@ -602,9 +602,9 @@ impl Application for HelpViewer {
             search_page,
             ListView::new()
                 .align(Align::Client)
-                .column(Column::new("Title").width(88))
-                .column(Column::new("Location").width(100))
-                .column(Column::new("Rank").width(42))
+                .column(Column::new("Title").with_width(88))
+                .column(Column::new("Location").with_width(100))
+                .column(Column::new("Rank").with_width(42))
                 .row_select(true)
                 .on_change(Msg::SearchPicked)
                 .on_activate(|_| Msg::SearchDisplay),
@@ -678,7 +678,7 @@ impl Application for HelpViewer {
                 .bounds(8, 0, 100, 60)
                 .read_only(true)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::None)
+                .with_scroll_bars(ScrollBars::None)
                 .tab_stop(false)
                 .visible(false);
             if let Some(font) = mono.clone() {
@@ -988,8 +988,8 @@ impl HelpViewer {
         let list = form.add(
             ListView::new()
                 .bounds(8, 26, 414, 214)
-                .column(Column::new("Title").width(250))
-                .column(Column::new("Location").width(155))
+                .column(Column::new("Title").with_width(250))
+                .column(Column::new("Location").with_width(155))
                 .row_select(true)
                 .on_activate(|_| Msg::TopicsDisplay),
         );

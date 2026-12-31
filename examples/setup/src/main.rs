@@ -592,7 +592,7 @@ impl Application for Setup {
             Memo::new(LICENSE)
                 .read_only(true)
                 .word_wrap(true)
-                .scroll_bars(ScrollBars::Vertical)
+                .with_scroll_bars(ScrollBars::Vertical)
                 .highlighter(license_highlighter)
                 .bounds(16, 70, w - 32, 190)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT),
@@ -1503,7 +1503,11 @@ impl Setup {
             .images(glyphs::drive_images())
             .items(items);
         for (caption, width, alignment) in columns {
-            list = list.column(Column::new(caption).width(width).alignment(alignment));
+            list = list.column(
+                Column::new(caption)
+                    .with_width(width)
+                    .with_alignment(alignment),
+            );
         }
         let list = form.add(list.bounds(12, 32, 436, 170));
         form.add(

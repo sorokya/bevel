@@ -280,7 +280,7 @@ impl Panel {
     common_widget_methods!();
 
     /// Text centered in the panel.
-    pub fn caption(mut self, caption: impl Into<String>) -> Self {
+    pub fn with_caption(mut self, caption: impl Into<String>) -> Self {
         self.caption = caption.into();
         self
     }
@@ -318,7 +318,7 @@ impl Panel {
     }
 
     /// The panel's caption.
-    pub fn get_caption(&self) -> &str {
+    pub fn caption(&self) -> &str {
         &self.caption
     }
 

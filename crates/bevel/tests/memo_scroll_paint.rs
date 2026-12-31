@@ -49,7 +49,7 @@ impl Application for App {
                 .mark_margin(24)
                 .line_numbers(true)
                 .word_wrap(true)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .bounds(8, 8, 296, 216)
                 .on_scroll(Msg::Scrolled),
         );
