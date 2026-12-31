@@ -1995,8 +1995,8 @@ mod tests {
         assert_eq!(sections[1].weight, 700);
         assert!(!sections[0].derive);
         assert!(sections[1].derive);
-        assert_eq!(sections[0].glyphs.len(), 200);
-        assert_eq!(sections[1].glyphs.len(), 4);
+        assert_eq!(sections[0].glyphs.len(), 202);
+        assert_eq!(sections[1].glyphs.len(), 21);
         for section in &sections {
             assert_eq!((section.scale, section.point_size), (1, Some(8)));
         }
@@ -2008,6 +2008,17 @@ mod tests {
         }
         for c in ['½', '¼', '¾', '©', '®'] {
             assert!(!sections[0].glyphs.iter().any(|glyph| glyph.c == c));
+        }
+        for c in [' ', '\u{a0}'] {
+            assert_eq!(
+                sections[0]
+                    .glyphs
+                    .iter()
+                    .find(|glyph| glyph.c == c)
+                    .unwrap()
+                    .advance,
+                Some(4)
+            );
         }
     }
 

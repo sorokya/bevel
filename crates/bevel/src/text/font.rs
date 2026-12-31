@@ -1097,6 +1097,7 @@ pub(crate) mod tests {
             .find(|strike| strike.point_size == 8 && strike.weight == 700 && strike.scale == 1)
             .expect("the 8 pt 1x bold strike");
         let letters: Vec<char> = ('A'..='Z').chain('a'..='z').collect();
+        let glyph_advance = |strike: &Strike, c: char| strike.glyphs.get(&c).unwrap().advance;
         let extent = |strike: &Strike, glyph: &Glyph| {
             let mut min_x = u16::MAX;
             let mut max_x = 0;
@@ -1135,6 +1136,29 @@ pub(crate) mod tests {
             }
             if !row.is_empty() {
                 println!("  {row}");
+            }
+            let space = glyph_advance(strike, ' ');
+            let nbsp = glyph_advance(strike, '\u{a0}');
+            assert_eq!(
+                space,
+                if label == "regular" { 4 } else { 5 },
+                "{label} space"
+            );
+            assert_eq!(nbsp, if label == "regular" { 4 } else { 5 }, "{label} nbsp");
+            for &c in &['ä', 'ö', 'ü', 'Ä', 'Ö', 'Ü', 'ï', 'Ï'] {
+                let glyph = strike.glyphs.get(&c).unwrap();
+                let row = (0..glyph.height)
+                    .find(|y| (0..glyph.width).any(|x| strike.coverage(glyph, x, *y) != 0))
+                    .expect("accent row");
+                let ink: Vec<u32> = (0..glyph.width)
+                    .filter(|x| strike.coverage(glyph, *x, row) != 0)
+                    .map(u32::from)
+                    .collect();
+                assert!(ink.len() >= 2, "{label} {c}: two accent dots");
+                assert!(
+                    ink.windows(2).any(|pair| pair[0] + 1 < pair[1]),
+                    "{label} {c}: accent dots do not run together ({ink:?})"
+                );
             }
             for &first in &letters {
                 let first_glyph = strike.glyphs.get(&first).unwrap();
