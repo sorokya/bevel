@@ -53,7 +53,7 @@ bevel does not generate installers, Windows manifests or platform resource files
 standard tooling for the target. To build a release binary without a console window on
 Windows, put this attribute at the top of `main.rs`:
 
-The complete program starts with `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]`.
+The complete program starts with `#![cfg_attr(all(not(debug_assertions), target_os = "windows"), windows_subsystem = "windows")]`, so release Windows builds have no console while other targets and debug builds keep it.
 
 Debug builds keep the console for logs; release builds have no console window. A Windows
 manifest, version resource or installer can be added with the usual Rust/Windows resource

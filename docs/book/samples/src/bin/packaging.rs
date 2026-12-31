@@ -1,6 +1,9 @@
 //! Window icons, the Linux application id and a release-mode Windows subsystem.
 
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(
+    all(not(debug_assertions), target_os = "windows"),
+    windows_subsystem = "windows"
+)]
 
 use bevel::{Application, Button, Image, Ui};
 
