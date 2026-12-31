@@ -501,7 +501,7 @@ fn shell_line(args: &[String], windows: bool) -> String {
 pub fn desktop_test(args: &[String]) -> Result {
     let which = args.first().map_or("all", String::as_str);
     let modes: &[(&str, &str)] = match which {
-        "window" => &[("window", "hello")],
+        "window" => &[("window", "smoke-app")],
         "popup" => &[("popup", "spike-popup")],
         "keys" => &[("keys", "gallery")],
         "themes" => &[("themes", "gallery")],
@@ -509,7 +509,7 @@ pub fn desktop_test(args: &[String]) -> Result {
         "mapper" => &[("mapper", "mapper")],
         "dock" => &[("dock", "ide")],
         "all" => &[
-            ("window", "hello"),
+            ("window", "smoke-app"),
             ("popup", "spike-popup"),
             ("keys", "gallery"),
             ("themes", "gallery"),
@@ -522,7 +522,7 @@ pub fn desktop_test(args: &[String]) -> Result {
     cargo(&[
         "build",
         "-p",
-        "hello",
+        "smoke-app",
         "-p",
         "spike-popup",
         "-p",

@@ -3,8 +3,8 @@
 //! should use the machine while it runs. Run it inside the desktop session:
 //!
 //! ```sh
-//! cargo build -p hello -p spike-popup -p desktop-drive
-//! cargo xtask gui-run -- target/debug/desktop-drive window target/debug/hello
+//! cargo build -p smoke-app -p spike-popup -p desktop-drive
+//! cargo xtask gui-run -- target/debug/desktop-drive window target/debug/smoke-app
 //! cargo xtask gui-run -- target/debug/desktop-drive popup target/debug/spike-popup
 //! cargo xtask gui-run -- target/debug/desktop-drive keys target/debug/gallery
 //! cargo xtask gui-run -- target/debug/desktop-drive themes target/debug/gallery
@@ -126,7 +126,7 @@ fn main() {
         ["dock", exe] => drive::dock(exe),
         ["list"] => drive::list(),
         _ => Err(
-            "usage: desktop-drive (window <hello> | popup <spike-popup> | keys <gallery> | themes <gallery> | explorer <explorer> | mapper <mapper> | dock <ide> | list)"
+            "usage: desktop-drive (window <smoke-app> | popup <spike-popup> | keys <gallery> | themes <gallery> | explorer <explorer> | mapper <mapper> | dock <ide> | list)"
                 .into(),
         ),
     };
@@ -760,7 +760,7 @@ mod drive {
         Ok(())
     }
 
-    /// hello: one 300×200 (logical) form with a label and an Increment button.
+    /// smoke-app: one 300×200 (logical) form with a label and an Increment button.
     pub fn window(exe: &str) -> Result {
         const WIDTH: i32 = 300;
         let mut pointer = permissions()?;

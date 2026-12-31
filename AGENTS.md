@@ -60,7 +60,8 @@ exactly to `=0.31.0-beta.5`.
   `theme-xp`/`theme-vista` in their own `Cargo.toml`.
 - `tools/` — workspace members `atlas-gen` (theme recipes → `atlas.png` + `atlas.roles.png`),
   `desktop-drive` (OS-level input on Windows/macOS), `fontgen` (`.fon`/TrueType → `.bvf`
-  strikes), `wl-input` (Wayland virtual pointer); plus `tools/linux-ui/` (Dockerfile +
+  strikes), `smoke-app` (the counter window with logging for the desktop smoke tests),
+  `wl-input` (Wayland virtual pointer); plus `tools/linux-ui/` (Dockerfile +
   `smoke.sh`), `tools/icons/make_icons.py` and `tools/merge/union_exports.py` (a patch-merge helper).
 - `xtask/` — development task runner; `cargo xtask <command>`.
 - `tests/web/` — Playwright specs (including `gallery-2x.spec.ts` and the atlas/theme tests),

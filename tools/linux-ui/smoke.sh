@@ -2,31 +2,46 @@
 # End-to-end smoke test of real windows with real (synthetic OS-level) input, run inside the
 # container from Dockerfile. Usage: smoke.sh [x11|wayland|all]
 #
-# For each desktop: start it, run the hello example as native windows, click Increment three
-# times and check that three messages reached `update`, drag the caption and check the window
-# moved, save a screenshot, then close the window with its close button and check the app
-# exits. Then run the gallery example and type into it with the OS keyboard: accelerators,
+# For each desktop: start it, run the smoke-app counter as native windows, click Increment
+# three times and check that three messages reached `update`, drag the caption and check the
+# window moved, save a screenshot, then close the window with its close button and check the
+# app exits. Then run the gallery example and type into it with the OS keyboard: accelerators,
 # text, the clipboard, Enter and Esc; then use its menus, which open popup windows: from the
 # keyboard, with the mouse, and a right-click context menu. Results go to target/linux-ui/
 # in the repository.
+#
+# BEVEL_SMOKE_ROOT (default /src), BEVEL_SMOKE_OUT (default $BEVEL_SMOKE_ROOT/target/linux-ui),
+# BEVEL_SMOKE_DISPLAY (default :99) and BEVEL_SMOKE_RUNTIME_DIR (default /tmp/xdg-$UID) redirect
+# the paths and desktop endpoints for a run outside the container.
 set -euo pipefail
 
 which=${1:-all}
-out=/src/target/linux-ui
+root=${BEVEL_SMOKE_ROOT:-/src}
+out=${BEVEL_SMOKE_OUT:-$root/target/linux-ui}
+xdisplay=${BEVEL_SMOKE_DISPLAY:-:99}
+runtime_dir=${BEVEL_SMOKE_RUNTIME_DIR:-/tmp/xdg-$UID}
+cd "$root"
 mkdir -p "$out"
+export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$root/target}
 export RUST_LOG=${RUST_LOG:-bevel::dev=debug,bevel::platform::popups=debug,bevel=info,gallery=info,explorer=info,mapper=info,ide=info,workbench=info,wgpu=warn}
+desktop=bootstrap
+
+fail() { echo "FAIL ($desktop): $*" >&2; exit 1; }
 
 echo "== building"
-cargo build --quiet --locked --package hello --package gallery --package explorer --package mapper --package ide --package workbench --package wl-input
-cargo test --quiet --locked --package bevel --package hello 2>&1 | grep -E "test result|FAILED|panicked" || true
-app=$CARGO_TARGET_DIR/debug/hello
+cargo build --quiet --locked --package smoke-app --package gallery --package explorer --package mapper --package ide --package workbench --package wl-input
+if ! cargo test --quiet --locked --package bevel --package hello >"$out/tests.log" 2>&1; then
+    grep -E "test result|FAILED|panicked|^error" "$out/tests.log" >&2 || true
+    tail -n 40 "$out/tests.log" >&2 || true
+    fail "the in-container tests failed (full log in $out/tests.log)"
+fi
+grep -E "test result|FAILED|panicked" "$out/tests.log" || true
+app=$CARGO_TARGET_DIR/debug/smoke-app
 gallery=$CARGO_TARGET_DIR/debug/gallery
 explorer=$CARGO_TARGET_DIR/debug/explorer
 mapper=$CARGO_TARGET_DIR/debug/mapper
 ide=$CARGO_TARGET_DIR/debug/ide
 workbench=$CARGO_TARGET_DIR/debug/workbench
-
-fail() { echo "FAIL ($desktop): $*" >&2; exit 1; }
 
 # Explains a failed window search. The usual cause used to be the app not running, or its
 # window existing but not being viewable (an X11 window mapped while the WM was still
@@ -342,14 +357,15 @@ mapper_drive() {
     echo "$desktop: the mapper exited at once"
 }
 
-# The hello form's metrics: 4 px border, 18 px caption + 1 px line; the Increment button is
-# at (10, 40) in the client area, 75×23. Its center relative to the window:
+# The smoke-app form's metrics: 4 px border, 18 px caption + 1 px line; the Increment button
+# is at (10, 40) in the client area, 75×23. Its center relative to the window:
 button_x=$((4 + 10 + 37)); button_y=$((4 + 19 + 40 + 11))
 
 x11() {
     desktop=x11
-    export DISPLAY=:99
-    Xvfb :99 -screen 0 1024x768x24 -nolisten tcp >"$out/xvfb.log" 2>&1 &
+    export DISPLAY=$xdisplay
+    unset WAYLAND_DISPLAY SWAYSOCK
+    Xvfb "$DISPLAY" -screen 0 1024x768x24 -nolisten tcp >"$out/xvfb.log" 2>&1 &
     wait_for xdpyinfo
     # Wait until openbox has taken the root window over, rather than sleeping a fixed time.
     # A window that maps while openbox is still initializing can have its MapRequest dropped:
@@ -502,6 +518,10 @@ x11() {
     wait_for grep -q "first frame presented" "$log"
     wid=$(find_window '^Exploring')
     timeout 10 xdotool windowactivate --sync "$wid"
+    # Keep the context menu on screen: Openbox may cascade the window low enough that the
+    # popup's lower items (New Folder) are below the 1024×768 display.
+    xdotool windowmove --sync "$wid" 0 0
+    eval "$(xdotool getwindowgeometry --shell "$wid")"
     x11_shot() { import -window root "$out/x11-explorer-$1.png"; }
     # Popup windows are titled "popup" and override-redirect. Click New Folder in the
     # popup's own coordinates (50 px in, 122 px down): a window-relative point misses when
@@ -553,9 +573,9 @@ x11() {
 
 wayland() {
     desktop=wayland
-    export XDG_RUNTIME_DIR=/tmp/xdg-$UID
+    export XDG_RUNTIME_DIR=$runtime_dir
     mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
-    cat >/tmp/sway.conf <<'CONF'
+    cat >"$out/sway.conf" <<'CONF'
 xwayland disable
 output HEADLESS-1 resolution 1024x768 position 0 0
 default_border none
@@ -564,7 +584,7 @@ for_window [title=".*"] floating enable
 seat * hide_cursor 0
 CONF
     WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
-        sway --config /tmp/sway.conf >"$out/sway.log" 2>&1 &
+        sway --config "$out/sway.conf" >"$out/sway.log" 2>&1 &
     wait_for bash -c 'ls "$XDG_RUNTIME_DIR"/wayland-* | grep -v lock'
     export WAYLAND_DISPLAY
     WAYLAND_DISPLAY=$(basename "$(ls "$XDG_RUNTIME_DIR"/wayland-* | grep -v lock | head -1)")
