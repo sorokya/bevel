@@ -1376,8 +1376,9 @@ impl<A: Application> Runner<A> {
                         .and_then(|host| host.window.winit()),
                 ) && let Some(canvas) = window.canvas()
                 {
+                    let focused = web::install_web_focus(&canvas);
                     web::install_file_drop(&canvas, self.file_slot.clone(), proxy.clone());
-                    self.web_ime = web::install_web_ime(&canvas, proxy.clone());
+                    self.web_ime = web::install_web_ime(&canvas, proxy.clone(), focused);
                     web::install_lock_keys(&canvas, self.lock_keys_slot.clone(), proxy.clone());
                     web::install_page_wheel(&canvas, self.page_wheel_slot.clone(), proxy);
                 }
