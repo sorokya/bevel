@@ -270,7 +270,8 @@ ttf options:
   --charset <name>     only include `wgl4` or `latin1` characters (default: all)
   --chars <file>       only include the code points listed in <file>
   --kern               include the face's legacy `kern` table (format 0)
-  --patch <file>       apply a 1-bit glyph patch file after rasterizing (pixel grids)
+  --patch <file>       apply a 1-bit glyph patch file after rasterizing (pixel grids
+                       and metric-only lines)
   -o, --output <path>  output .bvf file (required)
   -h, --help           show this help
 
@@ -373,6 +374,7 @@ struct PatchSection {
 /// A section header is `@<weight> <scale> [<point_size>] [derive]` (for example `@400 1 8`
 /// or `@700 1 8 derive`). Each glyph starts with a quoted character (`'0'`) or `U+XXXX`, followed by optional
 /// `advance=N`, `top=N` and `left=N` overrides, then its rows of `.` (empty) and `#` (ink).
+/// A glyph with only metric overrides and no rows adjusts the existing bitmap and metrics.
 /// Blank lines and `//` comments are ignored.
 fn parse_patch(text: &str) -> Result<Vec<PatchSection>> {
     let mut sections: Vec<PatchSection> = Vec::new();
@@ -385,14 +387,20 @@ fn parse_patch(text: &str) -> Result<Vec<PatchSection>> {
                     return Err(format!("glyph {:?} appears before a @weight section", g.c));
                 };
                 if g.rows.is_empty() {
-                    return Err(format!("glyph {:?} has no pixel rows", g.c));
-                }
-                let width = g.rows[0].chars().count();
-                if width == 0 {
-                    return Err(format!("glyph {:?} has an empty pixel row", g.c));
-                }
-                if g.rows.iter().any(|row| row.chars().count() != width) {
-                    return Err(format!("glyph {:?} has rows of different widths", g.c));
+                    if g.advance.is_none() && g.top.is_none() && g.left.is_none() {
+                        return Err(format!(
+                            "glyph {:?} has no pixel rows and no metric overrides",
+                            g.c
+                        ));
+                    }
+                } else {
+                    let width = g.rows[0].chars().count();
+                    if width == 0 {
+                        return Err(format!("glyph {:?} has an empty pixel row", g.c));
+                    }
+                    if g.rows.iter().any(|row| row.chars().count() != width) {
+                        return Err(format!("glyph {:?} has rows of different widths", g.c));
+                    }
                 }
                 if section.glyphs.iter().any(|existing| existing.c == g.c) {
                     return Err(format!("glyph {:?} is patched twice in one section", g.c));
@@ -621,7 +629,13 @@ fn apply_patches(strikes: &mut [Strike], sections: &[PatchSection]) -> Result<us
                         && candidate.scale == scale
                         && candidate.point_size.is_none_or(|size| size == point_size)
                 })
-                .flat_map(|candidate| candidate.glyphs.iter().map(|glyph| glyph.c))
+                .flat_map(|candidate| {
+                    candidate
+                        .glyphs
+                        .iter()
+                        .filter(|glyph| !glyph.rows.is_empty())
+                        .map(|glyph| glyph.c)
+                })
                 .collect();
             let target = &mut strikes[target_index];
             for glyph in &mut target.glyphs {
@@ -708,15 +722,17 @@ fn apply_glyph_overrides(strike: &mut Strike, section: &PatchSection) -> Result<
                 weight_name(strike.weight)
             ));
         };
-        let width = patch.rows[0].chars().count() as u16;
-        let height = patch.rows.len() as u16;
-        glyph.width = width;
-        glyph.height = height;
-        glyph.coverage = patch
-            .rows
-            .iter()
-            .flat_map(|row| row.chars().map(|pixel| if pixel == '#' { 255 } else { 0 }))
-            .collect();
+        if !patch.rows.is_empty() {
+            let width = patch.rows[0].chars().count() as u16;
+            let height = patch.rows.len() as u16;
+            glyph.width = width;
+            glyph.height = height;
+            glyph.coverage = patch
+                .rows
+                .iter()
+                .flat_map(|row| row.chars().map(|pixel| if pixel == '#' { 255 } else { 0 }))
+                .collect();
+        }
         if let Some(advance) = patch.advance {
             glyph.advance = advance;
         }
@@ -1990,24 +2006,73 @@ mod tests {
     fn the_classic_patch_file_parses_and_covers_both_weights() {
         let text = include_str!("../../../crates/bevel-fonts/fonts/bevel-classic-sans.patch");
         let sections = parse_patch(text).unwrap();
-        assert_eq!(sections.len(), 2);
-        assert_eq!(sections[0].weight, 400);
-        assert_eq!(sections[1].weight, 700);
-        assert!(!sections[0].derive);
-        assert!(sections[1].derive);
-        assert_eq!(sections[0].glyphs.len(), 202);
-        assert_eq!(sections[1].glyphs.len(), 21);
-        for section in &sections {
-            assert_eq!((section.scale, section.point_size), (1, Some(8)));
-        }
-        for c in ['0', '8', 'W', 'w', 'é', 'ż', 'Ł'] {
+        assert_eq!(sections.len(), 6);
+        assert_eq!(
+            (
+                sections[0].weight,
+                sections[0].scale,
+                sections[0].point_size,
+                sections[0].derive
+            ),
+            (400, 1, Some(8), false)
+        );
+        assert_eq!(
+            (
+                sections[1].weight,
+                sections[1].scale,
+                sections[1].point_size,
+                sections[1].derive
+            ),
+            (400, 1, Some(8), false)
+        );
+        assert_eq!(
+            (
+                sections[2].weight,
+                sections[2].scale,
+                sections[2].point_size,
+                sections[2].derive
+            ),
+            (700, 1, Some(8), true)
+        );
+        assert_eq!((sections[3].weight, sections[3].scale), (700, 1));
+        assert_eq!(
+            (
+                sections[4].weight,
+                sections[4].scale,
+                sections[4].glyphs.len()
+            ),
+            (400, 2, 650)
+        );
+        assert_eq!(
+            (
+                sections[5].weight,
+                sections[5].scale,
+                sections[5].glyphs.len()
+            ),
+            (700, 2, 650)
+        );
+        assert_eq!(sections[0].glyphs.len(), 229);
+        assert!(
+            sections[0]
+                .glyphs
+                .iter()
+                .all(|glyph| !glyph.rows.is_empty())
+        );
+        assert_eq!(sections[1].glyphs.len(), 293);
+        assert!(sections[1].glyphs.iter().all(|glyph| glyph.rows.is_empty()));
+        assert_eq!(sections[2].glyphs.len(), 17);
+        assert_eq!(sections[3].glyphs.len(), 293);
+        assert!(sections[3].glyphs.iter().all(|glyph| glyph.rows.is_empty()));
+        assert!(sections[4].glyphs.iter().all(|glyph| glyph.rows.is_empty()));
+        assert!(sections[5].glyphs.iter().all(|glyph| glyph.rows.is_empty()));
+        for c in [
+            '0', '8', 'K', 'W', 'S', 'x', 'w', 'é', 'ż', 'Ł', 'Ś', 'Ŵ', 'К', '½', '¼', '¾', '©',
+            '®',
+        ] {
             assert!(sections[0].glyphs.iter().any(|glyph| glyph.c == c), "{c:?}");
         }
-        for c in ['M', 'W', '@', '#'] {
-            assert!(sections[1].glyphs.iter().any(|glyph| glyph.c == c), "{c:?}");
-        }
-        for c in ['½', '¼', '¾', '©', '®'] {
-            assert!(!sections[0].glyphs.iter().any(|glyph| glyph.c == c));
+        for c in ['ä', 'ï', 'ñ', 'Ã', 'Ñ'] {
+            assert!(sections[2].glyphs.iter().any(|glyph| glyph.c == c), "{c:?}");
         }
         for c in [' ', '\u{a0}'] {
             assert_eq!(
@@ -2017,9 +2082,48 @@ mod tests {
                     .find(|glyph| glyph.c == c)
                     .unwrap()
                     .advance,
-                Some(4)
+                Some(3)
+            );
+            assert_eq!(
+                sections[4]
+                    .glyphs
+                    .iter()
+                    .find(|glyph| glyph.c == c)
+                    .unwrap()
+                    .advance,
+                Some(6)
             );
         }
+    }
+
+    #[test]
+    fn a_metric_only_patch_keeps_the_existing_bitmap_and_does_not_derive_bold() {
+        let patch =
+            parse_patch("@400 1 8\n'x' advance=7 left=-1\n@700 1 8\n'x' advance=8\n").unwrap();
+        let mut regular = tiny_strike();
+        regular.weight = 400;
+        regular.bits = 1;
+        regular.glyphs = vec![Glyph {
+            c: 'x',
+            advance: 4,
+            left: 2,
+            top: 3,
+            width: 2,
+            height: 2,
+            coverage: vec![255, 0, 0, 255],
+        }];
+        let mut bold = regular.clone();
+        bold.weight = 700;
+        let strikes = &mut [regular, bold];
+        let count = apply_patches(strikes, &patch).unwrap();
+        assert_eq!(count, 2);
+        let glyph = &strikes[0].glyphs[0];
+        assert_eq!((glyph.advance, glyph.left, glyph.top), (7, -1, 3));
+        assert_eq!((glyph.width, glyph.height), (2, 2));
+        assert_eq!(glyph.coverage, vec![255, 0, 0, 255]);
+        let bold = &strikes[1].glyphs[0];
+        assert_eq!((bold.advance, bold.left, bold.top), (8, 2, 3));
+        assert_eq!(bold.coverage, vec![255, 0, 0, 255]);
     }
 
     #[test]

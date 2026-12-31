@@ -12,6 +12,29 @@ bevel is tested in four layers, from cheapest to most realistic (DESIGN.md §16)
 CI runs the first three on every push. The reference VMs in §5 are a measurement source, not a
 CI layer: they need the owner's Windows installation media.
 
+## Guide samples and pictures
+
+The Rust samples in `docs/book` are complete programs in the workspace crate
+`docs/book/samples` (one binary per sample, plus `snippets.rs` for short excerpts). The
+chapters include them with mdBook `{{#include}}`; `cargo test --workspace` and clippy compile
+them automatically, and `mdbook build docs/book` builds the guide with no network access or
+plugins.
+
+`docs/book/src/images/` holds the README and guide pictures. They are rendered offscreen from
+the samples with `bevel::testing::Harness` at 1×, each pixel doubled into a deterministic
+palette PNG, and shown at half width in HTML; the HiDPI section of the themes chapter also
+has a native 2× pair. The same command rewrites the hello code block of both READMEs from
+`examples/hello/src/main.rs`:
+
+```sh
+cargo xtask guide-pictures             # rewrite pictures and both README hello blocks
+cargo xtask guide-pictures --check     # report out-of-date READMEs or missing/changed pictures
+```
+
+Like the snapshot tests, `--check` allows a small per-channel tolerance for GPU gradient
+rounding so the pictures pass on both a hardware GPU and software lavapipe. Review changed
+images before committing them.
+
 ## 1. In-process harness and snapshots
 
 `bevel::testing::Harness` runs an app on an in-memory virtual desktop. Simulated pointer input

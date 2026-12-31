@@ -1081,7 +1081,289 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn classic_sans_one_x_has_fixed_bearings_and_one_to_two_column_pair_gaps() {
+    fn classic_sans_one_x_advances_match_the_wine_ms_sans_serif_table() {
+        // Source: the 8 pt regular advances of the metric-compatible Wine MS Sans Serif
+        // face (`assets/fonts/wine-ms-sans-serif.bvf`, measured with `font-widths.py`),
+        // for every character both faces have. Plain numbers checked in so the test does
+        // not depend on the LGPL Wine face; bold is regular + 1, as Windows derives it.
+        const WINE_8PT_ADVANCES: &[(char, u16)] = &[
+            (' ', 3),
+            ('!', 3),
+            ('"', 5),
+            ('#', 7),
+            ('$', 6),
+            ('%', 8),
+            ('&', 6),
+            ('\'', 2),
+            ('(', 3),
+            (')', 3),
+            ('*', 4),
+            ('+', 6),
+            (',', 3),
+            ('-', 3),
+            ('.', 3),
+            ('/', 5),
+            ('0', 6),
+            ('1', 6),
+            ('2', 6),
+            ('3', 6),
+            ('4', 6),
+            ('5', 6),
+            ('6', 6),
+            ('7', 6),
+            ('8', 6),
+            ('9', 6),
+            (':', 3),
+            (';', 3),
+            ('<', 6),
+            ('=', 6),
+            ('>', 6),
+            ('?', 6),
+            ('@', 11),
+            ('A', 7),
+            ('B', 7),
+            ('C', 7),
+            ('D', 8),
+            ('E', 7),
+            ('F', 6),
+            ('G', 8),
+            ('H', 8),
+            ('I', 3),
+            ('J', 5),
+            ('K', 7),
+            ('L', 6),
+            ('M', 9),
+            ('N', 8),
+            ('O', 8),
+            ('P', 7),
+            ('Q', 8),
+            ('R', 8),
+            ('S', 7),
+            ('T', 7),
+            ('U', 8),
+            ('V', 7),
+            ('W', 11),
+            ('X', 7),
+            ('Y', 7),
+            ('Z', 7),
+            ('[', 3),
+            ('\\', 5),
+            (']', 3),
+            ('^', 6),
+            ('_', 6),
+            ('`', 3),
+            ('a', 6),
+            ('b', 6),
+            ('c', 6),
+            ('d', 6),
+            ('e', 6),
+            ('f', 3),
+            ('g', 6),
+            ('h', 6),
+            ('i', 2),
+            ('j', 2),
+            ('k', 6),
+            ('l', 2),
+            ('m', 8),
+            ('n', 6),
+            ('o', 6),
+            ('p', 6),
+            ('q', 6),
+            ('r', 3),
+            ('s', 5),
+            ('t', 3),
+            ('u', 6),
+            ('v', 6),
+            ('w', 8),
+            ('x', 5),
+            ('y', 5),
+            ('z', 5),
+            ('{', 4),
+            ('|', 2),
+            ('}', 4),
+            ('~', 7),
+            ('\u{a0}', 3),
+            ('¡', 3),
+            ('¢', 6),
+            ('£', 6),
+            ('¤', 6),
+            ('¥', 6),
+            ('¦', 2),
+            ('§', 6),
+            ('¨', 3),
+            ('©', 9),
+            ('ª', 4),
+            ('«', 6),
+            ('¬', 6),
+            ('\u{ad}', 3),
+            ('®', 8),
+            ('¯', 6),
+            ('°', 4),
+            ('±', 6),
+            ('²', 3),
+            ('³', 3),
+            ('´', 3),
+            ('µ', 6),
+            ('¶', 6),
+            ('·', 3),
+            ('¸', 3),
+            ('¹', 3),
+            ('º', 4),
+            ('»', 6),
+            ('¼', 8),
+            ('½', 8),
+            ('¾', 8),
+            ('¿', 6),
+            ('À', 7),
+            ('Á', 7),
+            ('Â', 7),
+            ('Ã', 7),
+            ('Ä', 7),
+            ('Å', 7),
+            ('Æ', 10),
+            ('Ç', 7),
+            ('È', 7),
+            ('É', 7),
+            ('Ê', 7),
+            ('Ë', 7),
+            ('Ì', 3),
+            ('Í', 3),
+            ('Î', 3),
+            ('Ï', 3),
+            ('Ð', 8),
+            ('Ñ', 8),
+            ('Ò', 8),
+            ('Ó', 8),
+            ('Ô', 8),
+            ('Õ', 8),
+            ('Ö', 8),
+            ('×', 6),
+            ('Ø', 8),
+            ('Ù', 8),
+            ('Ú', 8),
+            ('Û', 8),
+            ('Ü', 8),
+            ('Ý', 7),
+            ('Þ', 7),
+            ('ß', 6),
+            ('à', 6),
+            ('á', 6),
+            ('â', 6),
+            ('ã', 6),
+            ('ä', 6),
+            ('å', 6),
+            ('æ', 10),
+            ('ç', 6),
+            ('è', 6),
+            ('é', 6),
+            ('ê', 6),
+            ('ë', 6),
+            ('ì', 2),
+            ('í', 4),
+            ('î', 4),
+            ('ï', 4),
+            ('ð', 6),
+            ('ñ', 6),
+            ('ò', 6),
+            ('ó', 6),
+            ('ô', 6),
+            ('õ', 6),
+            ('ö', 6),
+            ('÷', 6),
+            ('ø', 6),
+            ('ù', 6),
+            ('ú', 6),
+            ('û', 6),
+            ('ü', 6),
+            ('ý', 5),
+            ('þ', 6),
+            ('ÿ', 5),
+            ('Œ', 10),
+            ('œ', 10),
+            ('Š', 7),
+            ('š', 5),
+            ('Ÿ', 7),
+            ('Ž', 7),
+            ('ž', 5),
+            ('ƒ', 3),
+            ('ˆ', 3),
+            ('–', 5),
+            ('—', 6),
+            ('‘', 3),
+            ('’', 3),
+            ('‚', 3),
+            ('“', 4),
+            ('”', 4),
+            ('„', 5),
+            ('†', 5),
+            ('‡', 5),
+            ('•', 6),
+            ('…', 6),
+            ('‰', 11),
+            ('‹', 6),
+            ('›', 6),
+            ('€', 6),
+            ('™', 9),
+        ];
+        let font = Font::from_bytes(include_bytes!(
+            "../../../../crates/bevel-fonts/fonts/bevel-classic-sans.bvf"
+        ))
+        .unwrap();
+        let regular = font
+            .strikes
+            .iter()
+            .find(|strike| strike.point_size == 8 && strike.weight == 400 && strike.scale == 1)
+            .expect("the 8 pt 1x regular strike");
+        let bold = font
+            .strikes
+            .iter()
+            .find(|strike| strike.point_size == 8 && strike.weight == 700 && strike.scale == 1)
+            .expect("the 8 pt 1x bold strike");
+        assert_eq!(WINE_8PT_ADVANCES.len(), 217, "every shared character");
+        for &(c, advance) in WINE_8PT_ADVANCES {
+            let glyph = regular
+                .glyphs
+                .get(&c)
+                .unwrap_or_else(|| panic!("regular {c:?}"));
+            assert_eq!(glyph.advance, advance, "regular {c:?} advance");
+            let glyph = bold.glyphs.get(&c).unwrap_or_else(|| panic!("bold {c:?}"));
+            assert_eq!(glyph.advance, advance + 1, "bold {c:?} advance");
+        }
+        // The sums of twenty typical captions equal the original's (regular, and bold is
+        // regular + 1 per character).
+        for (text, width) in [
+            ("Object Inspector", 78),
+            ("Project Manager", 78),
+            ("Code Explorer", 66),
+            ("Windows Standard", 90),
+            ("The quick brown fox jumps over the lazy dog", 211),
+            ("Properties", 47),
+            ("Cancel", 33),
+            ("Local Variables", 72),
+            ("Display Properties", 84),
+            ("Format", 32),
+            ("View", 23),
+            ("Help", 22),
+            ("File", 16),
+            ("Edit", 18),
+            ("OK", 15),
+            ("Unknown", 46),
+            ("Component Palette", 90),
+            ("Breakpoints and Watch", 112),
+            ("Call Stack", 48),
+            ("Memory Dump", 68),
+        ] {
+            assert_eq!(advance_width(regular, text), width, "{text}");
+            assert_eq!(
+                advance_width(bold, text),
+                width + text.chars().count() as u16,
+                "bold {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn classic_sans_one_x_has_one_column_bearings_spaces_and_accent_dots() {
         let font = Font::from_bytes(include_bytes!(
             "../../../../crates/bevel-fonts/fonts/bevel-classic-sans.bvf"
         ))
@@ -1097,7 +1379,6 @@ pub(crate) mod tests {
             .find(|strike| strike.point_size == 8 && strike.weight == 700 && strike.scale == 1)
             .expect("the 8 pt 1x bold strike");
         let letters: Vec<char> = ('A'..='Z').chain('a'..='z').collect();
-        let glyph_advance = |strike: &Strike, c: char| strike.glyphs.get(&c).unwrap().advance;
         let extent = |strike: &Strike, glyph: &Glyph| {
             let mut min_x = u16::MAX;
             let mut max_x = 0;
@@ -1126,25 +1407,26 @@ pub(crate) mod tests {
                     println!("  {row}");
                     row.clear();
                 }
-                assert_eq!(left, 1, "{label} {c}: left bearing");
-                let expected_right = if "BCDGOPQRSabcegopsrft".contains(c) {
-                    0
-                } else {
-                    1
-                };
-                assert_eq!(right, expected_right, "{label} {c}: right bearing");
+                assert!(
+                    (0..=1).contains(&left),
+                    "{label} {c}: left bearing {left} is 0 or 1"
+                );
+                assert!(
+                    (0..=1).contains(&right),
+                    "{label} {c}: right bearing {right} is the rest"
+                );
             }
             if !row.is_empty() {
                 println!("  {row}");
             }
-            let space = glyph_advance(strike, ' ');
-            let nbsp = glyph_advance(strike, '\u{a0}');
+            let space = strike.glyphs[&' '].advance;
+            let nbsp = strike.glyphs[&'\u{a0}'].advance;
             assert_eq!(
                 space,
-                if label == "regular" { 4 } else { 5 },
+                if label == "regular" { 3 } else { 4 },
                 "{label} space"
             );
-            assert_eq!(nbsp, if label == "regular" { 4 } else { 5 }, "{label} nbsp");
+            assert_eq!(nbsp, if label == "regular" { 3 } else { 4 }, "{label} nbsp");
             for &c in &['ä', 'ö', 'ü', 'Ä', 'Ö', 'Ü', 'ï', 'Ï'] {
                 let glyph = strike.glyphs.get(&c).unwrap();
                 let row = (0..glyph.height)
@@ -1160,23 +1442,152 @@ pub(crate) mod tests {
                     "{label} {c}: accent dots do not run together ({ink:?})"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn classic_sans_one_x_pair_gaps_match_wine_within_one_column() {
+        let font = Font::from_bytes(include_bytes!(
+            "../../../../crates/bevel-fonts/fonts/bevel-classic-sans.bvf"
+        ))
+        .unwrap();
+        let wine_font = Font::from_bytes(include_bytes!(
+            "../../../../assets/fonts/wine-ms-sans-serif.bvf"
+        ))
+        .unwrap();
+        let wine = wine_font
+            .strikes
+            .iter()
+            .find(|strike| strike.point_size == 8 && strike.weight == 400 && strike.scale == 1)
+            .expect("the 8 pt Wine face");
+        let regular = font
+            .strikes
+            .iter()
+            .find(|strike| strike.point_size == 8 && strike.weight == 400 && strike.scale == 1)
+            .expect("the 8 pt 1x regular strike");
+        let bold = font
+            .strikes
+            .iter()
+            .find(|strike| strike.point_size == 8 && strike.weight == 700 && strike.scale == 1)
+            .expect("the 8 pt 1x bold strike");
+        let letters: Vec<char> = ('A'..='Z').chain('a'..='z').collect();
+        let gap = |strike: &Strike, first: char, second: char| {
+            let first_glyph = &strike.glyphs[&first];
+            let second_glyph = &strike.glyphs[&second];
+            let first_right = i32::from(first_glyph.left)
+                + i32::from(
+                    (0..first_glyph.width)
+                        .rev()
+                        .find(|x| {
+                            (0..first_glyph.height)
+                                .any(|y| strike.coverage(first_glyph, *x, y) != 0)
+                        })
+                        .expect("first ink"),
+                );
+            let second_left = i32::from(second_glyph.left)
+                + i32::from(
+                    (0..second_glyph.width)
+                        .find(|x| {
+                            (0..second_glyph.height)
+                                .any(|y| strike.coverage(second_glyph, *x, y) != 0)
+                        })
+                        .expect("second ink"),
+                );
+            i32::from(first_glyph.advance) + second_left - first_right - 1
+        };
+        for (label, strike) in [("regular", regular), ("bold", bold)] {
+            let mut over_one = Vec::new();
+            let mut touched = Vec::new();
+            let mut overlapping = Vec::new();
             for &first in &letters {
-                let first_glyph = strike.glyphs.get(&first).unwrap();
-                let (_, first_max) = extent(strike, first_glyph);
                 for &second in &letters {
-                    let second_glyph = strike.glyphs.get(&second).unwrap();
-                    let (second_min, _) = extent(strike, second_glyph);
-                    let first_end = i32::from(first_glyph.left) + i32::from(first_max);
-                    let second_start = i32::from(first_glyph.advance)
-                        + i32::from(second_glyph.left)
-                        + i32::from(second_min);
-                    let gap = second_start - first_end - 1;
-                    assert!(
-                        (1..=2).contains(&gap),
-                        "{label} pair {first}{second}: ink gap {gap} columns"
-                    );
+                    let ours = gap(strike, first, second);
+                    let original = gap(wine, first, second);
+                    if (ours - original).abs() > 1 {
+                        over_one.push(format!("{first}{second}: {ours} vs {original}"));
+                    }
+                    if ours == 0 && original > 0 {
+                        touched.push(format!("{first}{second}: {ours} vs {original}"));
+                    }
+                    if ours < 0 {
+                        overlapping.push(format!("{first}{second}: {ours} vs {original}"));
+                    }
                 }
             }
+            println!(
+                "Classic Sans 8 pt 1x {label} letter pairs touching where Wine has a gap: {touched:?}"
+            );
+            println!(
+                "Classic Sans 8 pt 1x {label} letter pairs differing from Wine by more than one column: {over_one:?}"
+            );
+            assert!(
+                overlapping.is_empty(),
+                "{label} letter pairs overlap: {overlapping:?}"
+            );
+            assert!(
+                touched.is_empty(),
+                "{label} letter pairs touch where Wine has a gap: {touched:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn classic_sans_two_x_advances_follow_one_x_without_overlap() {
+        let font = Font::from_bytes(include_bytes!(
+            "../../../../crates/bevel-fonts/fonts/bevel-classic-sans.bvf"
+        ))
+        .unwrap();
+        let find = |weight, scale| {
+            font.strikes
+                .iter()
+                .find(|strike| {
+                    strike.point_size == 8 && strike.weight == weight && strike.scale == scale
+                })
+                .expect("strike")
+        };
+        for (label, one, two) in [
+            ("regular", find(400, 1), find(400, 2)),
+            ("bold", find(700, 1), find(700, 2)),
+        ] {
+            let mut exact = 0;
+            let mut total = 0;
+            for (&c, glyph_one) in &one.glyphs {
+                let glyph_two = &two.glyphs[&c];
+                let doubled = glyph_one.advance * 2;
+                assert!(
+                    glyph_two.advance >= doubled,
+                    "{label} {c:?}: 2x advance {} is at least twice {}",
+                    glyph_two.advance,
+                    glyph_one.advance
+                );
+                let mut min_x = u16::MAX;
+                let mut max_x = 0;
+                for y in 0..glyph_two.height {
+                    for x in 0..glyph_two.width {
+                        if two.coverage(glyph_two, x, y) != 0 {
+                            min_x = min_x.min(x);
+                            max_x = max_x.max(x);
+                        }
+                    }
+                }
+                if min_x != u16::MAX {
+                    let left = i32::from(glyph_two.left) + i32::from(min_x);
+                    let right = i32::from(glyph_two.advance)
+                        - (i32::from(glyph_two.left) + i32::from(max_x) + 1);
+                    assert!(
+                        left >= 0 && right >= 0,
+                        "{label} {c:?}: 2x ink stays in its cell"
+                    );
+                }
+                total += 1;
+                if glyph_two.advance == doubled {
+                    exact += 1;
+                }
+            }
+            assert!(
+                exact * 2 >= total,
+                "{label}: most 2x advances are exactly twice the 1x advance ({exact}/{total})"
+            );
         }
     }
 

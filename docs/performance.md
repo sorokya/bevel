@@ -380,7 +380,7 @@ at 17 ms debug (about 4.3 ms per keystroke).
 
 `bevel` now has a default `bundled-fonts` feature that depends on the separate
 `bevel-fonts` crate. It embeds only the faces needed by the compiled-in themes: the free
-`bevel Classic Sans` (Liberation Sans, 8 pt 1-bit, 97,384 bytes) and `bevel Mono` (199,359
+`bevel Classic Sans` (Liberation Sans, 8 pt 1-bit, 97,262 bytes) and `bevel Mono` (199,359
 bytes) for the default Classic-only build; `bevel-xp-sans.bvf` + `bevel-caption-sans.bvf`
 only with `theme-xp`; `bevel-vista-sans.bvf` + `bevel-ui-sans.bvf` + `bevel-mono-smooth.bvf`
 only with `theme-vista`. The Wine face stays in `assets/fonts/` for bevel's own rendering
@@ -396,7 +396,7 @@ tests and is never linked by `bevel-fonts`.
 | wasm-bindgen JS glue | 163.4 KiB (24.3 gz) | 161.7 KiB (24.1 gz) | −1.7 KiB, −0.2 gz |
 
 The native drop is the XP/Vista theme data (`hello` is now a default-feature Classic app);
-the WASM growth is the 97,384-byte Classic face plus the 199,359-byte mono face replacing the
+the WASM growth is the 97,262-byte Classic face plus the 199,359-byte mono face replacing the
 26,555-byte Wine face that the old example embedded. `grep -a` on both the release native
 binary and `hello_bg.wasm` finds `bevel Classic Sans` and `bevel Mono` and none of `bevel XP
 Sans`, `bevel Caption Sans`, `bevel Vista UI Sans`, `bevel UI Sans`, `bevel Mono Smooth` or

@@ -35,6 +35,9 @@ commands:
           serve target/site on http://127.0.0.1:<port>/ (builds it first if needed)
   site publish
           build, then write target/site as one commit on the local gh-pages branch
+  guide-pictures [--check]
+          render the README and guide pictures from the book samples into
+          docs/book/src/images/ (--check reports out-of-date pictures)
   measure run hello, explorer, mapper and the baselines (release builds) and report startup,
           idle memory and idle CPU, and the CPU and frame rate of the mapper's animation
           (docs/performance.md); --example <names> measures those examples instead, and
@@ -190,6 +193,27 @@ fn run() -> Result {
         }
         Some("size") => size(&Options::parse(args)?)?,
         Some("check-links") => links::check(&workspace_root())?,
+        Some("guide-pictures") => {
+            let extra: Vec<String> = args.collect();
+            let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+            let mut command = Command::new(cargo);
+            command
+                .args([
+                    "run",
+                    "-q",
+                    "-p",
+                    "book-samples",
+                    "--bin",
+                    "guide-pictures",
+                    "--",
+                ])
+                .args(&extra)
+                .current_dir(workspace_root());
+            let status = command.status()?;
+            if !status.success() {
+                return Err(format!("`guide-pictures` failed with {status}").into());
+            }
+        }
         Some("measure") => measure(&Options::parse(args)?)?,
         Some("site") => site::run(&mut args)?,
         Some("linux-ui") => testing::linux_ui(&args.collect::<Vec<_>>())?,

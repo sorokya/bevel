@@ -194,9 +194,9 @@ pub struct Base {
     pub(crate) font: Option<Font>,
     /// The point size for [`font`](Self::font); `None` keeps the theme's UI size.
     pub(crate) font_size: Option<u16>,
-    /// Whether this widget prefers a monospace face when `font` is unset (a document or
-    /// editor `Memo`). With `bundled-fonts` and no app font it selects the bundled mono
-    /// role; an app-supplied font keeps the normal inheritance.
+    /// Whether this widget prefers the bundled fixed-width face when `font` is unset
+    /// (`Memo::monospace`). With `bundled-fonts` and no app font it selects the bundled mono
+    /// role at 10 pt; an app-supplied font keeps the normal inheritance.
     pub(crate) monospace: bool,
     /// The tooltip text shown after the pointer rests on the widget (`TTM`'s tool text).
     pub(crate) hint: String,

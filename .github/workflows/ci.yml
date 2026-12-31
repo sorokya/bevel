@@ -44,11 +44,24 @@ jobs:
       - name: Check Markdown links
         if: runner.os == 'Linux'
         run: cargo xtask check-links
+      - name: Build the guide
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          archive=mdbook-v0.5.4-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSLO "https://github.com/rust-lang/mdBook/releases/download/v0.5.4/${archive}"
+          echo "3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7  ${archive}" | sha256sum -c -
+          mkdir -p target/bin
+          tar xzf "${archive}" -C target/bin
+          rm -f "${archive}"
+          target/bin/mdbook build docs/book
       - name: Clippy (workspace)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests (workspace)
         if: ${{ !cancelled() }}
         run: cargo test --workspace --locked --no-fail-fast
+      - name: Check guide pictures and READMEs
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: cargo xtask guide-pictures --check
       - name: Tests (macOS rules on Linux)
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         env:

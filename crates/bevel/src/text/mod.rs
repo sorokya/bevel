@@ -352,27 +352,34 @@ impl TextPainter<'_> {
         let scale = u8::try_from(ui_scale.min(2)).unwrap_or(1);
         let (index, synthetic_bold) = select_strike(font, style, scale);
         let strike = &font.strikes[index];
-        // The pen and every glyph metric start in strike pixels and are converted to device
-        // pixels. With a 1× strike at 2× that doubles each bitmap; with a 2× strike it places
-        // every glyph on its own device pixels.
-        let extra = i32::from(synthetic_bold);
+        // Pen positions and the returned width come from the same logical 96 DPI strike
+        // that `measure` uses, so a 2x strike's different hinted advances cannot make the
+        // drawn run wider or narrower than the layout rectangle. The glyph bitmaps still
+        // come from the 2x strike when one exists.
+        let (metric_index, synthetic_metric) = select_strike(font, style, 1);
+        let metric_strike = &font.strikes[metric_index];
+        let metric_extra = i32::from(synthetic_metric);
         let (origin_x, origin_y) = (origin.x * ui_scale, origin.y * ui_scale);
         let strike_scale = i32::from(strike.scale);
         let mut pen = 0;
         let mut previous = None;
         for (i, c) in text.chars().enumerate() {
-            let Some((c, glyph)) = strike.glyph_or_fallback(c) else {
+            let Some((mc, mglyph)) = metric_strike.glyph_or_fallback(c) else {
                 continue;
             };
             if let Some(previous) = previous {
-                pen += i32::from(strike.kerning(previous, c));
+                pen += i32::from(metric_strike.logical_kerning(previous, mc));
             }
-            let advance = i32::from(glyph.advance) + extra;
-            if let Some(region) =
-                self.cache
-                    .get(self.atlas, font, index, c, synthetic_bold, style.italic)
+            let logical_advance = i32::from(metric_strike.logical_advance(mglyph));
+            let advance = logical_advance + metric_extra;
+            if let Some((_, glyph)) = strike.glyph_or_fallback(c)
+                && let Some(region) =
+                    self.cache
+                        .get(self.atlas, font, index, c, synthetic_bold, style.italic)
             {
-                let x = origin_x + convert(pen + i32::from(glyph.left), ui_scale, strike_scale);
+                let x = origin_x
+                    + pen * ui_scale
+                    + convert(i32::from(glyph.left), ui_scale, strike_scale);
                 let y = origin_y + convert(i32::from(glyph.top), ui_scale, strike_scale);
                 let dest = Rect::new(
                     x,
@@ -386,17 +393,17 @@ impl TextPainter<'_> {
                 let y =
                     origin_y + convert(i32::from(strike.ascent), ui_scale, strike_scale) + ui_scale;
                 let dest = Rect::new(
-                    origin_x + convert(pen, ui_scale, strike_scale),
+                    origin_x + pen * ui_scale,
                     y,
-                    convert(advance - extra, ui_scale, strike_scale),
+                    logical_advance * ui_scale,
                     ui_scale,
                 );
                 self.list.fill_rect_device(dest, color);
             }
             pen += advance;
-            previous = Some(c);
+            previous = Some(mc);
         }
-        convert(pen, 1, strike_scale)
+        pen
     }
 
     /// Draws `text` turned by `rotation` with the block's top-left corner at `origin`.
@@ -424,40 +431,43 @@ impl TextPainter<'_> {
         let scale = u8::try_from(ui_scale.min(2)).unwrap_or(1);
         let (index, synthetic_bold) = select_strike(font, style, scale);
         let strike = &font.strikes[index];
-        let extra = i32::from(synthetic_bold);
+        let (metric_index, synthetic_metric) = select_strike(font, style, 1);
+        let metric_strike = &font.strikes[metric_index];
+        let metric_extra = i32::from(synthetic_metric);
         let (origin_x, origin_y) = (origin.x * ui_scale, origin.y * ui_scale);
         let strike_scale = i32::from(strike.scale);
-        // The rotated block's thickness is one text line; its length is the run width.
-        // Measure the run first: a counter-clockwise turn lays it out from the far end.
+        // The rotated block's thickness is one text line; its length is the run width in
+        // the same logical strike metrics that layout used.
         let mut run = 0;
         let mut previous = None;
         for c in text.chars() {
-            let Some((c, glyph)) = strike.glyph_or_fallback(c) else {
+            let Some((mc, mglyph)) = metric_strike.glyph_or_fallback(c) else {
                 continue;
             };
             if let Some(previous) = previous {
-                run += i32::from(strike.kerning(previous, c));
+                run += i32::from(metric_strike.logical_kerning(previous, mc));
             }
-            run += i32::from(glyph.advance) + extra;
-            previous = Some(c);
+            run += i32::from(metric_strike.logical_advance(mglyph)) + metric_extra;
+            previous = Some(mc);
         }
-        let thickness = convert(i32::from(strike.logical_height()), ui_scale, strike_scale);
-        let run_device = convert(run, ui_scale, strike_scale);
+        let thickness = i32::from(metric_strike.logical_height()) * ui_scale;
+        let run_device = run * ui_scale;
         let mut pen = 0;
         let mut previous = None;
         for c in text.chars() {
-            let Some((c, glyph)) = strike.glyph_or_fallback(c) else {
+            let Some((mc, mglyph)) = metric_strike.glyph_or_fallback(c) else {
                 continue;
             };
             if let Some(previous) = previous {
-                pen += i32::from(strike.kerning(previous, c));
+                pen += i32::from(metric_strike.logical_kerning(previous, mc));
             }
-            let advance = i32::from(glyph.advance) + extra;
-            if let Some(region) =
-                self.cache
-                    .get(self.atlas, font, index, c, synthetic_bold, style.italic)
+            let advance = i32::from(metric_strike.logical_advance(mglyph)) + metric_extra;
+            if let Some((_, glyph)) = strike.glyph_or_fallback(c)
+                && let Some(region) =
+                    self.cache
+                        .get(self.atlas, font, index, c, synthetic_bold, style.italic)
             {
-                let x = convert(pen + i32::from(glyph.left), ui_scale, strike_scale);
+                let x = pen * ui_scale + convert(i32::from(glyph.left), ui_scale, strike_scale);
                 let y = convert(i32::from(glyph.top), ui_scale, strike_scale);
                 let width = convert(region.width, ui_scale, strike_scale).max(1);
                 let height = convert(region.height, ui_scale, strike_scale).max(1);
@@ -482,9 +492,9 @@ impl TextPainter<'_> {
                     .image_device_rotated(dest, region, color, rotation);
             }
             pen += advance;
-            previous = Some(c);
+            previous = Some(mc);
         }
-        convert(run, 1, strike_scale)
+        run
     }
 }
 
@@ -1075,6 +1085,58 @@ mod tests {
         // Origin (10,5), block thickness 4, glyph left 2, top 1, 3×2 bitmap: the quad is
         // 2 wide and 3 tall at (11,7), so the run grows downward and the glyph is turned.
         assert_eq!(positions, [(11, 7), (13, 7), (13, 10), (11, 10)]);
+    }
+
+    #[test]
+    fn two_times_draw_uses_logical_advances_matching_measure() {
+        let font = v2_font(&[
+            font::tests::TestStrike::new(8, 1, 400, 4, 3).bitmap('A', 3, 1, 1, 2, 2, &[255; 4]),
+            font::tests::TestStrike::new(8, 2, 400, 8, 6).bitmap('A', 8, 2, 2, 4, 4, &[255; 16]),
+        ]);
+        assert_eq!(
+            measure(Some(&font), "AA", TextStyle::default()),
+            Size::new(6, 4)
+        );
+        let (mut list, mut atlas, mut cache) =
+            (DrawList::new(), Atlas::new(), GlyphCache::default());
+        list.reset(2);
+        let mut painter = TextPainter {
+            list: &mut list,
+            atlas: &mut atlas,
+            cache: &mut cache,
+            font: Some(&font),
+            fonts: TextFonts::uniform(Some(&font)),
+        };
+        let width = painter.draw(
+            Point::new(0, 0),
+            "AA",
+            Color::rgb(0),
+            TextStyle::default(),
+            None,
+        );
+        assert_eq!(width, 6, "the drawn width matches the logical measure");
+        let min_x = painter
+            .list
+            .vertices
+            .iter()
+            .map(|v| v.position[0] as i32)
+            .min()
+            .unwrap();
+        let max_x = painter
+            .list
+            .vertices
+            .iter()
+            .map(|v| v.position[0] as i32)
+            .max()
+            .unwrap();
+        assert!(
+            min_x == 2,
+            "first glyph starts at its left bearing: {min_x}"
+        );
+        assert!(
+            max_x <= 4 + 6 + 2,
+            "the run stays inside the measured width: {max_x}"
+        );
     }
 
     #[test]

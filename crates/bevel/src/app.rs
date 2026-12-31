@@ -1087,7 +1087,7 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// The bundled fixed-width face when the app set no fonts, or `None` when the app
-    /// supplies its own fonts or the feature is off (today's Memo fallback).
+    /// supplies its own fonts or the feature is off (the `Memo::monospace` face).
     pub(crate) fn default_mono_font(&self) -> Option<&'static Font> {
         #[cfg(feature = "bundled-fonts")]
         {
@@ -1099,7 +1099,7 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// The face and point-size override a widget's `base` draws with. An explicit widget
-    /// font wins; a `Memo` with no explicit face gets the bundled monospace face at 10 pt
+    /// font wins; a `Memo` with `monospace` enabled gets the bundled monospace face at 10 pt
     /// when the app set no fonts.
     pub(crate) fn widget_font<'b>(
         &self,
@@ -5289,8 +5289,14 @@ mod tests {
 
     #[cfg(feature = "bundled-fonts")]
     #[test]
-    fn bundled_mono_is_the_default_memo_face_until_the_app_sets_a_font() {
+    fn bundled_mono_is_opt_in_for_a_memo_until_the_app_sets_a_font() {
         use crate::widget::Base;
+
+        let ui_default = Ui::<()>::new(None);
+        let plain = Base::default();
+        let (font, size) = ui_default.widget_font(&plain);
+        assert!(font.is_none(), "a plain memo uses the UI face");
+        assert_eq!(size, None);
 
         let base = Base {
             monospace: true,
@@ -5300,6 +5306,15 @@ mod tests {
         let (font, size) = ui.widget_font(&base);
         assert_eq!(font.unwrap().name(), "bevel Mono");
         assert_eq!(size, Some(crate::app::MONO_POINT_SIZE));
+
+        let own = Base {
+            font: Some(crate::text::tiny_font()),
+            font_size: Some(9),
+            ..base.clone()
+        };
+        let (font, size) = ui.widget_font(&own);
+        assert_eq!(font.unwrap().name(), "Tiny");
+        assert_eq!(size, Some(9), "an explicit widget font wins over monospace");
 
         ui.set_font(crate::text::tiny_font());
         let (font, size) = ui.widget_font(&base);
