@@ -574,6 +574,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "book-samples"
+version = "0.0.0"
+dependencies = [
+ "bevel",
+ "flate2",
+]
+
+[[package]]
 name = "borsh"
 version = "1.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
