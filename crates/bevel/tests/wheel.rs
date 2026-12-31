@@ -142,7 +142,7 @@ fn one_notch_scrolls_three_lines_in_every_scrolling_widget() {
     let point = point_in(h.widget_rect(scroll_box).unwrap());
     h.wheel(point, -1);
     assert_eq!(
-        h.ui()[scroll_box].position().y,
+        h.ui()[scroll_box].scroll_position().y,
         24,
         "ScrollBox: one notch is 3 lines of 8 px"
     );
@@ -168,7 +168,7 @@ fn lines_per_notch_setting_controls_every_widget() {
     let point = point_in(h.widget_rect(scroll_box).unwrap());
     h.wheel(point, -1);
     assert_eq!(
-        h.ui()[scroll_box].position().y,
+        h.ui()[scroll_box].scroll_position().y,
         40,
         "ScrollBox follows the setting"
     );
@@ -239,7 +239,7 @@ fn many_small_high_resolution_deltas_sum_to_one_notch() {
         h.wheel_notches(point, -0.1);
     }
     assert_eq!(
-        h.ui()[scroll_box].position().y,
+        h.ui()[scroll_box].scroll_position().y,
         24,
         "ScrollBox accumulates fractions"
     );
@@ -305,7 +305,11 @@ fn fast_repeated_notches_are_not_lost() {
     let scroll_box = h.app().scroll_box;
     let point = point_in(h.widget_rect(scroll_box).unwrap());
     h.wheel(point, -3);
-    assert_eq!(h.ui()[scroll_box].position().y, 72, "a three-notch event");
+    assert_eq!(
+        h.ui()[scroll_box].scroll_position().y,
+        72,
+        "a three-notch event"
+    );
 }
 
 #[test]
@@ -315,17 +319,17 @@ fn horizontal_wheel_uses_the_same_lines_per_notch() {
     let point = point_in(h.widget_rect(scroll_box).unwrap());
     h.hwheel(point, 1);
     assert_eq!(
-        h.ui()[scroll_box].position().x,
+        h.ui()[scroll_box].scroll_position().x,
         24,
         "one notch is 3 lines of 8 px"
     );
     h.hwheel(point, -1);
-    assert_eq!(h.ui()[scroll_box].position().x, 0);
+    assert_eq!(h.ui()[scroll_box].scroll_position().x, 0);
 
     h.ui().set_wheel_lines(5);
     h.hwheel(point, 1);
     assert_eq!(
-        h.ui()[scroll_box].position().x,
+        h.ui()[scroll_box].scroll_position().x,
         40,
         "the setting applies sideways too"
     );

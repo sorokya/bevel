@@ -340,17 +340,17 @@ fn the_scroll_box_scrolls_its_children() {
     let before = h.widget_rect(h.app().last).unwrap();
     let r = h.widget_rect(scroll).unwrap();
     h.wheel(Point::new(r.x + 50, r.y + 50), -2);
-    assert_eq!(h.ui()[scroll].position(), Point::new(0, 48));
+    assert_eq!(h.ui()[scroll].scroll_position(), Point::new(0, 48));
     let after = h.widget_rect(h.app().last).unwrap();
     assert_eq!(after.y, before.y - 48);
     // The horizontal wheel (a tilt wheel or a sideways swipe) scrolls sideways.
     h.hwheel(Point::new(r.x + 50, r.y + 50), 1);
-    assert_eq!(h.ui()[scroll].position(), Point::new(24, 48));
+    assert_eq!(h.ui()[scroll].scroll_position(), Point::new(24, 48));
     h.hwheel(Point::new(r.x + 50, r.y + 50), -1);
-    assert_eq!(h.ui()[scroll].position(), Point::new(0, 48));
-    h.ui()[scroll].scroll_to(Point::new(1000, 1000));
+    assert_eq!(h.ui()[scroll].scroll_position(), Point::new(0, 48));
+    h.ui()[scroll].set_scroll_position(Point::new(1000, 1000));
     h.render();
-    let end = h.ui()[scroll].position();
+    let end = h.ui()[scroll].scroll_position();
     // At the end, the content's bottom-right is at the client area's: the last button's
     // right edge, and 4 px below its bottom, the last panel's.
     let last = h.widget_rect(h.app().last).unwrap();
@@ -376,6 +376,6 @@ fn focusing_a_child_scrolls_it_into_view() {
     h.press_key(Key::Tab, Modifiers::NONE);
     h.press_key(Key::Tab, Modifiers::NONE);
     h.render();
-    let first = h.ui()[scroll].position();
+    let first = h.ui()[scroll].scroll_position();
     assert!(first.y < 40, "{first:?}");
 }

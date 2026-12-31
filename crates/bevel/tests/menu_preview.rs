@@ -11,7 +11,7 @@ use bevel::{
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
 struct Preview {
-    preview: Handle<MenuBarPreview<()>>,
+    preview: Handle<MenuBarPreview>,
 }
 
 fn menu(caption: &str) -> Menu<()> {

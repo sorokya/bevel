@@ -398,10 +398,10 @@ fn a_large_form_scrolls_in_a_scroll_box_and_clicks_still_hit() {
     let mut h = Harness::<ScrollDesign>::new(400, 300).expect("a GPU adapter");
     let scroll = h.app().scroll;
     h.render();
-    let before = h.ui()[scroll].position();
+    let before = h.ui()[scroll].scroll_position();
     let rect = h.widget_rect(scroll).unwrap();
     h.wheel(Point::new(rect.x + 50, rect.y + 50), -1);
-    let after = h.ui()[scroll].position();
+    let after = h.ui()[scroll].scroll_position();
     assert!(after.y > before.y, "the wheel scrolls the form down");
 
     let surface = h.app().surface;

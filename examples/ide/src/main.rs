@@ -809,7 +809,7 @@ pub struct Ide {
     /// The separate "Form1->MainMenu1" Menu Designer tool window and its preview, created
     /// the first time the menu component is opened.
     menu_designer: Option<Handle<DockPanel>>,
-    menu_preview: Option<Handle<bevel::MenuBarPreview<Msg>>>,
+    menu_preview: Option<Handle<bevel::MenuBarPreview>>,
     /// The selected components' ids, in selection order (the last is the primary).
     selection: Vec<u32>,
     /// The component the palette has armed for the next drop.

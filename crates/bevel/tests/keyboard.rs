@@ -1095,7 +1095,7 @@ fn esc_clicks_cancel_for_every_focusable_widget_when_idle() {
                     .pages([PalettePage::new("Standard").component(PaletteItem::new("Button"))]),
             ),
             EscWidget::MenuBarPreview => {
-                let mut preview = MenuBarPreview::<EscCancelMsg>::new();
+                let mut preview = MenuBarPreview::new();
                 preview
                     .set_menu(Menu::new().item(MenuItem::new("&Item").on_click(EscCancelMsg::Ok)));
                 preview.set_selection(Some(vec![0]));

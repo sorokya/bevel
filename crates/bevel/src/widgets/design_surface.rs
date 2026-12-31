@@ -557,7 +557,7 @@ pub struct DesignSurface<M> {
     drag: Option<DragState>,
     on_event: Option<EventHandler<M>>,
     /// A design-time menu bar drawn inside the form client, with its in-place editor.
-    menu: Option<MenuBarPreview<M>>,
+    menu: Option<MenuBarPreview>,
     menu_style: MenuPreviewStyle,
     /// The menu bar's height: the form's content (grid and controls) starts below it.
     menu_bar_height: i32,
@@ -1456,12 +1456,12 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// The design-time menu bar, if the surface has one.
-    pub fn menu_preview(&self) -> Option<&MenuBarPreview<M>> {
+    pub fn menu_preview(&self) -> Option<&MenuBarPreview> {
         self.menu.as_ref()
     }
 
     /// The design-time menu bar, to change it.
-    pub fn menu_preview_mut(&mut self) -> Option<&mut MenuBarPreview<M>> {
+    pub fn menu_preview_mut(&mut self) -> Option<&mut MenuBarPreview> {
         self.menu.as_mut()
     }
 
@@ -3051,7 +3051,7 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
             let widget_rect = cx.rect;
             cx.rect = client;
             cx.focused = self.menu_focus;
-            preview.paint(cx);
+            WidgetImpl::<M>::paint(preview, cx);
             cx.rect = widget_rect;
             cx.list().pop_clip();
         }

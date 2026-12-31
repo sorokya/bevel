@@ -222,7 +222,7 @@ pub struct Doc {
     pub kind: Kind,
     pub dialog: Option<DialogDoc>,
     pub grid: Option<Handle<Grid<Msg>>>,
-    pub preview: Option<Handle<MenuBarPreview<Msg>>>,
+    pub preview: Option<Handle<MenuBarPreview>>,
     pub memo: Option<Handle<Memo<Msg>>>,
     pub capture: Option<Handle<Canvas<Msg>>>,
     pub canvas: Option<Handle<Canvas<Msg>>>,

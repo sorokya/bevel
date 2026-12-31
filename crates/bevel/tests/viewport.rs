@@ -249,7 +249,7 @@ fn renders_only_when_needed() {
 fn a_scroll_box_clips_and_scrolls_it() {
     let mut h = harness();
     let scroll = h.app().scroll;
-    h.ui()[scroll].scroll_to(Point::new(0, 50));
+    h.ui()[scroll].set_scroll_position(Point::new(0, 50));
     h.assert_snapshot("viewport_scrolled");
 }
 
