@@ -1,3 +1,5 @@
+#![cfg(not(target_arch = "wasm32"))]
+
 //! Website capture for the hello example, kept out of `src/main.rs` so that file stays the
 //! short program readers copy from the home page.
 
