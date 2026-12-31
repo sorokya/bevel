@@ -236,7 +236,7 @@ impl Application for TreeDetailApp {
         let mut images = ImageList::new(16, 16);
         let first = images.push(icon([200, 70, 70, 255]));
         let mut tree = TreeView::new()
-            .images(images)
+            .with_images(images)
             .hide_selection(false)
             .bounds(8, 8, 280, 144);
         let root = tree.add_root(
@@ -251,7 +251,7 @@ impl Application for TreeDetailApp {
             .expect("the root exists");
         let bronze = tree.add_root(TreeNode::new("Bronze").detail("#3").image(first));
         // Extend the list after creation, replace it, and swap one node's image in place.
-        let mut images = tree.image_list().expect("images were set").clone();
+        let mut images = tree.images().expect("images were set").clone();
         let second = images.push(icon([60, 90, 220, 255]));
         tree.set_images(images);
         tree.set_node_image(child, second);
@@ -409,7 +409,7 @@ fn tree_image_swap_and_list_replacement_keep_expansion_and_selection() {
     assert_eq!(h.ui()[tree].detail(root), Some("#1"));
     assert_eq!(h.ui()[tree].caption(child), Some("Silver"));
 
-    let mut list = h.ui()[tree].image_list().expect("images").clone();
+    let mut list = h.ui()[tree].images().expect("images").clone();
     let fresh = list.push(icon([40, 180, 120, 255]));
     h.ui()[tree].set_images(list);
     h.ui()[tree].set_node_image(root, fresh);

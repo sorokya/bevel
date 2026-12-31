@@ -140,7 +140,7 @@ impl Dialogs {
 
     fn show_open(&mut self, ui: &mut Ui<Msg>, read_only: bool) {
         let options = FileDialogOptions::new()
-            .title("Open")
+            .caption("Open")
             .initial_dir("/Documents")
             .filters(tests_file_filters())
             .allow_read_only(read_only)
@@ -157,7 +157,7 @@ impl Dialogs {
 
     fn show_save_as(&mut self, ui: &mut Ui<Msg>) {
         let options = FileDialogOptions::new()
-            .title("Save As")
+            .caption("Save As")
             .initial_dir("/Documents")
             .initial_name("letter.txt")
             .filters(tests_file_filters())
@@ -174,7 +174,7 @@ impl Dialogs {
 
     fn show_folder(&mut self, ui: &mut Ui<Msg>) {
         let options = FolderDialogOptions::new()
-            .title("Browse for Folder")
+            .caption("Browse for Folder")
             .initial_dir("/Documents");
         self.folder = Some(FolderDialog::browse(
             ui,

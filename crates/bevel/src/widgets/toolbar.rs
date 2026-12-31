@@ -44,7 +44,7 @@ const CLASSIC_GRIP_WIDTH: i32 = 7;
 #[derive(Debug, Clone)]
 pub(crate) struct BandSpec {
     pub id: String,
-    pub title: String,
+    pub caption: String,
     pub row: Option<u32>,
     pub offset: Option<i32>,
     pub visible: bool,
@@ -278,7 +278,7 @@ pub struct ToolBar<M> {
     pressed: Option<Hit>,
     /// A band id in a [`ToolBand`](crate::ToolBand) host; `None` is an ordinary toolbar.
     band_id: Option<String>,
-    band_title: Option<String>,
+    band_caption: Option<String>,
     band_row: Option<u32>,
     band_offset: Option<i32>,
     /// The gripper is under the pointer (Classic draws the raised bars only then).
@@ -340,7 +340,7 @@ impl<M: 'static> ToolBar<M> {
             hot: None,
             pressed: None,
             band_id: None,
-            band_title: None,
+            band_caption: None,
             band_row: None,
             band_offset: None,
             grip_hot: false,
@@ -353,9 +353,9 @@ impl<M: 'static> ToolBar<M> {
     common_widget_methods!();
 
     /// Makes this toolbar a named band in a [`ToolBand`](crate::ToolBand) host.
-    pub fn band(mut self, id: impl Into<String>, title: impl Into<String>) -> Self {
+    pub fn band(mut self, id: impl Into<String>, caption: impl Into<String>) -> Self {
         self.band_id = Some(id.into());
-        self.band_title = Some(title.into());
+        self.band_caption = Some(caption.into());
         self
     }
 
@@ -377,8 +377,8 @@ impl<M: 'static> ToolBar<M> {
     }
 
     /// The band's title, when it is a named band.
-    pub fn band_title(&self) -> Option<&str> {
-        self.band_title.as_deref()
+    pub fn band_caption(&self) -> Option<&str> {
+        self.band_caption.as_deref()
     }
 
     /// The band grip's accessible node. The retained tree exposes one node per widget, so
@@ -386,22 +386,22 @@ impl<M: 'static> ToolBar<M> {
     pub fn grip_accessibility(&self) -> Option<Accessible> {
         self.band_id.as_ref().map(|_| Accessible {
             role: Role::ToolBarGrip,
-            name: format!("Move {}", self.band_title.as_deref().unwrap_or("toolbar")),
+            name: format!("Move {}", self.band_caption.as_deref().unwrap_or("toolbar")),
             value: None,
             checked: None,
             description: Some("Drag the band or double-click to float it".to_owned()),
         })
     }
 
-    pub(crate) fn set_band_title(&mut self, title: impl Into<String>) {
-        self.band_title = Some(title.into());
+    pub(crate) fn set_band_caption(&mut self, caption: impl Into<String>) {
+        self.band_caption = Some(caption.into());
     }
 
     pub(crate) fn band_spec(&self) -> Option<BandSpec> {
         Some(BandSpec {
             id: self.band_id.clone()?,
-            title: self
-                .band_title
+            caption: self
+                .band_caption
                 .clone()
                 .unwrap_or_else(|| self.band_id.clone().unwrap_or_default()),
             row: self.band_row,
@@ -489,7 +489,7 @@ impl<M: 'static> ToolBar<M> {
     }
 
     /// The app-supplied image list (new bands get it from their host).
-    pub fn image_list(&self) -> Option<&ImageList> {
+    pub fn images(&self) -> Option<&ImageList> {
         self.images.as_ref()
     }
 
@@ -509,7 +509,7 @@ impl<M: 'static> ToolBar<M> {
     /// The images the buttons show (VCL's `Images`). With captions shown, a 24×24 or 32×32
     /// list makes the measured large labeled buttons; without a list the captions are
     /// centered in text-only buttons.
-    pub fn images(mut self, images: ImageList) -> Self {
+    pub fn with_images(mut self, images: ImageList) -> Self {
         self.images = Some(images);
         self
     }
@@ -1330,7 +1330,7 @@ impl<M: 'static> WidgetImpl<M> for ToolBar<M> {
         Accessible {
             role: Role::ToolBar,
             name: self
-                .band_title
+                .band_caption
                 .clone()
                 .or_else(|| self.band_id.clone())
                 .unwrap_or_default(),

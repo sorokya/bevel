@@ -56,7 +56,7 @@ pub struct Harness<A: Application> {
 
 /// Pixels rendered by a [`Harness`]: tightly packed RGBA rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Image {
+pub struct Screenshot {
     /// The image's width in pixels.
     pub width: u32,
     /// The image's height in pixels.
@@ -282,7 +282,7 @@ impl<A: Application> Harness<A> {
     }
 
     /// Fires the timers that are due now, as the event loop does when it wakes for them.
-    pub fn fire_due_timers(&mut self) {
+    pub fn run_due_timers(&mut self) {
         let now = self.runner.ui.now();
         self.runner.ui.fire_timers(now);
         self.settle();
@@ -990,7 +990,7 @@ impl<A: Application> Harness<A> {
     }
 
     /// Renders the desktop offscreen.
-    pub fn render(&mut self) -> Image {
+    pub fn render(&mut self) -> Screenshot {
         self.settle();
         let clear = self
             .runner
@@ -1005,7 +1005,7 @@ impl<A: Application> Harness<A> {
             (size.width, size.height),
             clear,
         );
-        Image {
+        Screenshot {
             width: size.width,
             height: size.height,
             pixels,
@@ -1028,7 +1028,7 @@ impl<A: Application> Harness<A> {
         let path = dir.join(format!("{name}.png"));
         let new_path = dir.join(format!("{name}.new.png"));
         let update = std::env::var_os("BEVEL_UPDATE_SNAPSHOTS").is_some_and(|v| v != "0");
-        let expected = Image::load_png(&path).ok();
+        let expected = Screenshot::load_png(&path).ok();
         let problem = match &expected {
             None => Some("no snapshot yet".to_owned()),
             Some(expected) => image.difference(expected),
@@ -1063,7 +1063,7 @@ fn snapshot_dir() -> PathBuf {
 /// The largest per-channel difference two renders of the same frame may have.
 const TOLERANCE: u8 = 2;
 
-impl Image {
+impl Screenshot {
     /// The RGBA value at `x`, `y`.
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         let i = ((y * self.width + x) * 4) as usize;
@@ -1071,7 +1071,7 @@ impl Image {
     }
 
     /// `None` if the images match within [`TOLERANCE`], otherwise what differs.
-    fn difference(&self, expected: &Image) -> Option<String> {
+    fn difference(&self, expected: &Screenshot) -> Option<String> {
         if (self.width, self.height) != (expected.width, expected.height) {
             return Some(format!(
                 "size {}×{}, expected {}×{}",
@@ -1107,8 +1107,8 @@ impl Image {
         super::dev::write_png(path, self.width, self.height, &self.pixels)
     }
 
-    /// Loads an 8-bit RGBA PNG (as written by [`Image::save_png`]).
-    pub fn load_png(path: &std::path::Path) -> std::io::Result<Image> {
+    /// Loads an 8-bit RGBA PNG (as written by [`Screenshot::save_png`]).
+    pub fn load_png(path: &std::path::Path) -> std::io::Result<Screenshot> {
         let decoder = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path)?));
         let mut reader = decoder.read_info().map_err(std::io::Error::other)?;
         let mut pixels = vec![0; reader.output_buffer_size().unwrap_or(0)];
@@ -1119,7 +1119,7 @@ impl Image {
             return Err(std::io::Error::other("not an 8-bit RGBA PNG"));
         }
         pixels.truncate(info.buffer_size());
-        Ok(Image {
+        Ok(Screenshot {
             width: info.width,
             height: info.height,
             pixels,

@@ -152,7 +152,7 @@ impl<M: Send + 'static> Ui<M> {
     /// `on_result` with the button chosen. The box sizes itself to its text and is centered
     /// on the screen; the first button is the default, and Esc and the close button give
     /// [`MessageButtons::cancel`].
-    pub fn message_box(
+    pub fn message_dialog(
         &mut self,
         owner: FormId,
         text: &str,
@@ -166,7 +166,7 @@ impl<M: Send + 'static> Ui<M> {
             .iter()
             .map(|result| result.caption_with(&self.strings).to_owned())
             .collect();
-        self.message_box_with(
+        self.message_dialog_with(
             owner,
             text,
             caption,
@@ -181,7 +181,7 @@ impl<M: Send + 'static> Ui<M> {
     /// A message box with explicit button captions and an optional result callback. Used by
     /// the internal picker watchdog, which closes itself without an app message.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn message_box_with(
+    pub(crate) fn message_dialog_with(
         &mut self,
         owner: FormId,
         text: &str,
@@ -315,7 +315,7 @@ impl<M: Send + 'static> Ui<M> {
         button_caption: &str,
     ) -> FormId {
         let captions = [button_caption.to_owned()];
-        self.message_box_with(
+        self.message_dialog_with(
             owner,
             text,
             caption,

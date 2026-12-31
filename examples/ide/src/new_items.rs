@@ -416,7 +416,7 @@ impl NewItemsDialog {
                 sheet,
                 ListView::new()
                     .with_style(ListViewStyle::LargeIcon)
-                    .images(large.clone())
+                    .with_images(large.clone())
                     .small_images(small.clone())
                     .column(bevel::Column::new("Name").with_width(140))
                     .column(bevel::Column::new("Description").with_width(250))

@@ -4,7 +4,7 @@
 
 use bevel::{
     Application, Font, Handle, Point, Rect, ScrollBar, Theme, Ui,
-    testing::{Harness, Image},
+    testing::{Harness, Screenshot},
 };
 
 const VISTA_FONT: &[u8] = include_bytes!("../../../assets/fonts/bevel-ui-sans.bvf");
@@ -88,7 +88,7 @@ enum ArrowDirection {
 }
 
 /// The pixels of the arrow glyph in one row of a 16×16 arrow button, as x offsets.
-fn glyph_row(image: &Image, button: Rect, relative_y: i32) -> Vec<i32> {
+fn glyph_row(image: &Screenshot, button: Rect, relative_y: i32) -> Vec<i32> {
     let y = button.y + relative_y;
     let left = rgb(image.pixel((button.x + 2) as u32, y as u32));
     let right = rgb(image.pixel((button.x + 13) as u32, y as u32));
@@ -104,7 +104,7 @@ fn glyph_row(image: &Image, button: Rect, relative_y: i32) -> Vec<i32> {
 
 /// Which way the triangle points: its top row is a single pixel at the base, while the
 /// widest (middle) row stretches to the tip on the other side.
-fn arrow_direction(image: &Image, button: Rect) -> ArrowDirection {
+fn arrow_direction(image: &Screenshot, button: Rect) -> ArrowDirection {
     let top = glyph_row(image, button, 5);
     let middle = glyph_row(image, button, 8);
     assert_eq!(
@@ -128,7 +128,7 @@ fn arrow_direction(image: &Image, button: Rect) -> ArrowDirection {
     }
 }
 
-fn assert_right_arrow_points_right(name: &str, state: &str, image: &Image, button: Rect) {
+fn assert_right_arrow_points_right(name: &str, state: &str, image: &Screenshot, button: Rect) {
     let direction = arrow_direction(image, button);
     assert_eq!(
         direction,
@@ -137,7 +137,7 @@ fn assert_right_arrow_points_right(name: &str, state: &str, image: &Image, butto
     );
 }
 
-fn assert_left_arrow_points_left(name: &str, state: &str, image: &Image, button: Rect) {
+fn assert_left_arrow_points_left(name: &str, state: &str, image: &Screenshot, button: Rect) {
     let direction = arrow_direction(image, button);
     assert_eq!(
         direction,

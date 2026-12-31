@@ -1572,7 +1572,7 @@ impl<M: Send + 'static> Ui<M> {
         document: bool,
         content: W,
     ) -> (Handle<crate::DockPanel>, Handle<W>) {
-        let title = panel.title().to_owned();
+        let title = panel.caption().to_owned();
         let hint = panel.hint().to_owned();
         let badge = panel.badge_content().cloned();
         let id = panel.panel_id().to_owned();
@@ -1816,18 +1816,18 @@ impl<M: Send + 'static> Ui<M> {
     ///
     /// [`DockPanel::set_title`](crate::DockPanel::set_title) also updates the host on the
     /// next sync; this method does it immediately.
-    pub fn set_panel_title(&mut self, panel: Handle<crate::DockPanel>, title: impl Into<String>) {
+    pub fn set_panel_caption(&mut self, panel: Handle<crate::DockPanel>, title: impl Into<String>) {
         let title = title.into();
         let Some(entry) = self.widgets.get_mut(panel.id) else {
             return;
         };
         if let Some(widget) = downcast_mut::<M, crate::DockPanel>(&mut *entry.widget) {
-            if widget.title() == title {
+            if widget.caption() == title {
                 // A repeated title must not invalidate the form and force a
                 // full relayout while the user types in a record field.
                 return;
             }
-            widget.set_title(title);
+            widget.set_caption(title);
         }
         let form = entry.form;
         self.invalidate(form);
@@ -1840,7 +1840,7 @@ impl<M: Send + 'static> Ui<M> {
             self.widgets.get(panel).and_then(|entry| {
                 downcast_ref::<M, crate::DockPanel>(&*entry.widget).map(|widget| {
                     (
-                        widget.title().to_owned(),
+                        widget.caption().to_owned(),
                         widget.is_preview(),
                         widget.is_tab_pinned(),
                         widget.badge_content().cloned(),
@@ -1857,7 +1857,7 @@ impl<M: Send + 'static> Ui<M> {
             if let Some(entry) = self.widgets.get_mut(host)
                 && let Some(host_widget) = downcast_mut::<M, crate::DockHost<M>>(&mut *entry.widget)
             {
-                host_widget.set_panel_title(panel, title.clone());
+                host_widget.set_panel_caption(panel, title.clone());
                 host_widget.set_panel_preview(panel, preview);
                 host_widget.set_panel_tab_pinned(panel, tab_pinned);
                 host_widget.set_panel_badge(panel, badge);
@@ -2115,7 +2115,7 @@ impl<M: Send + 'static> Ui<M> {
             if let Some(entry) = self.widgets.get_mut(widget)
                 && let Some(bar) = downcast_mut::<M, crate::ToolBar<M>>(&mut *entry.widget)
             {
-                bar.set_band_title(saved.title.clone());
+                bar.set_band_caption(saved.caption.clone());
                 bar.base_mut().visible = saved.visible;
                 for (visible, slot) in saved.buttons.iter().zip(slots) {
                     bar.set_button_visible(slot, *visible);
@@ -2263,7 +2263,7 @@ impl<M: Send + 'static> Ui<M> {
             .widgets
             .get(palette.id)
             .and_then(|entry| downcast_ref::<M, crate::ComponentPalette<M>>(&*entry.widget))
-            .and_then(|palette| palette.images_list().cloned());
+            .and_then(|palette| palette.images().cloned());
         let mut dialog = crate::PaletteProperties::new(layout)
             .align(Align::Client)
             .on_event(message);
@@ -2359,25 +2359,25 @@ impl<M: Send + 'static> Ui<M> {
                     if let Some(widget) = self.widgets.get_mut(id)
                         && let Some(bar) = downcast_mut::<M, crate::ToolBar<M>>(&mut *widget.widget)
                     {
-                        bar.set_band_title(saved.title.clone());
+                        bar.set_band_caption(saved.caption.clone());
                         bar.base_mut().visible = saved.visible;
                     }
                     if let Some(host_entry) = self.widgets.get_mut(host.id)
                         && let Some(host) =
                             downcast_mut::<M, crate::ToolBand<M>>(&mut *host_entry.widget)
                     {
-                        host.set_band_title(&saved.id, saved.title.clone());
+                        host.set_band_caption(&saved.id, saved.caption.clone());
                         host.set_band_visible(&saved.id, saved.visible);
                     }
                 }
                 None => {
                     let mut bar = crate::ToolBar::new()
-                        .band(saved.id.clone(), saved.title.clone())
+                        .band(saved.id.clone(), saved.caption.clone())
                         .band_row(saved.row)
                         .band_offset(saved.offset)
                         .visible(saved.visible);
                     if let Some(images) = images.clone() {
-                        bar = bar.images(images);
+                        bar = bar.with_images(images);
                     }
                     bar.base_mut().align = Align::None;
                     self.add(host, bar);
@@ -2907,7 +2907,7 @@ impl<M: Send + 'static> Ui<M> {
         window: crate::MdiChild,
         content: W,
     ) -> (Handle<crate::MdiChild>, Handle<W>) {
-        let title = window.title().to_owned();
+        let title = window.caption().to_owned();
         let child = self.add(host, window);
         let content = self.add(child, content);
         if let Some(entry) = self.widgets.get_mut(content.id) {
@@ -2956,7 +2956,7 @@ impl<M: Send + 'static> Ui<M> {
     }
 
     /// Renames an MDI child; silent.
-    pub fn mdi_set_title(
+    pub fn mdi_set_caption(
         &mut self,
         host: Handle<crate::MdiHost<M>>,
         window: crate::MdiWindowId,
@@ -2973,7 +2973,7 @@ impl<M: Send + 'static> Ui<M> {
             && let Some(entry) = self.widgets.get_mut(child)
             && let Some(child) = downcast_mut::<M, crate::MdiChild>(&mut *entry.widget)
         {
-            child.set_title(title);
+            child.set_caption(title);
         }
     }
 

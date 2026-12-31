@@ -11,7 +11,7 @@ use bevel::Theme;
 use bevel::{
     Application, Font, Handle, Label, Menu, MenuItem, Point, ToolBar, ToolButton, Tooltip,
     TooltipImagePosition, TooltipOptions, Ui,
-    testing::{Harness, Image},
+    testing::{Harness, Screenshot},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -110,7 +110,7 @@ fn show(h: &mut Harness<Tooltips>, at: Point) {
 }
 
 /// The tooltip's rectangle in a rendered image, found by its Classic info background.
-fn info_rect(image: &Image) -> (u32, u32, u32, u32) {
+fn info_rect(image: &Screenshot) -> (u32, u32, u32, u32) {
     let background = [255, 255, 225, 255];
     let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
     for y in 0..image.height {

@@ -476,7 +476,7 @@ impl Application for Spy {
             }
             Msg::Exit => ui.close(self.main),
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Spy\nA 2002-era window and message inspector built with bevel.\n\n\
                      The desktop it inspects is invented: every process, class, caption and \
@@ -511,7 +511,7 @@ impl Application for Spy {
             }
             Msg::FindOk => self.find_ok(ui),
             Msg::FindHelp => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Drag the Finder Tool over the preview to choose a window.\n\n\
                      Choose Show Properties to open its property pages, or Messages to open \
@@ -535,7 +535,7 @@ impl Application for Spy {
                 self.message = "Window properties synchronized".to_owned();
             }
             Msg::PropertiesHelp => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "The property pages show the selected window's general data, style flags, \
                      child windows, class and owning process.",
@@ -606,7 +606,7 @@ impl Application for Spy {
                 }
             }
             Msg::OptionsHelp => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Windows limits the log to a process. Messages chooses the groups to log. \
                      Output chooses line numbers and how parameters are written.",
@@ -730,7 +730,7 @@ fn main_menu() -> Menu<Msg> {
 }
 
 fn toolbar(images: bevel::ImageList) -> ToolBar<Msg> {
-    let mut bar = ToolBar::new().flat(true).images(images);
+    let mut bar = ToolBar::new().flat(true).with_images(images);
     for (caption, image, message) in [
         ("Windows", icon::WINDOWS, Msg::Activate(ChildKind::Windows)),
         (
@@ -901,7 +901,7 @@ impl Spy {
                     TreeView::new()
                         .align(Align::Client)
                         .show_lines(true)
-                        .images(glyphs::tree_images())
+                        .with_images(glyphs::tree_images())
                         .on_change(move |node| Msg::TreeSelection(kind, node))
                         .on_activate(move |node| Msg::TreeActivate(kind, node)),
                 );

@@ -86,7 +86,7 @@ fn translated_strings_appear_in_the_edit_context_menu() {
 fn translated_strings_appear_on_message_box_buttons() {
     let mut h = harness();
     let main = h.app().main;
-    h.ui().message_box(
+    h.ui().message_dialog(
         main,
         "Continuer ?",
         "Boîte",

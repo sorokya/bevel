@@ -726,7 +726,7 @@ impl Application for Setup {
             TreeView::new()
                 .show_lines(false)
                 .show_buttons(false)
-                .images(glyphs::tree_images())
+                .with_images(glyphs::tree_images())
                 .bounds(16, 70, w - 32, 112)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT)
                 .on_change(Msg::FeaturePicked),
@@ -1047,7 +1047,7 @@ impl Application for Setup {
                 self.space_list = None;
             }
             Msg::Help => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Use the feature menu beside each feature to choose whether it is installed. \
                      Select a feature to read its description. The Space button shows the disk \
@@ -1116,7 +1116,7 @@ impl Setup {
     fn cancel(&mut self, ui: &mut Ui<Msg>) {
         if self.page == Page::Installing {
             if self.confirm_form.is_none() {
-                self.confirm_form = Some(ui.message_box(
+                self.confirm_form = Some(ui.message_dialog(
                     self.main,
                     "Are you sure you want to cancel Bevel Setup installation?",
                     "Bevel Setup",
@@ -1500,7 +1500,7 @@ impl Setup {
         ];
         let mut list = ListView::new()
             .row_select(true)
-            .images(glyphs::drive_images())
+            .with_images(glyphs::drive_images())
             .items(items);
         for (caption, width, alignment) in columns {
             list = list.column(

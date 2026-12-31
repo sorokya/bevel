@@ -400,7 +400,7 @@ impl NewProjectDialog {
         );
         let types = form.add(
             TreeView::new()
-                .images(images)
+                .with_images(images)
                 .bounds(10, 22, 168, list_height)
                 .on_change(|node| Msg::NewItemAction(NewProjectAction::Category(node))),
         );
@@ -423,7 +423,7 @@ impl NewProjectDialog {
             ToolBar::new()
                 .align(Align::None)
                 .transparent(true)
-                .images(crate::glyphs::images())
+                .with_images(crate::glyphs::images())
                 .button_size(24, 22)
                 .bounds(466, 2, 58, 22)
                 .button(
@@ -449,7 +449,7 @@ impl NewProjectDialog {
         let templates = form.add(
             ListView::new()
                 .with_style(ListViewStyle::LargeIcon)
-                .images(large)
+                .with_images(large)
                 .small_images(small)
                 .column(Column::new("Name").with_width(150))
                 .column(Column::new("Description").with_width(200))

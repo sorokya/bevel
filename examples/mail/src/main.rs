@@ -260,7 +260,7 @@ impl Application for Mail {
         // The large-button toolbar: 24×24 glyphs with captions underneath.
         let toolbar = form.add(
             ToolBar::new()
-                .images(toolbar_images)
+                .with_images(toolbar_images)
                 .flat(true)
                 .show_captions(true)
                 .button_size(64, 44)
@@ -329,7 +329,7 @@ impl Application for Mail {
         let tree = form.add_to(
             left,
             TreeView::new()
-                .images(tree_images)
+                .with_images(tree_images)
                 .align(Align::Top)
                 .bounds(0, 0, LEFT_WIDTH, TREE_HEIGHT)
                 .hide_selection(false)
@@ -361,7 +361,7 @@ impl Application for Mail {
         let contacts = form.add_to(
             contacts_pane,
             ListView::new()
-                .images(glyphs::list_images())
+                .with_images(glyphs::list_images())
                 .items(contact_items)
                 .align(Align::Client)
                 .row_select(true)
@@ -393,7 +393,7 @@ impl Application for Mail {
                 .bounds(0, 0, 100, TITLE_HEIGHT),
         );
         let mut list = ListView::new()
-            .images(list_images.clone())
+            .with_images(list_images.clone())
             .align(Align::Client)
             .row_select(true)
             .on_change(Msg::ListSelected)
@@ -518,7 +518,7 @@ impl Application for Mail {
             Msg::ComposePriority(priority) => self.set_priority(ui, priority),
             Msg::ComposeCheck | Msg::ComposeSpelling => {
                 if let Some(compose) = &self.compose {
-                    ui.message_box(
+                    ui.message_dialog(
                         compose.form,
                         "No spelling errors were found in this message.",
                         "Spelling",
@@ -545,7 +545,7 @@ impl Application for Mail {
             Msg::AddressProperties => self.open_address_properties(ui),
             Msg::AddressPropertiesResult(_) => {}
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Mail\n\nAn original three-pane mail and news client built with the \
                      bevel widget library. The sample messages, contacts, folders and glyphs \
@@ -859,7 +859,7 @@ impl Mail {
         } else {
             "Select a message to print."
         };
-        ui.message_box(
+        ui.message_dialog(
             self.main,
             text,
             "Print",
@@ -1008,7 +1008,7 @@ impl Mail {
 
         let toolbar = form.add(
             ToolBar::new()
-                .images(images)
+                .with_images(images)
                 .flat(true)
                 .show_captions(true)
                 .button_size(64, 44)
@@ -1117,7 +1117,7 @@ impl Mail {
         let format = form.add_to(
             format_panel,
             ToolBar::new()
-                .images(glyphs::format_images())
+                .with_images(glyphs::format_images())
                 .flat(true)
                 .align(Align::None)
                 .bounds(198, 3, 400, 22)
@@ -1245,7 +1245,7 @@ impl Mail {
         if to.is_empty() {
             self.compose = Some(compose);
             if let Some(compose) = &self.compose {
-                ui.message_box(
+                ui.message_dialog(
                     compose.form,
                     "Please specify at least one recipient before sending this message.",
                     "Bevel Mail",
@@ -1729,7 +1729,7 @@ impl Mail {
         });
         let list = form.add(
             ListView::new()
-                .images(glyphs::list_images())
+                .with_images(glyphs::list_images())
                 .row_select(true)
                 .items(items)
                 .column(Column::new("Name").with_width(150))

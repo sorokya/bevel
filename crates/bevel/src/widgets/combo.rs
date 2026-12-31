@@ -175,7 +175,7 @@ impl<M: 'static> ComboBox<M> {
 
     /// Sets a small picture drawn at the closed field's left, with the text moved right to
     /// clear it (the Look in folder glyph at x+2, text at x+20).
-    pub fn set_leading_image(&mut self, image: Option<Image>) {
+    pub fn set_image(&mut self, image: Option<Image>) {
         self.leading_image = image;
         self.edit.set_text_origin(if self.leading_image.is_some() {
             Point::new(18, 2)

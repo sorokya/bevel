@@ -55,7 +55,7 @@ fn band(id: &'static str, title: &'static str, images: &ImageList) -> ToolBar<Ms
         .band(id, title)
         .band_row(0)
         .flat(true)
-        .images(images.clone())
+        .with_images(images.clone())
         .button(ToolButton::new("A").image(0).on_click(Msg::Clicked("A")))
         .button(ToolButton::new("B").image(1).on_click(Msg::Clicked("B")))
         .button(ToolButton::new("C").image(2).on_click(Msg::Clicked("C")))
@@ -140,7 +140,7 @@ impl Application for Narrow {
             ToolBar::new()
                 .band("narrow", "Narrow")
                 .flat(true)
-                .images(images)
+                .with_images(images)
                 .button(
                     ToolButton::new("One")
                         .image(0)
@@ -374,7 +374,7 @@ fn customize_can_add_a_command_to_a_band() {
     )));
     assert_eq!(h.ui()[one].button_count(), before + 1);
     assert_eq!(
-        h.ui()[one].band_title(),
+        h.ui()[one].band_caption(),
         Some("One"),
         "the dialog closes and the app applies the result"
     );

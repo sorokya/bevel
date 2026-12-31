@@ -597,7 +597,7 @@ impl ActionListEditor {
             ToolBar::new()
                 .flat(true)
                 .align(Align::Top)
-                .images(toolbar_images)
+                .with_images(toolbar_images)
                 .button(
                     ToolButton::drop_down(
                         "New Action",
@@ -1199,7 +1199,7 @@ impl Ide {
         }
         let owner = editor.form();
         let options = FileDialogOptions::new()
-            .title("Add Image")
+            .caption("Add Image")
             .initial_dir("/Documents")
             .view(FileView::Details)
             .filters([

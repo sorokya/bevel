@@ -8,7 +8,7 @@ use bevel::{
     Application, Button, CheckBox, CheckState, ComboBox, ComboStyle, Edit, FormId, GroupBox,
     Handle, Key, Label, ListBox, Memo, Menu, MenuItem, Modifiers, NodeId, Point, RadioButton,
     ScrollBar, Shortcut, TrackBar, TreeNode, TreeView, Ui,
-    testing::{Harness, Image, command_modifiers},
+    testing::{Harness, Screenshot, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -30,7 +30,7 @@ fn word() -> Modifiers {
     }
 }
 
-fn same(a: &Image, b: &Image) -> bool {
+fn same(a: &Screenshot, b: &Screenshot) -> bool {
     a.width == b.width && a.height == b.height && a.pixels == b.pixels
 }
 

@@ -378,7 +378,7 @@ impl Application for Mapper {
                 self.hint(ui, "Loaded sample.map");
             }
             Msg::Loaded(Err(error)) => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     &format!("The map could not be read.\n\n{error}"),
                     "Mapper",
@@ -418,7 +418,7 @@ impl Application for Mapper {
             Msg::ZoomOut => self.set_zoom(ui, self.zoom - 1),
             Msg::Zoom(zoom) => self.set_zoom(ui, zoom),
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Mapper\nA demo of the bevel toolkit's custom rendering.\n\nThe map is drawn by its own wgpu shader.",
                     "About Mapper",

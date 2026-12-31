@@ -96,7 +96,7 @@ state, a drop-down button opens a `Menu`, and `separator`/`divider` space the gr
 ```rust,ignore
 let toolbar = form.add(
     ToolBar::new()
-        .images(images.clone())
+        .with_images(images.clone())
         .button(ToolButton::new("&Open").image(0).hint("Open a file").on_click(Msg::Open))
         .button(ToolButton::check("&Bold").image(1).on_click(Msg::ToggleBold))
         .button(ToolButton::separator())
@@ -106,7 +106,7 @@ let toolbar = form.add(
 
 `ToolButton::on_click` takes a closure returning a message; `ToolBar::set_down`
 changes a check button silently. Use `.show_captions(true)`, `.list(true)`,
-`.button_size(width, height)` and `.images(list)` for the large-button toolbars of 2002-era
+`.button_size(width, height)` and `.with_images(list)` for the large-button toolbars of 2002-era
 apps.
 
 ## Flat command bars

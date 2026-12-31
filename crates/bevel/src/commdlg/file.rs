@@ -84,7 +84,7 @@ impl FileFilter {
 #[derive(Debug, Clone)]
 pub struct FileDialogOptions {
     /// The dialog's caption.
-    pub title: String,
+    pub caption: String,
     /// The folder it opens in.
     pub initial_dir: Option<String>,
     /// The name shown in File name when it opens.
@@ -107,7 +107,7 @@ pub struct FileDialogOptions {
 impl Default for FileDialogOptions {
     fn default() -> Self {
         Self {
-            title: String::new(),
+            caption: String::new(),
             initial_dir: None,
             initial_name: String::new(),
             filters: vec![FileFilter::new(
@@ -130,8 +130,8 @@ impl FileDialogOptions {
     }
 
     /// Sets the dialog's caption.
-    pub fn title(mut self, title: impl Into<String>) -> Self {
-        self.title = title.into();
+    pub fn caption(mut self, caption: impl Into<String>) -> Self {
+        self.caption = caption.into();
         self
     }
 
@@ -267,8 +267,8 @@ fn prepare_file_options(
     if options.filter_index >= options.filters.len() {
         options.filter_index = 0;
     }
-    if options.title.is_empty() {
-        options.title = match mode {
+    if options.caption.is_empty() {
+        options.caption = match mode {
             FileDialogMode::Open => file_strings.open.as_ref().to_owned(),
             FileDialogMode::Save => file_strings.save_as.as_ref().to_owned(),
         };
@@ -362,7 +362,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
 
         let mut form = ui
             .form()
-            .caption(options.title.clone())
+            .caption(options.caption.clone())
             .size(outer.width, outer.height)
             .border(BorderStyle::ResizableDialog)
             .modal(owner)
@@ -414,7 +414,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
             .align(crate::Align::None)
             .transparent(true)
             .flat(!themed)
-            .images(icons::toolbar_images())
+            .with_images(icons::toolbar_images())
             .bounds(
                 if themed { 367 } else { 371 },
                 if themed { toolbar_y } else { toolbar_y - 2 },
@@ -473,7 +473,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
         let list_height = (height - list_bottom_off - 9 - list_y).max(60);
         let list = form.add(
             ListView::<M>::new()
-                .images(icons::list_images())
+                .with_images(icons::list_images())
                 .column(Column::new(file_strings.column_name.as_ref()).with_width(160))
                 .column(Column::new(file_strings.column_size.as_ref()).with_width(64))
                 .column(Column::new(file_strings.column_type.as_ref()).with_width(88))
@@ -789,7 +789,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
         if let Some(combo) = ui.get(self.look) {
             combo.set_items(labels);
             combo.set_item_indents(indents);
-            combo.set_leading_image(Some(icons::folder_icon()));
+            combo.set_image(Some(icons::folder_icon()));
             combo.set_text(self.fs.display_name(&self.cwd));
         }
     }
@@ -941,7 +941,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
                 let text = crate::strings::fill_template(&file_strings.replace_prompt, &name);
                 let message = self.message.clone();
                 self.pending = Some(self.make_result(path, false));
-                ui.message_box(
+                ui.message_dialog(
                     self.form,
                     &text,
                     file_strings.confirm_save_as.as_ref(),
@@ -953,7 +953,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
             }
         } else if !self.fs.exists(&path) {
             let message = self.message.clone();
-            ui.message_box(
+            ui.message_dialog(
                 self.form,
                 file_strings.file_not_found.as_ref(),
                 file_strings.open.as_ref(),

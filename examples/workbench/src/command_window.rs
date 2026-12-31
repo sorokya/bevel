@@ -291,7 +291,7 @@ impl CommandWindow {
         let action = self.run(&input, debugger);
         self.refresh(ui);
         ui.focus(self.memo);
-        ui[self.panel].set_title(self.mode.caption());
+        ui[self.panel].set_caption(self.mode.caption());
         action
     }
 

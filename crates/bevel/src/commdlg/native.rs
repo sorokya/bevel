@@ -289,8 +289,8 @@ impl SystemPicker {
         let mut dialog = rfd::AsyncFileDialog::new();
         match request {
             PickerRequest::Open(options) | PickerRequest::Save(options) => {
-                if !options.title.is_empty() {
-                    dialog = dialog.set_title(&options.title);
+                if !options.caption.is_empty() {
+                    dialog = dialog.set_title(&options.caption);
                 }
                 if let Some(dir) = options.initial_dir.as_ref().filter(|dir| !dir.is_empty()) {
                     dialog = dialog.set_directory(dir);
@@ -306,8 +306,8 @@ impl SystemPicker {
                 }
             }
             PickerRequest::Folder(options) => {
-                if !options.title.is_empty() {
-                    dialog = dialog.set_title(&options.title);
+                if !options.caption.is_empty() {
+                    dialog = dialog.set_title(&options.caption);
                 }
                 if let Some(dir) = options.initial_dir.as_ref().filter(|dir| !dir.is_empty()) {
                     dialog = dialog.set_directory(dir);
@@ -675,9 +675,9 @@ impl<M: Send + 'static> Ui<M> {
             NativePickerState::Folder(folder) => folder.borrow_mut().token = token,
         }
         let (title, folder) = match &request {
-            PickerRequest::Folder(options) => (options.title.clone(), true),
+            PickerRequest::Folder(options) => (options.caption.clone(), true),
             PickerRequest::Open(options) | PickerRequest::Save(options) => {
-                (options.title.clone(), false)
+                (options.caption.clone(), false)
             }
         };
         let parent = self.native_parent(owner);
@@ -1053,7 +1053,7 @@ impl<M: Send + 'static> Ui<M> {
                                 )
                             };
                             let text = crate::strings::fill_template(&replace_prompt, &file_name);
-                            self.message_box(
+                            self.message_dialog(
                                 owner,
                                 &text,
                                 &caption,
@@ -1226,7 +1226,7 @@ impl<M: Send + 'static> Ui<M> {
         message: &str,
         callback: Rc<dyn Fn(FileDialogAction) -> M>,
     ) {
-        self.message_box(
+        self.message_dialog(
             owner,
             message,
             caption,
@@ -1243,7 +1243,7 @@ impl<M: Send + 'static> Ui<M> {
         message: &str,
         callback: Rc<dyn Fn(FolderDialogAction) -> M>,
     ) {
-        self.message_box(
+        self.message_dialog(
             owner,
             message,
             caption,

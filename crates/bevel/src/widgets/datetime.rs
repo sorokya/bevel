@@ -142,8 +142,8 @@ impl<M: 'static> MonthCalendar<M> {
 
     /// Shows or hides the title band (XP's Date and Time dialog hides it; a drop-down
     /// calendar shows it).
-    pub fn show_title(mut self, show_title: bool) -> Self {
-        self.show_title = show_title;
+    pub fn show_caption(mut self, show_caption: bool) -> Self {
+        self.show_title = show_caption;
         self
     }
 
@@ -155,8 +155,8 @@ impl<M: 'static> MonthCalendar<M> {
     }
 
     /// Shows or hides the title band after construction, without sending a message.
-    pub fn set_show_title(&mut self, show_title: bool) {
-        self.show_title = show_title;
+    pub fn set_show_caption(&mut self, show_caption: bool) {
+        self.show_title = show_caption;
     }
 
     /// Pins today's date, for deterministic snapshots and for apps with their own clock.
@@ -427,7 +427,7 @@ impl<M: 'static> MonthCalendar<M> {
         if let Some(title) = layout.title {
             let text = self
                 .view
-                .month_title_with_calendar(&self.strings, metrics.calendar_title_comma);
+                .month_caption_with_calendar(&self.strings, metrics.calendar_title_comma);
             let style = cx.ui_style();
             let size = cx.measure(&text, style);
             let color = if enabled { title_color } else { s.gray_text };

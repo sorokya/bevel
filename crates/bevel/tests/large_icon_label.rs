@@ -24,7 +24,7 @@ impl Application for LargeIcons {
         let list = ui.form().size(220, 180).add(
             ListView::new()
                 .with_style(ListViewStyle::LargeIcon)
-                .images(images)
+                .with_images(images)
                 .row_select(true)
                 .hide_selection(false)
                 .items([
@@ -84,7 +84,7 @@ impl Application for LargeCellIcons {
             ListView::new()
                 .with_style(ListViewStyle::LargeIcon)
                 .large_cell_size(96, 88)
-                .images(images)
+                .with_images(images)
                 .items([ListItem::new("Change Password").image(0)])
                 .bounds(4, 4, 140, 110),
         );

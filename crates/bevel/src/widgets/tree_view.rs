@@ -355,7 +355,7 @@ impl<M: 'static> TreeView<M> {
     }
 
     /// Sets the image list the nodes' image indices address.
-    pub fn images(mut self, images: ImageList) -> Self {
+    pub fn with_images(mut self, images: ImageList) -> Self {
         self.images = Some(images);
         self
     }
@@ -369,7 +369,7 @@ impl<M: 'static> TreeView<M> {
     }
 
     /// The tree's image list, if one is set.
-    pub fn image_list(&self) -> Option<&ImageList> {
+    pub fn images(&self) -> Option<&ImageList> {
         self.images.as_ref()
     }
 

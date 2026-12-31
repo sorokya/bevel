@@ -114,7 +114,7 @@ caption picture. `taskbar_icon` is given to the OS at its own size, unscaled: on
 is the large `ICON_BIG` icon (256×256 is the largest Windows uses), and on X11/Wayland, which
 have one window icon, it is the picture the desktop scales for its taskbar. Without
 `taskbar_icon`, the caption art is used as the OS icon as before, doubled to 32×32 when it is
-smaller; the browser has no native window icon. MDI child frames use `MdiChild::icon` for the
+smaller; the browser has no native window icon. MDI child frames use `MdiChild::with_icon` for the
 same caption cell and system menu.
 
 To match the window to its `.desktop` file and icon theme on Linux, name the application's

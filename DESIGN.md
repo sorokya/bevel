@@ -315,7 +315,7 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
   and a handler can `Ui::focus` a widget inside it synchronously (a `Notify::DockActivate`
   lays the form out before the message runs); programmatic `Ui::activate_panel` stays silent
   and lets the next layout pass show the panel. Panel titles stay in
-  sync with the panel widget: `Ui::set_panel_title` and `DockPanel::set_title` update the
+  sync with the panel widget: `Ui::set_panel_caption` and `DockPanel::set_caption` update the
   host's tool caption, bottom/document/auto-hide tabs and floating window caption. While
   `Ui::close_panel` hides a panel for `show_panel`, `Ui::remove_panel` destroys the panel and
   its widget subtree (cleaning popups, timers, drags, focus and the host's groups/documents

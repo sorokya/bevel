@@ -13,7 +13,7 @@
 
 use bevel::{
     Application, Font, Label, Rect, Ui,
-    testing::{Harness, Image},
+    testing::{Harness, Screenshot},
 };
 
 const CLASSIC_FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -46,7 +46,7 @@ impl Application for ClassicText {
 /// Expands every logical pixel of `one` to a 2×2 device block, which is what nearest sampling
 /// at `ui_scale = 2` must produce.
 #[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
-fn nearest_double(one: &Image) -> Image {
+fn nearest_double(one: &Screenshot) -> Screenshot {
     let mut pixels = Vec::with_capacity(one.pixels.len() * 4);
     for y in 0..one.height {
         for _ in 0..2 {
@@ -58,7 +58,7 @@ fn nearest_double(one: &Image) -> Image {
             }
         }
     }
-    Image {
+    Screenshot {
         width: one.width * 2,
         height: one.height * 2,
         pixels,
@@ -75,7 +75,7 @@ fn channels_differ(a: [u8; 4], b: [u8; 4]) -> bool {
     a.iter().zip(b).any(|(a, b)| a.abs_diff(b) > TOLERANCE)
 }
 
-fn assert_nearest_double(one: &Image, two: &Image, region: Rect, what: &str) {
+fn assert_nearest_double(one: &Screenshot, two: &Screenshot, region: Rect, what: &str) {
     assert_eq!(
         (two.width, two.height),
         (one.width * 2, one.height * 2),
@@ -107,7 +107,7 @@ fn assert_nearest_double(one: &Image, two: &Image, region: Rect, what: &str) {
 
 /// Every device pixel at which the 2× frame differs from the nearest doubling of the 1× one.
 #[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
-fn differences_from_doubling(one: &Image, two: &Image) -> Vec<(u32, u32)> {
+fn differences_from_doubling(one: &Screenshot, two: &Screenshot) -> Vec<(u32, u32)> {
     let doubled = nearest_double(one);
     let mut found = Vec::new();
     for y in 0..doubled.height {
@@ -121,7 +121,7 @@ fn differences_from_doubling(one: &Image, two: &Image) -> Vec<(u32, u32)> {
 }
 
 /// Renders `A` at 1× and 2×, returning the device-pixel frames.
-fn render_at_one_and_two<A: Application>() -> (Image, Image) {
+fn render_at_one_and_two<A: Application>() -> (Screenshot, Screenshot) {
     let one = Harness::<A>::with_scale(DESKTOP.0, DESKTOP.1, 1)
         .expect("a GPU adapter")
         .render();

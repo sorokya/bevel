@@ -1419,7 +1419,7 @@ mod xp_fidelity {
     use crate::{
         app::{Application, Ui},
         frame::BorderStyle,
-        platform::headless::Image as Rendered,
+        platform::headless::Screenshot as Rendered,
         testing::Harness,
         widget::{Accessible, Base, Role, Widget, sealed::WidgetImpl},
     };
@@ -2180,7 +2180,7 @@ mod vista_fidelity {
     use crate::{
         app::{Application, Ui},
         frame::BorderStyle,
-        platform::headless::Image as Rendered,
+        platform::headless::Screenshot as Rendered,
         testing::Harness,
         widget::{Accessible, Base, Role, Widget, sealed::WidgetImpl},
     };
@@ -2893,7 +2893,7 @@ mod vista_review {
     use super::*;
     use crate::{
         app::{Application, Ui},
-        platform::headless::Image as Rendered,
+        platform::headless::Screenshot as Rendered,
         testing::Harness,
         widget::{Accessible, Base, Role, Widget, sealed::WidgetImpl},
     };

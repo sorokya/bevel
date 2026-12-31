@@ -417,7 +417,7 @@ impl DockPanel {
     }
 
     /// The panel's caption or tab text.
-    pub fn title(&self) -> &str {
+    pub fn caption(&self) -> &str {
         &self.title
     }
 
@@ -462,11 +462,11 @@ impl DockPanel {
     }
 
     /// Sets the caption or tab text, silently. The host's tab, tool caption, auto-hide
-    /// label and floating window title follow on the next UI sync; [`Ui::set_panel_title`]
+    /// label and floating window title follow on the next UI sync; [`Ui::set_panel_caption`]
     /// updates them immediately.
     ///
-    /// [`Ui::set_panel_title`]: crate::Ui::set_panel_title
-    pub fn set_title(&mut self, title: impl Into<String>) {
+    /// [`Ui::set_panel_caption`]: crate::Ui::set_panel_title
+    pub fn set_caption(&mut self, title: impl Into<String>) {
         let title = title.into();
         if self.title != title {
             self.title = title;
@@ -1657,7 +1657,7 @@ impl<M: 'static> DockHost<M> {
 
     /// Updates a panel's title in the host's entries (its tool caption, tabs, auto-hide
     /// label and document captions all read it). Silent.
-    pub(crate) fn set_panel_title(&mut self, panel: WidgetId, title: String) {
+    pub(crate) fn set_panel_caption(&mut self, panel: WidgetId, title: String) {
         if let Some(entry) = self.entry_mut(panel) {
             entry.title = title;
         }
@@ -2756,7 +2756,7 @@ impl<M: 'static> DockHost<M> {
     }
 
     /// The display title the host draws for a panel (without the dirty marker).
-    pub fn panel_title(&self, panel: &str) -> Option<&str> {
+    pub fn panel_caption(&self, panel: &str) -> Option<&str> {
         self.state
             .entries
             .iter()

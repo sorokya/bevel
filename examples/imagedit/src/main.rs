@@ -508,7 +508,7 @@ fn main_menu() -> Menu<Msg> {
 
 fn standard_toolbar(images: bevel::ImageList) -> ToolBar<Msg> {
     ToolBar::new()
-        .images(images)
+        .with_images(images)
         .button(
             ToolButton::new("New")
                 .image(icon::NEW)
@@ -632,7 +632,7 @@ impl Application for ImageEditor {
         );
         let mut tool_bars = Vec::new();
         for row in 0..6 {
-            let mut bar = ToolBar::new().images(images.clone());
+            let mut bar = ToolBar::new().with_images(images.clone());
             for column in 0..2 {
                 let tool = Tool::ALL[row * 2 + column];
                 bar = bar.button(
@@ -880,7 +880,7 @@ impl Application for ImageEditor {
             }
             Msg::Theme(choice) => self.apply_theme(ui, choice),
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Image Editor\nA small bitmap and icon editor.\n\nAll artwork is drawn from primitives.",
                     "About Image Editor",
@@ -1496,7 +1496,7 @@ impl ImageEditor {
             return;
         }
         let options = FileDialogOptions::new()
-            .title(if save { "Save As" } else { "Open" })
+            .caption(if save { "Save As" } else { "Open" })
             .initial_dir("/Documents")
             .initial_name(&self.file_name)
             .view(FileView::List)

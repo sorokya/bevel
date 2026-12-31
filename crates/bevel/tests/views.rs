@@ -81,7 +81,7 @@ impl Application for Views {
         let mut form = ui.form().caption("Views").position(4, 4).size(392, 292);
         let tree = form.add(
             TreeView::new()
-                .images(images.clone())
+                .with_images(images.clone())
                 .hide_selection(false)
                 .root(
                     TreeNode::new("My Computer")
@@ -98,7 +98,7 @@ impl Application for Views {
         );
         let list = form.add(
             ListView::new()
-                .images(images)
+                .with_images(images)
                 .column(Column::new("Name").with_width(100))
                 .column(
                     Column::new("Size")
@@ -423,7 +423,7 @@ impl Application for SubitemIcons {
         }
         let icon_only = form.add(
             ListView::new()
-                .images(images.clone())
+                .with_images(images.clone())
                 .column(Column::new("Name").with_width(60))
                 .column(
                     Column::new("18")
@@ -455,7 +455,7 @@ impl Application for SubitemIcons {
         );
         let with_text = form.add(
             ListView::new()
-                .images(images)
+                .with_images(images)
                 .column(Column::new("Name").with_width(60))
                 .column(Column::new("Narrow").with_width(20))
                 .column(Column::new("Wide").with_width(90))
@@ -764,7 +764,7 @@ impl Application for HoverViews {
             ListView::new()
                 .column(Column::new("Name").with_width(150))
                 .column(Column::new("Size").with_width(60))
-                .images({
+                .with_images({
                     let mut images = ImageList::new(16, 16);
                     images.push(solid(16, [210, 30, 30, 255]));
                     images
@@ -918,7 +918,7 @@ fn list_view_set_images_replaces_the_pictures_silently() {
     let mut h = Harness::<HoverViews>::new(600, 260).expect("a GPU adapter");
     let list = h.app().list;
     let rect = h.widget_rect(list).unwrap();
-    let count_color = |image: &bevel::testing::Image, rgb: [u8; 3]| {
+    let count_color = |image: &bevel::testing::Screenshot, rgb: [u8; 3]| {
         let mut count = 0;
         for y in rect.y.max(0) as u32..(rect.bottom().min(image.height as i32)).max(0) as u32 {
             for x in rect.x.max(0) as u32..(rect.right().min(image.width as i32)).max(0) as u32 {
@@ -945,7 +945,7 @@ fn list_view_set_images_replaces_the_pictures_silently() {
     assert_eq!(count_color(&image, [210, 30, 30]), 0, "red icons replaced");
     assert!(count_color(&image, [30, 210, 60]) > 100, "green icons draw");
     assert_eq!(h.app().log, snapshot, "set_images is silent");
-    assert_eq!(h.ui()[list].image_list().unwrap().len(), 1);
+    assert_eq!(h.ui()[list].images().unwrap().len(), 1);
 }
 
 // --- Single-click hooks (preview tabs) separate from activate (double-click / Enter) ---

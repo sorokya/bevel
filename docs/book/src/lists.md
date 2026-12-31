@@ -86,7 +86,7 @@ is open without losing the filter or selection. Every setter (`set_rows`, `set_r
 ```rust,ignore
 let mut list = ListView::new()
     .with_style(ListViewStyle::Report)
-    .images(images.clone())
+    .with_images(images.clone())
     .multi_select(true)
     .bounds(8, 8, 400, 200)
     .on_change(Msg::Selected)
@@ -111,7 +111,7 @@ selection; both are silent. Rows can also carry an image in a subitem column
 
 `set_images(images)` replaces the image list after construction without rebuilding the rows
 or changing the selection or scroll position. Report, list, small-icon and large-icon views
-all resolve their rows' existing image indices against the new list; `image_list()` reads it
+all resolve their rows' existing image indices against the new list; `images()` reads it
 back. Setter-only updates are silent, so an app can push a thumbnail into an `ImageList` and
 swap the list in place.
 
@@ -133,7 +133,7 @@ focused. (A form-level `on_context_menu` still takes precedence, as before.)
 ```rust,ignore
 let tree = form.add(
     TreeView::new()
-        .images(images.clone())
+        .with_images(images.clone())
         .show_lines(true)
         .show_buttons(true)
         .bounds(8, 8, 200, 240)
@@ -162,7 +162,7 @@ appends an owned image and returns its index immediately, and `ImageList::add(&i
 returns the index of a copy. `TreeView::set_images(list)` replaces the tree's list and
 `set_node_image(node, index)` (or `set_image(node, Option<usize>)`) swaps one node's icon;
 both are silent and keep every node, its expansion state and the selection, so thumbnails
-that arrive later can replace row icons in place. `node_image(id)` and `image_list()` read
+that arrive later can replace row icons in place. `node_image(id)` and `images()` read
 them back.
 
 `on_hover(|node: Option<NodeId>| Msg)` reports the hovered node when it changes, and `None`

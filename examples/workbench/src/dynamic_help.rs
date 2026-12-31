@@ -656,7 +656,7 @@ impl HelpSystem {
             ToolBar::new()
                 .flat(true)
                 .align(Align::Top)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::new("Contents")
                         .image(icon::BOOK)
@@ -703,7 +703,7 @@ impl HelpSystem {
         let contents_tree = ui.add(
             contents_body,
             TreeView::new()
-                .images(images.clone())
+                .with_images(images.clone())
                 .align(Align::Client)
                 .on_change(|node| Msg::Help(HelpMsg::ContentsPicked(node)))
                 .on_activate(|node| Msg::Help(HelpMsg::ContentsActivated(node))),

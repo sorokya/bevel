@@ -130,7 +130,7 @@ fn chip_clicks_hover_arrow_and_tooltip() {
         max_width: 0,
     });
     h.pointer_move(center);
-    h.fire_due_timers();
+    h.run_due_timers();
     let tooltip = h.ui().tooltip_text().unwrap_or("").to_owned();
     assert!(tooltip.contains("Start state"), "chip tooltip: {tooltip}");
     let widget = h.widget_rect(memo).unwrap();

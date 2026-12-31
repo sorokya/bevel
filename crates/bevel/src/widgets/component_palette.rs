@@ -410,7 +410,7 @@ impl<M: 'static> ComponentPalette<M> {
     }
 
     /// The images the component buttons draw.
-    pub fn images(mut self, images: ImageList) -> Self {
+    pub fn with_images(mut self, images: ImageList) -> Self {
         self.images = Some(images);
         self
     }
@@ -496,8 +496,8 @@ impl<M: 'static> ComponentPalette<M> {
         self
     }
 
-    /// The image list supplied with [`images`](Self::images), if any.
-    pub fn images_list(&self) -> Option<&ImageList> {
+    /// The image list supplied with [`with_images`](Self::with_images), if any.
+    pub fn images(&self) -> Option<&ImageList> {
         self.images.as_ref()
     }
 

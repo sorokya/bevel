@@ -200,7 +200,7 @@ impl Application for Notebook {
         let main = form.id();
         let toolbar = form.add(
             ToolBar::new()
-                .images(glyphs::images())
+                .with_images(glyphs::images())
                 .button(
                     ToolButton::new("New")
                         .image(glyphs::icon::NEW)
@@ -312,7 +312,7 @@ impl Application for Notebook {
                             .and_then(|path| std::fs::read_to_string(path).ok())
                     };
                     let Some(text) = text else {
-                        ui.message_box(
+                        ui.message_dialog(
                             self.main,
                             &format!("Cannot open {} as text.", file.name),
                             "Bevel Notebook",
@@ -347,7 +347,7 @@ impl Application for Notebook {
             }
             Msg::Save => {
                 if let Some(doc) = self.active_document(ui) {
-                    let title = ui[doc.child].title().to_owned();
+                    let title = ui[doc.child].caption().to_owned();
                     ui[self.status].set_text(STATUS_READY, format!("Saved {title}"));
                     return;
                 }
@@ -410,7 +410,7 @@ impl Application for Notebook {
                 }
             }
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Notebook\n\nAn MDI text editor built on bevel's MdiHost.",
                     "About Bevel Notebook",
@@ -508,9 +508,9 @@ impl Notebook {
                     .docs
                     .iter()
                     .find(|doc| doc.id == window.id)
-                    .map(|doc| ui[doc.child].icon_image().clone());
+                    .map(|doc| ui[doc.child].icon().clone());
                 (
-                    format!("Bevel Notebook - [{}]", window.title),
+                    format!("Bevel Notebook - [{}]", window.caption),
                     icon,
                     vec![
                         MenuBarButton::new(MenuBarButtonKind::Minimize, Msg::MinimizeActive),
@@ -585,7 +585,7 @@ impl Notebook {
             .on_result(Msg::MoreWindowsDone);
         form.add(Label::new("Select a &window:").bounds(10, 10, 140, 14));
         let mut list = ListBox::new()
-            .items(windows.iter().map(|window| window.title.clone()))
+            .items(windows.iter().map(|window| window.caption.clone()))
             .bounds(10, 28, 290, 200);
         if let Some(active) = active {
             list = list.with_selected(active);

@@ -600,7 +600,7 @@ pub fn format_menu() -> Menu<Msg> {
 /// The flat Layout toolbar, in VS.NET 2002's button and separator order, with its final
 /// Tab Order check button.
 pub fn toolbar(images: ImageList) -> ToolBar<Msg> {
-    let mut bar = ToolBar::new().flat(true).images(images);
+    let mut bar = ToolBar::new().flat(true).with_images(images);
     for entry in BAR {
         bar = match entry {
             Some(command) => bar.button(

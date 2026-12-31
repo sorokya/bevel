@@ -288,7 +288,7 @@ fn toolbar(show: bool) -> ToolBar<Msg> {
         .show_captions(true)
         .flat(true)
         .button_size(56, 52)
-        .images(glyphs::images());
+        .with_images(glyphs::images());
     bar = bar.button(
         ToolButton::new(first)
             .image(icon::HIDE)
@@ -511,7 +511,7 @@ impl Application for HelpViewer {
             TreeView::new()
                 .align(Align::Client)
                 .show_lines(false)
-                .images(glyphs::tree_images())
+                .with_images(glyphs::tree_images())
                 .on_change(Msg::Contents),
         );
 
@@ -822,7 +822,7 @@ impl Application for HelpViewer {
                 self.render_topic(ui);
             }
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Help Viewer\nAn original compiled-help demo built with bevel.\n\nEvery topic, icon and colour is original.",
                     "About Bevel Help",
@@ -859,7 +859,7 @@ impl HelpViewer {
             }
             Tool::Print => {
                 self.message = "Printing is not available in this demo".to_owned();
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Printing is not available in the demo.\n\nBevel Help Viewer is a widget demonstration, not a help compiler.",
                     "Print",

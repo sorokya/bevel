@@ -50,11 +50,11 @@ A modeless dialog is just a form without `.modal`; keep its `FormId` to close it
 
 ## Message boxes
 
-`Ui::message_box` sizes itself to its text, centers on the screen and takes no input to its
+`Ui::message_dialog` sizes itself to its text, centers on the screen and takes no input to its
 owner until it closes:
 
 ```rust,ignore
-ui.message_box(
+ui.message_dialog(
     self.main,
     "Save changes before closing?",
     "Editor",
@@ -79,7 +79,7 @@ real disk, and `MemoryFileSystem` backs the examples and tests.
 use bevel::{FileDialog, FileDialogOptions, FileDialogResult, FileFilter, FileView, StdFileSystem};
 
 let options = FileDialogOptions::new()
-    .title("Open")
+    .caption("Open")
     .initial_dir("/Documents")
     .initial_name("notes.txt")
     .view(FileView::List)
@@ -152,7 +152,7 @@ virtual provider there.)
 use bevel::{FolderDialog, FolderDialogAction, FolderDialogOptions, FolderDialogResult};
 
 let options = FolderDialogOptions::new()
-    .title("Browse for Folder")
+    .caption("Browse for Folder")
     .initial_dir("/Documents")
     .view(FileView::List);
 self.folder = Some(FolderDialog::browse(

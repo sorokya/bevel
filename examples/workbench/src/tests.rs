@@ -1004,7 +1004,7 @@ fn new_project_creates_a_solution_node_and_opens_the_main_file() {
     assert!(h.app().new_item.is_none(), "OK closes the dialog");
     assert_eq!(h.app().created_docs.len(), 1);
     let doc = h.app().created_docs[0];
-    assert_eq!(h.ui()[doc].title(), "Form1.cs");
+    assert_eq!(h.ui()[doc].caption(), "Form1.cs");
     assert!(h.ui()[solution].find("project2").is_some());
     assert!(h.ui()[solution].find("project2:file0").is_some());
     let status = h.app().status;
@@ -1144,7 +1144,7 @@ fn new_file_dialog_opens_a_document() {
     h.render();
     assert_eq!(h.app().created_docs.len(), 1);
     let doc = h.app().created_docs[0];
-    assert_eq!(h.ui()[doc].title(), "Class.cs");
+    assert_eq!(h.ui()[doc].caption(), "Class.cs");
 }
 
 /// The zero-based caret index at the start of `line`.
@@ -2171,7 +2171,7 @@ fn find_symbol_fills_the_results_window() {
     assert!(names.iter().any(|name| name == "button1"));
     h.send(Msg::SymbolActivated(0));
     let panel = h.app().symbol_panel.expect("the panel");
-    assert_eq!(h.ui()[panel].title(), "Find Symbol Results");
+    assert_eq!(h.ui()[panel].caption(), "Find Symbol Results");
 }
 
 #[test]
@@ -2428,7 +2428,7 @@ fn find_in_files_fills_find_results_1_and_a_result_jumps() {
         "Total found: 1    Matching files: 1    Total files searched: 3"
     );
     let panel = h.app().find_panel;
-    assert_eq!(h.ui()[panel].title(), "Find Results 1");
+    assert_eq!(h.ui()[panel].caption(), "Find Results 1");
 
     h.send(Msg::FindActivated(1));
     let outer = h.app().outer;
@@ -2977,7 +2977,7 @@ fn command_window_completes_runs_aliases_and_recalls_history() {
     assert_eq!(h.ui()[memo].text(), "> bld\n> bld");
     h.press_key(Key::Down, Modifiers::NONE);
     assert_eq!(h.ui()[memo].text(), "> bld\n> ");
-    assert_eq!(h.ui()[panel].title(), "Command Window");
+    assert_eq!(h.ui()[panel].caption(), "Command Window");
 }
 
 #[test]
@@ -2992,14 +2992,14 @@ fn command_window_immediate_mode_evaluates_and_switches_back() {
     h.type_text("immed");
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.app().command.mode, super::command_window::Mode::Immediate);
-    assert_eq!(h.ui()[panel].title(), "Command Window - Immediate");
+    assert_eq!(h.ui()[panel].caption(), "Command Window - Immediate");
     h.type_text("? 1 + 2");
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.app().command.lines.last().map(String::as_str), Some("3"));
     h.type_text(">cmd");
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.app().command.mode, super::command_window::Mode::Command);
-    assert_eq!(h.ui()[panel].title(), "Command Window");
+    assert_eq!(h.ui()[panel].caption(), "Command Window");
 }
 
 #[test]

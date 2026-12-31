@@ -421,7 +421,7 @@ impl Gallery {
             return;
         }
         let options = FileDialogOptions::new()
-            .title(if save { "Save As" } else { "Open" })
+            .caption(if save { "Save As" } else { "Open" })
             .initial_dir("/Documents")
             .initial_name("readme.txt")
             .view(FileView::List)
@@ -571,7 +571,7 @@ impl Gallery {
             let mut images = ImageList::new(16, 16);
             let first = images.push(demo_icon([190, 70, 70, 255]));
             let mut tree = TreeView::new()
-                .images(images)
+                .with_images(images)
                 .hide_selection(false)
                 .bounds(12, 248, 230, 130);
             let gold = tree.add_root(
@@ -585,7 +585,7 @@ impl Gallery {
                 .add_child(gold, TreeNode::new("Silver").detail("#2").image(first))
                 .expect("the root exists");
             tree.add_root(TreeNode::new("Bronze").detail("#3").image(first));
-            let mut images = tree.image_list().expect("images were set").clone();
+            let mut images = tree.images().expect("images were set").clone();
             let second = images.push(demo_icon([70, 100, 210, 255]));
             tree.set_images(images);
             tree.set_node_image(silver, second);

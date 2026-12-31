@@ -367,7 +367,7 @@ fn edit_placeholder_is_a_gray_cue_banner_when_empty_even_when_focused() {
     h.ui()[plain].set_placeholder("");
     assert_eq!(h.ui()[plain].placeholder(), "");
 
-    let count_non_background = |image: &bevel::testing::Image, rect: bevel::Rect| {
+    let count_non_background = |image: &bevel::testing::Screenshot, rect: bevel::Rect| {
         let mut count = 0;
         for y in rect.y as u32 + 4..rect.bottom() as u32 - 4 {
             for x in rect.x as u32 + 4..rect.right() as u32 - 4 {
@@ -379,7 +379,7 @@ fn edit_placeholder_is_a_gray_cue_banner_when_empty_even_when_focused() {
         }
         count
     };
-    let count_dark = |image: &bevel::testing::Image, rect: bevel::Rect| {
+    let count_dark = |image: &bevel::testing::Screenshot, rect: bevel::Rect| {
         let mut count = 0;
         for y in rect.y as u32 + 4..rect.bottom() as u32 - 4 {
             for x in rect.x as u32 + 4..rect.right() as u32 - 4 {
@@ -391,7 +391,7 @@ fn edit_placeholder_is_a_gray_cue_banner_when_empty_even_when_focused() {
         }
         count
     };
-    let count_gray = |image: &bevel::testing::Image, rect: bevel::Rect| {
+    let count_gray = |image: &bevel::testing::Screenshot, rect: bevel::Rect| {
         let mut count = 0;
         for y in rect.y as u32 + 4..rect.bottom() as u32 - 4 {
             for x in rect.x as u32 + 4..rect.right() as u32 - 4 {

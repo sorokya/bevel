@@ -231,7 +231,7 @@ fn ctrl_f4_closes_the_active_window() {
     h.press_key(Key::F(4), command_modifiers());
     assert_eq!(windows(&mut h).len(), 3);
     assert_eq!(h.app().docs.len(), 3);
-    assert_eq!(windows(&mut h)[0].title, "Untitled1");
+    assert_eq!(windows(&mut h)[0].caption, "Untitled1");
     // The next window becomes active.
     assert!(windows(&mut h).iter().any(|window| window.active));
 }

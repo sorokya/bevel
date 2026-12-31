@@ -858,7 +858,7 @@ fn capture_message_box(h: &mut Harness<Dialogs>) {
     h.render();
     // A modal box whose close button is disabled asks for `Window.CloseButtonSingle.Disabled`
     // (and `Window.CloseButton.Disabled` where XP resolves the name).
-    h.ui().message_box(
+    h.ui().message_dialog(
         owner,
         "Coverage.",
         "Message",

@@ -523,7 +523,7 @@ impl Application for DataDesk {
         let theme = initial_theme();
         ui.set_theme(theme.build());
         let images = nav_images();
-        let mut nav_bar = ToolBar::new().images(images).flat(true);
+        let mut nav_bar = ToolBar::new().with_images(images).flat(true);
         for nav in Nav::ALL {
             let index = nav as usize;
             nav_bar = nav_bar.button(
@@ -718,7 +718,7 @@ impl Application for DataDesk {
             }
             Msg::Theme(choice) => self.apply_theme(ui, choice),
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Data Desk\nA browser for the demo catalogue.\n\nAll names and numbers are made up.",
                     "About Data Desk",
@@ -1000,7 +1000,7 @@ impl DataDesk {
     /// has no match.
     fn find_request(&mut self, ui: &mut Ui<Msg>, request: FindRequest) {
         let Some((row, col, wrapped)) = self.find_cell(ui, &request) else {
-            ui.message_box(
+            ui.message_dialog(
                 self.main,
                 &format!("Cannot find \"{}\"", request.what),
                 "Find",

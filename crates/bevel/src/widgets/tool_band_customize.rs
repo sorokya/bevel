@@ -275,7 +275,7 @@ impl<M: 'static> ToolBandCustomize<M> {
         if let Some(index) = self.selected_band
             && let Some(band) = self.model.bands.get_mut(index)
         {
-            self.editing = Some(band.title.clone());
+            self.editing = Some(band.caption.clone());
             self.drag = Drag::Rename;
         }
     }
@@ -396,13 +396,13 @@ impl<M: 'static> ToolBandCustomize<M> {
                 let template = cx.strings.customize.custom_band.as_ref();
                 let mut n = self.model.bands.len() + 1;
                 let mut title = crate::strings::fill_template(template, n);
-                while self.model.bands.iter().any(|band| band.title == title) {
+                while self.model.bands.iter().any(|band| band.caption == title) {
                     n += 1;
                     title = crate::strings::fill_template(template, n);
                 }
                 self.model.bands.push(ToolBandEntry {
                     id: format!("band-{n}"),
-                    title,
+                    caption: title,
                     row: 0,
                     offset: 0,
                     visible: true,
@@ -600,7 +600,7 @@ impl<M: 'static> WidgetImpl<M> for ToolBandCustomize<M> {
                 {
                     text.as_str()
                 } else {
-                    band.title.as_str()
+                    band.caption.as_str()
                 };
                 cx.text(origin, caption, color, cx.ui_style(), None);
             }
@@ -689,13 +689,13 @@ impl<M: 'static> WidgetImpl<M> for ToolBandCustomize<M> {
                 }
                 cx.list().fill_rect(cell, s.button_face);
                 frame_rect(cx.list(), cell, s.button_shadow);
-                let text = cx.measure(&band.title, cx.ui_style());
+                let text = cx.measure(&band.caption, cx.ui_style());
                 cx.text(
                     Point::new(
                         cell.x + (cell.width - text.width).max(0) / 2,
                         cell.y + (cell.height - text.height) / 2,
                     ),
-                    &band.title,
+                    &band.caption,
                     s.button_text,
                     cx.ui_style(),
                     None,
@@ -830,7 +830,7 @@ impl<M: 'static> WidgetImpl<M> for ToolBandCustomize<M> {
                     {
                         let title = self.editing.take().unwrap_or_default();
                         if !title.trim().is_empty() {
-                            band.title = title;
+                            band.caption = title;
                         }
                     }
                     self.drag = Drag::None;

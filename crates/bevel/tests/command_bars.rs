@@ -373,7 +373,7 @@ impl Application for FlatToolBar {
         let bar = form.add(
             bevel::ToolBar::new()
                 .flat(true)
-                .images(images)
+                .with_images(images)
                 .button(bevel::ToolButton::new("New").image(0).on_click(()))
                 .button(bevel::ToolButton::new("Open").image(1).on_click(()))
                 .button(bevel::ToolButton::separator())

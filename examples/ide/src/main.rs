@@ -2335,7 +2335,7 @@ impl Ide {
         if ui[self.dock].panel_state("code_explorer").is_none() || !rect.contains(point) {
             return;
         }
-        let title = ui[self.code_explorer_panel].title().to_owned();
+        let title = ui[self.code_explorer_panel].caption().to_owned();
         ui[self.status].set_text(3, title);
         let menu = Menu::new()
             .item(MenuItem::new("&New Method").on_click(Msg::NewMethod))
@@ -2545,12 +2545,12 @@ impl Ide {
                 unit.form_doc
             };
             if let Some(doc) = doc {
-                ui[doc].set_title(new.clone());
+                ui[doc].set_caption(new.clone());
             }
         } else if let Some(file) = self.project_model.file(key).cloned()
             && let Some(doc) = file.doc
         {
-            ui[doc].set_title(new.clone());
+            ui[doc].set_caption(new.clone());
         }
         self.project_model.refresh(&mut ui[self.project]);
         self.refresh_code_explorer(ui);
@@ -4244,7 +4244,7 @@ impl Ide {
                 ui[self.status].set_text(3, message);
             }
             None => {
-                ui.message_box(
+                ui.message_dialog(
                     self.form,
                     &format!("Cannot find \"{}\"", request.what),
                     "Find",
@@ -4299,14 +4299,14 @@ impl Ide {
         ];
         let options = if save {
             FileDialogOptions::new()
-                .title("Save As")
+                .caption("Save As")
                 .initial_dir("/Documents/Projects")
                 .initial_name("Unit1.cpp")
                 .view(FileView::Details)
                 .filters(filters)
         } else {
             FileDialogOptions::new()
-                .title("Open")
+                .caption("Open")
                 .initial_dir("/Documents/Projects")
                 .filters(filters)
         };
@@ -4786,7 +4786,7 @@ impl Ide {
                         _ => self.timer_glyph.clone(),
                     };
                     if let Some(glyph) = glyph {
-                        item = item.glyph(glyph);
+                        item = item.image(glyph);
                     }
                     item
                 }
@@ -5494,7 +5494,7 @@ impl Application for Ide {
             ToolBar::new()
                 .band("standard", "Standard")
                 .band_row(0)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::new("New Unit")
                         .image(icon::NEW)
@@ -5550,7 +5550,7 @@ impl Application for Ide {
             ToolBar::new()
                 .band("debug", "Debug")
                 .band_row(0)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(ToolButton::separator())
                 .button(ToolButton::new("Run").image(icon::RUN).on_click(Msg::Run))
                 .button(
@@ -5576,7 +5576,7 @@ impl Application for Ide {
             ToolBar::new()
                 .band("view", "View")
                 .band_row(0)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Toggle Form/Unit")
@@ -5599,7 +5599,7 @@ impl Application for Ide {
             ToolBar::new()
                 .band("custom", "Custom")
                 .band_row(0)
-                .images(images.clone()),
+                .with_images(images.clone()),
         );
 
         // The component palette: C++Builder 5's tabbed strip of flat component buttons.
@@ -5609,7 +5609,7 @@ impl Application for Ide {
                 .bounds(0, 0, 0, 64)
                 .pointer_image(icon::POINTER)
                 .pointer_style(bevel::PointerStyle::Flat)
-                .images(images.clone())
+                .with_images(images.clone())
                 .pages(palette_pages())
                 .on_pick(Msg::PalettePick)
                 .on_clear(Msg::PaletteCleared)
@@ -5696,7 +5696,7 @@ impl Application for Ide {
             ToolBar::new()
                 .flat(true)
                 .align(Align::Top)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::new("New")
                         .image(icon::NEW)
@@ -5738,7 +5738,7 @@ impl Application for Ide {
         let project = form.add_to(
             project_body,
             TreeView::new()
-                .images(images.clone())
+                .with_images(images.clone())
                 .align(Align::Client)
                 .editable_labels(true)
                 .on_change(Msg::Project)
@@ -5753,7 +5753,7 @@ impl Application for Ide {
             DockPanel::new("Code Explorer").id("code_explorer"),
             DockSide::Left,
             TreeView::new()
-                .images(images.clone())
+                .with_images(images.clone())
                 .hide_selection(false)
                 .on_change(Msg::CodeExplorer)
                 .on_activate(|_| Msg::CodeExplorerActivated),
@@ -6114,7 +6114,7 @@ impl Application for Ide {
                      pages are live Memo widgets.",
                     bevel::VERSION
                 );
-                ui.message_box(
+                ui.message_dialog(
                     self.form,
                     &text,
                     "About Bevel Studio",

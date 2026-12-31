@@ -454,7 +454,7 @@ impl Application for Explorer {
         let main = form.id();
         let toolbar = form.add(
             ToolBar::new()
-                .images(images.clone())
+                .with_images(images.clone())
                 .flat(true)
                 .button(
                     ToolButton::new("Back")
@@ -522,7 +522,7 @@ impl Application for Explorer {
         );
         let tree = form.add(
             TreeView::new()
-                .images(images.clone())
+                .with_images(images.clone())
                 .hide_selection(false)
                 .align(Align::Left)
                 .bounds(0, 0, 180, 100)
@@ -535,7 +535,7 @@ impl Application for Explorer {
         );
         form.add(Splitter::new());
         let mut list_view = ListView::new()
-            .images(images)
+            .with_images(images)
             .align(Align::Client)
             .multi_select(true)
             .draggable(true)
@@ -680,7 +680,7 @@ impl Application for Explorer {
                 } else {
                     "Confirm Multiple File Delete"
                 };
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     &text,
                     caption,
@@ -696,7 +696,7 @@ impl Application for Explorer {
                             "Cannot delete {}: Access is denied.\n\nThe file is read-only.",
                             self.fs.get(id).name
                         );
-                        ui.message_box(
+                        ui.message_dialog(
                             self.main,
                             &text,
                             "Error Deleting File",
@@ -755,7 +755,7 @@ impl Application for Explorer {
                         continue;
                     }
                     if !self.fs.move_to(id, folder) {
-                        ui.message_box(
+                        ui.message_dialog(
                             self.main,
                             "Cannot move a folder into itself.",
                             "Error Moving File",
@@ -797,7 +797,7 @@ impl Application for Explorer {
                 self.options = None;
             }
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Explorer\nA demo of the bevel toolkit's M2 widgets.\n\nThe files you see are made up.",
                     "About Explorer",
@@ -1059,7 +1059,7 @@ impl Explorer {
                 entry.name,
                 fs::status_size(entry.size)
             );
-            ui.message_box(
+            ui.message_dialog(
                 self.main,
                 &text,
                 &entry.name,
@@ -1080,7 +1080,7 @@ impl Explorer {
         for id in ids {
             if cut {
                 if !self.fs.move_to(id, self.current) {
-                    ui.message_box(
+                    ui.message_dialog(
                         self.main,
                         "Cannot move a folder into itself.",
                         "Error Moving File",

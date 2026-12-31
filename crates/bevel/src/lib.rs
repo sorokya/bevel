@@ -276,7 +276,7 @@
 //!   [`ProgressBar`]. Design: [`DesignSurface`], [`MenuBarPreview`].
 //! - [`theme`]: [`Theme`], [`ThemePart`], [`PartState`], [`ThemeMetrics`], [`FontRole`],
 //!   [`FontRoles`], [`PartMargins`], and Classic's [`Scheme`] and [`Metrics`].
-//! - [`testing`]: [`Harness`](testing::Harness) and its rendered [`Image`](testing::Image).
+//! - [`testing`]: [`Harness`](testing::Harness) and its rendered [`Screenshot`](testing::Screenshot).
 //! - Application: [`Application`], [`Ui`], [`FormBuilder`], [`FormId`], [`TimerId`],
 //!   [`Sender`], [`Parent`], [`KeyboardCues`], [`WidgetId`].
 //! - Geometry and input: [`Point`], [`Rect`], [`Size`], [`Color`], [`Key`], [`KeyEvent`],
@@ -420,7 +420,7 @@ pub use widgets::{
 pub mod testing {
     #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
     pub use crate::commdlg::native::FakePicker;
-    pub use crate::platform::headless::{Harness, Image, command_modifiers};
+    pub use crate::platform::headless::{Harness, Screenshot, command_modifiers};
     pub use crate::theme::coverage::record_requests;
 }
 

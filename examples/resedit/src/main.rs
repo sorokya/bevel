@@ -381,7 +381,7 @@ fn main_menu() -> Menu<Msg> {
 }
 
 fn toolbar() -> ToolBar<Msg> {
-    let mut bar = ToolBar::new().images(glyphs::images()).flat(true);
+    let mut bar = ToolBar::new().with_images(glyphs::images()).flat(true);
     for button in [
         ToolButton::new("New").image(icon::NEW).hint("New Resource"),
         ToolButton::new("Open").image(icon::OPEN).hint("Open"),
@@ -1619,7 +1619,7 @@ impl ResourceEditor {
             return;
         }
         let options = FileDialogOptions::new()
-            .title(if save { "Save As" } else { "Open" })
+            .caption(if save { "Save As" } else { "Open" })
             .initial_dir("/Documents")
             .initial_name(&self.file_name)
             .view(FileView::List)
@@ -1760,7 +1760,7 @@ impl Application for ResourceEditor {
             tree_body,
             TreeView::new()
                 .align(Align::Client)
-                .images(glyphs::tree_images())
+                .with_images(glyphs::tree_images())
                 .show_lines(false)
                 .show_buttons(true)
                 .on_activate(Msg::Activate)
@@ -1951,7 +1951,7 @@ impl Application for ResourceEditor {
             }
             Msg::Exit => ui.close(self.main),
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Resource Editor\n\nA 2002-era resource editor built with bevel.\nEvery glyph is original.",
                     "About Bevel Resource Editor",

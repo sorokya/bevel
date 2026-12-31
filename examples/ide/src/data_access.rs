@@ -515,7 +515,7 @@ impl DataModel {
             .button_faces(true)
             .transparent(true)
             .button_size(24, 25)
-            .images(images.clone());
+            .with_images(images.clone());
         for (index, (caption, image)) in NAV_BUTTONS.iter().enumerate() {
             let message = index as u8;
             bar = bar.button(
@@ -1063,7 +1063,7 @@ pub fn show_fields_editor(
     let mut bar = ToolBar::new()
         .flat(true)
         .button_size(22, 22)
-        .images(images.clone())
+        .with_images(images.clone())
         .bounds(0, 0, 0, 24)
         .align(Align::Top);
     for (index, (caption, image)) in [
@@ -1235,7 +1235,7 @@ pub fn data_module_items(images: &ImageList) -> Vec<bevel::DesignItem<Msg>> {
         let mut item =
             bevel::DesignItem::component(index as u32 + 1, Rect::new(x, y, 32, 32), name);
         if let Some(image) = images.get(glyph) {
-            item = item.glyph(image.clone());
+            item = item.image(image.clone());
         }
         item
     })

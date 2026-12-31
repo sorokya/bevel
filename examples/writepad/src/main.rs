@@ -851,7 +851,7 @@ impl WriteApp {
             }
             None => {
                 self.message = format!("Cannot find \"{}\"", request.what);
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     &self.message,
                     "Bevel Write",
@@ -1354,7 +1354,7 @@ impl WriteApp {
     }
 
     fn about(&mut self, ui: &mut Ui<Msg>) {
-        ui.message_box(
+        ui.message_dialog(
             self.main,
             "Bevel Write\nA 2002-era rich-text word processor built from the bevel widgets.\n\nThe sample memo, icons and text are original.",
             "About Bevel Write",
@@ -1366,7 +1366,7 @@ impl WriteApp {
 
     fn unavailable(&mut self, what: &str, ui: &mut Ui<Msg>) {
         self.message = format!("{what} is not available in this demo");
-        ui.message_box(
+        ui.message_dialog(
             self.main,
             &self.message,
             "Bevel Write",
@@ -1798,7 +1798,7 @@ impl Application for WriteApp {
             Msg::About => self.about(ui),
             Msg::Help => {
                 self.message = "The demo has no help file".to_owned();
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     &self.message,
                     "Bevel Write Help",
@@ -1991,7 +1991,7 @@ fn standard_toolbar() -> ToolBar<Msg> {
     let mut bar = ToolBar::new()
         .flat(true)
         .button_size(TOOL_BUTTON, 22)
-        .images(glyphs::images());
+        .with_images(glyphs::images());
     bar = bar.button(
         ToolButton::new("New")
             .image(icon::NEW)
@@ -2078,7 +2078,7 @@ fn format_toolbar(kind: ToggleKind) -> ToolBar<Msg> {
         .flat(true)
         .align(Align::None)
         .button_size(TOOL_BUTTON, 22)
-        .images(glyphs::images());
+        .with_images(glyphs::images());
     match kind {
         ToggleKind::Styles => {
             for (caption, image, message, index) in [

@@ -9,7 +9,7 @@ use bevel::{
     DockHost, DockLayout, DockPanel, DockPanelLayout, DockPanelState, DockSide, DockSizes, Edit,
     FormId, Handle, Key, Label, Memo, Menu, MenuItem, Modifiers, MouseButton, Panel, Point, Rect,
     Ui,
-    testing::{Harness, Image, command_modifiers},
+    testing::{Harness, Screenshot, command_modifiers},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -143,7 +143,7 @@ fn pin_panel(harness: &mut Harness<DockApp>, panel: &str) {
 }
 
 /// The horizontal span of dark (icon and text) pixels inside `rect`, in device pixels.
-fn ink_span_x(image: &Image, rect: Rect, scale: i32) -> Option<(i32, i32)> {
+fn ink_span_x(image: &Screenshot, rect: Rect, scale: i32) -> Option<(i32, i32)> {
     // Inset by one logical pixel so the strip's own edge line does not count as ink.
     let x0 = (rect.x + 1) * scale;
     let x1 = (rect.right() - 1) * scale;
@@ -694,7 +694,7 @@ fn bottom_auto_hide_tabs_fit_their_captions_at_1x_and_2x() {
 fn top_auto_hide_tab_fits_its_caption() {
     let mut h = harness();
     let (host, messages) = (h.app().host, h.app().messages);
-    h.ui().set_panel_title(messages, "Problems");
+    h.ui().set_panel_caption(messages, "Problems");
     h.ui().dock_to(messages, None, DockSide::Top);
     h.render();
     pin_panel(&mut h, "messages");
@@ -745,7 +745,7 @@ fn long_horizontal_auto_hide_titles_fit_or_ellipsize_only_when_too_short() {
     let mut h = harness();
     let (host, messages) = (h.app().host, h.app().messages);
     let long_title = "Output Window Caption";
-    h.ui().set_panel_title(messages, long_title);
+    h.ui().set_panel_caption(messages, long_title);
     h.render();
     pin_panel(&mut h, "messages");
     let style = h.ui().text_style(bevel::TextRole::Ui);
@@ -763,7 +763,7 @@ fn long_horizontal_auto_hide_titles_fit_or_ellipsize_only_when_too_short() {
     // A title wider than the whole strip is clipped to the available strip length (and
     // ellipsized in paint) instead of dropping the tab.
     let too_long = "A very long tool window caption ".repeat(8);
-    h.ui().set_panel_title(messages, &too_long);
+    h.ui().set_panel_caption(messages, &too_long);
     h.render();
     let full_measured = h.ui().text_size(&too_long, style.bold);
     let host_rect = h.widget_rect(host).expect("the host is laid out");
@@ -814,7 +814,7 @@ fn horizontal_auto_hide_tabs_hit_test_hover_and_click() {
 fn bottom_auto_hide_strip_renders_its_full_caption() {
     let mut h = harness();
     let messages = h.app().messages;
-    h.ui().set_panel_title(messages, "Problems");
+    h.ui().set_panel_caption(messages, "Problems");
     h.render();
     pin_panel(&mut h, "messages");
     assert_horizontal_tab_fits(&mut h, "messages", "Problems", 1);
@@ -1798,7 +1798,7 @@ fn removing_panels_after_a_restored_layout_with_documents_keeps_the_host_consist
     let doc = h.app().docs[0];
     h.ui().remove_panel(doc);
     h.render();
-    assert_eq!(h.ui()[host].panel_title("doc0"), None);
+    assert_eq!(h.ui()[host].panel_caption("doc0"), None);
     assert!(h.ui()[host].active_document_id().is_some());
 }
 
@@ -1812,18 +1812,18 @@ fn titles_update_in_host_tabs_captions_auto_hide_and_floating_windows() {
         h.app().help,
         h.app().cpp,
     );
-    h.ui().set_panel_title(inspector, "Inspector 2");
-    assert_eq!(h.ui()[inspector].title(), "Inspector 2");
-    assert_eq!(h.ui()[host].panel_title("inspector"), Some("Inspector 2"));
+    h.ui().set_panel_caption(inspector, "Inspector 2");
+    assert_eq!(h.ui()[inspector].caption(), "Inspector 2");
+    assert_eq!(h.ui()[host].panel_caption("inspector"), Some("Inspector 2"));
 
     // The DockPanel setter also reaches the host on the next UI sync (tabbed group).
-    h.ui()[project].set_title("Projects 2");
+    h.ui()[project].set_caption("Projects 2");
     h.render();
-    assert_eq!(h.ui()[host].panel_title("project"), Some("Projects 2"));
+    assert_eq!(h.ui()[host].panel_caption("project"), Some("Projects 2"));
 
     // A document tab's caption follows its panel title too.
     h.ui().set_dirty(cpp, true);
-    h.ui()[cpp].set_title("Unit9.cpp");
+    h.ui()[cpp].set_caption("Unit9.cpp");
     h.render();
     assert_eq!(
         h.ui()[host].document_caption("cpp").as_deref(),
@@ -1839,12 +1839,15 @@ fn titles_update_in_host_tabs_captions_auto_hide_and_floating_windows() {
         Some("Inspector 2"),
         "floating a pane uses its current title"
     );
-    h.ui().set_panel_title(inspector, "Properties");
+    h.ui().set_panel_caption(inspector, "Properties");
     assert_eq!(h.ui().form_caption(form), Some("Properties"));
-    h.ui()[inspector].set_title("Properties 2");
+    h.ui()[inspector].set_caption("Properties 2");
     h.render();
     assert_eq!(h.ui().form_caption(form), Some("Properties 2"));
-    assert_eq!(h.ui()[host].panel_title("inspector"), Some("Properties 2"));
+    assert_eq!(
+        h.ui()[host].panel_caption("inspector"),
+        Some("Properties 2")
+    );
     h.ui().redock(inspector);
     h.render();
 
@@ -1855,11 +1858,11 @@ fn titles_update_in_host_tabs_captions_auto_hide_and_floating_windows() {
         h.ui()[host].panel_state("help"),
         Some(DockPanelState::AutoHidden)
     );
-    h.ui().set_panel_title(help, "Help 2");
-    assert_eq!(h.ui()[host].panel_title("help"), Some("Help 2"));
-    h.ui()[help].set_title("Help 3");
+    h.ui().set_panel_caption(help, "Help 2");
+    assert_eq!(h.ui()[host].panel_caption("help"), Some("Help 2"));
+    h.ui()[help].set_caption("Help 3");
     h.render();
-    assert_eq!(h.ui()[host].panel_title("help"), Some("Help 3"));
+    assert_eq!(h.ui()[host].panel_caption("help"), Some("Help 3"));
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1964,7 +1967,7 @@ fn a_close_request_waits_for_the_app_and_remove_panel_destroys_the_tab() {
     h.render();
     assert!(h.ui().get(panel).is_none());
     assert!(h.ui().get(memo).is_none());
-    assert_eq!(h.ui()[host].panel_title("doc0"), None);
+    assert_eq!(h.ui()[host].panel_caption("doc0"), None);
     assert_eq!(h.widgets::<DockPanel>().len(), panels_before);
 }
 
@@ -1989,9 +1992,9 @@ fn removing_a_floating_panel_closes_its_tool_window_and_leaves_no_layout_entry()
     assert!(h.form_rect(form).is_none(), "the tool window closed");
     assert!(h.ui().get(memo).is_none());
     assert_eq!(h.widgets::<DockPanel>().len(), panels_before);
-    assert!(h.ui()[host].panel_title("tool").is_none());
+    assert!(h.ui()[host].panel_caption("tool").is_none());
     h.ui().reset_dock_layout(host);
-    assert!(h.ui()[host].panel_title("tool").is_none());
+    assert!(h.ui()[host].panel_caption("tool").is_none());
 }
 
 #[test]
@@ -2275,7 +2278,7 @@ fn reset_flyout_panes(h: &mut Harness<FlyoutPanesApp>) {
 
 /// Opens `side`'s auto-hide flyout through a real hover over its edge tab and returns the
 /// frame plus the flyout rectangle in desktop logical pixels.
-fn hover_flyout(h: &mut Harness<FlyoutPanesApp>, side: DockSide) -> (Image, Rect) {
+fn hover_flyout(h: &mut Harness<FlyoutPanesApp>, side: DockSide) -> (Screenshot, Rect) {
     let host = h.app().host;
     let id = flyout_side_id(side);
     let panel = h.app().panel(side);
@@ -2652,7 +2655,7 @@ fn preview_tabs_set_paint_and_double_click_promotes() {
         before.pixels, preview.pixels,
         "the preview tab title is painted in synthetic italics"
     );
-    h.ui()[cpp].set_title("Unit9.cpp");
+    h.ui()[cpp].set_caption("Unit9.cpp");
     h.render();
     assert!(
         h.ui()[cpp].is_preview(),
@@ -3039,7 +3042,7 @@ fn panel_badges_show_on_tabs_auto_hide_and_accessible_names() {
 }
 
 /// Counts pixels with a strong red component inside `rect` (the error badge's ink/fill).
-fn red_pixels(image: &Image, rect: Rect) -> usize {
+fn red_pixels(image: &Screenshot, rect: Rect) -> usize {
     let mut count = 0;
     for y in rect.y.max(0)..rect.bottom().min(image.height as i32) {
         for x in rect.x.max(0)..rect.right().min(image.width as i32) {

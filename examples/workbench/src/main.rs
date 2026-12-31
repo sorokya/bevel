@@ -2447,7 +2447,7 @@ impl Workbench {
             TreeView::new()
                 .align(Align::Left)
                 .bounds(0, 0, 210, 0)
-                .images(glyphs::images())
+                .with_images(glyphs::images())
                 .hide_selection(false)
                 .on_change(Msg::BrowserTree),
         );
@@ -2455,7 +2455,7 @@ impl Workbench {
             split,
             ListView::new()
                 .align(Align::Client)
-                .images(glyphs::images())
+                .with_images(glyphs::images())
                 .column(Column::new("Name").with_width(170))
                 .column(Column::new("Type").with_width(130))
                 .column(Column::new("Access").with_width(80))
@@ -2651,7 +2651,7 @@ impl Workbench {
                 DockPanel::new("Find Symbol Results").id("find_symbol"),
                 DockSide::Bottom,
                 ListView::new()
-                    .images(glyphs::images())
+                    .with_images(glyphs::images())
                     .column(Column::new("Name").with_width(180))
                     .column(Column::new("Kind").with_width(80))
                     .column(Column::new("Assembly").with_width(130))
@@ -3200,7 +3200,7 @@ impl Workbench {
         if let Some(file) = self.solution_model.file(key).cloned()
             && let Some(doc) = file.doc
         {
-            ui[doc].set_title(file.name.clone());
+            ui[doc].set_caption(file.name.clone());
         }
         ui.set_caption(
             self.form,
@@ -3763,7 +3763,7 @@ impl Workbench {
                     &self.timer_glyph
                 };
                 if let Some(glyph) = glyph {
-                    item = item.glyph(glyph.clone());
+                    item = item.image(glyph.clone());
                 }
                 items.push(item);
                 continue;
@@ -5188,7 +5188,7 @@ impl Workbench {
                 ui[self.status].set_text(2, message);
             }
             None => {
-                ui.message_box(
+                ui.message_dialog(
                     self.form,
                     &format!("Cannot find \"{}\"", request.what),
                     "Find",
@@ -5375,14 +5375,14 @@ impl Workbench {
         ];
         let options = if save {
             FileDialogOptions::new()
-                .title("Save As")
+                .caption("Save As")
                 .initial_dir("/Documents/Projects")
                 .initial_name("Form1.cs")
                 .view(FileView::Details)
                 .filters(filters)
         } else {
             FileDialogOptions::new()
-                .title("Open")
+                .caption("Open")
                 .initial_dir("/Documents/Projects")
                 .filters(filters)
         };
@@ -6247,7 +6247,7 @@ impl Application for Workbench {
             ToolBar::new()
                 .flat(true)
                 .band("standard", "Standard")
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::new("New Project")
                         .image(icon::NEW_PROJECT)
@@ -6325,7 +6325,7 @@ impl Application for Workbench {
             ToolBar::new()
                 .flat(true)
                 .band("build", "Build")
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::new("Build Solution")
                         .image(icon::BUILD)
@@ -6372,7 +6372,7 @@ impl Application for Workbench {
                 .flat(true)
                 .band("debug", "Debug")
                 .visible(false)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::new("Continue")
                         .image(icon::START)
@@ -6480,7 +6480,7 @@ impl Application for Workbench {
             toolbox_body,
             TreeView::new()
                 .align(Align::Client)
-                .images(images.clone())
+                .with_images(images.clone())
                 .on_change(Msg::ToolboxPick),
         );
         let server_explorer =
@@ -6563,7 +6563,7 @@ impl Application for Workbench {
             ToolBar::new()
                 .flat(true)
                 .align(Align::Top)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::new("View Code")
                         .image(icon::CODE)
@@ -6600,7 +6600,7 @@ impl Application for Workbench {
         let solution = form.add_to(
             solution_body,
             TreeView::new()
-                .images(images.clone())
+                .with_images(images.clone())
                 .align(Align::Client)
                 .editable_labels(true)
                 .on_change(Msg::Project)
@@ -6617,7 +6617,7 @@ impl Application for Workbench {
             ToolBar::new()
                 .flat(true)
                 .align(Align::Top)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::drop_down(
                         "Sort By Type",
@@ -6648,7 +6648,7 @@ impl Application for Workbench {
         let class_view = form.add_to(
             class_body,
             TreeView::new()
-                .images(images.clone())
+                .with_images(images.clone())
                 .align(Align::Client)
                 .hide_selection(false)
                 .on_change(Msg::Class)
@@ -6686,7 +6686,7 @@ impl Application for Workbench {
             ToolBar::new()
                 .flat(true)
                 .align(Align::Top)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     ToolButton::check("Categorized")
                         .image(icon::CATEGORIZED)
@@ -6746,7 +6746,7 @@ impl Application for Workbench {
                 .word_wrap(false),
         );
         let mut task_view = ListView::new()
-            .images(images.clone())
+            .with_images(images.clone())
             .row_select(true)
             .on_activate(Msg::TaskActivated);
         for (caption, width) in [("!", 28), ("Description", 360), ("File", 300), ("Line", 60)] {
@@ -7143,7 +7143,7 @@ impl Workbench {
                      code page is a live Memo widget.",
                     bevel::VERSION
                 );
-                ui.message_box(
+                ui.message_dialog(
                     self.form,
                     &text,
                     "About Bevel Workbench",

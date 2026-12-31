@@ -109,8 +109,9 @@ impl ToolBandCommand {
 pub struct ToolBandEntry {
     /// The band's stable id.
     pub id: String,
-    /// The band's title.
-    pub title: String,
+    /// The band's caption.
+    #[serde(rename = "title")]
+    pub caption: String,
     /// The row it sits in (0 is the first).
     pub row: u32,
     /// Its x offset within the row.
@@ -384,8 +385,8 @@ impl<M: 'static> ToolBand<M> {
             .map(|band| band.floating.is_some())
     }
 
-    /// Band `id`'s title.
-    pub fn band_title(&self, id: &str) -> Option<&str> {
+    /// Band `id`'s caption.
+    pub fn band_caption(&self, id: &str) -> Option<&str> {
         self.bands
             .iter()
             .find(|band| band.band_id == id)
@@ -413,9 +414,9 @@ impl<M: 'static> ToolBand<M> {
     }
 
     /// Renames band `id`, silently.
-    pub fn set_band_title(&mut self, id: &str, title: impl Into<String>) {
+    pub fn set_band_caption(&mut self, id: &str, caption: impl Into<String>) {
         if let Some(band) = self.bands.iter_mut().find(|band| band.band_id == id) {
-            band.title = title.into();
+            band.title = caption.into();
         }
     }
 
@@ -465,7 +466,7 @@ impl<M: 'static> ToolBand<M> {
         self.bands.push(BandState {
             id,
             band_id: spec.id,
-            title: spec.title,
+            title: spec.caption,
             row,
             offset: spec.offset.unwrap_or(0),
             visible: spec.visible,
@@ -503,7 +504,7 @@ impl<M: 'static> ToolBand<M> {
                 .iter()
                 .map(|band| ToolBandEntry {
                     id: band.band_id.clone(),
-                    title: band.title.clone(),
+                    caption: band.title.clone(),
                     row: band.row,
                     offset: band.offset,
                     visible: band.visible,
@@ -530,7 +531,7 @@ impl<M: 'static> ToolBand<M> {
             let Some(band) = self.bands.iter_mut().find(|band| band.band_id == entry.id) else {
                 continue;
             };
-            band.title.clone_from(&entry.title);
+            band.title.clone_from(&entry.caption);
             band.row = entry.row;
             band.offset = entry.offset;
             band.visible = entry.visible;
@@ -1012,7 +1013,7 @@ mod tests {
         let layout = ToolBandLayout {
             bands: vec![ToolBandEntry {
                 id: "standard".into(),
-                title: "Standard".into(),
+                caption: "Standard".into(),
                 row: 1,
                 offset: 4,
                 visible: true,
@@ -1022,5 +1023,26 @@ mod tests {
         };
         let text = layout.save();
         assert_eq!(ToolBandLayout::load(&text), Ok(layout));
+    }
+
+    #[test]
+    fn layout_saved_before_the_caption_rename_still_loads() {
+        let old = r#"(
+    bands: [
+        (
+            id: "standard",
+            title: "Standard",
+            row: 1,
+            offset: 4,
+            visible: true,
+            floating: None,
+            buttons: [true, false],
+        ),
+    ],
+)"#;
+        let layout = ToolBandLayout::load(old).expect("a layout saved by the old code loads");
+        assert_eq!(layout.bands[0].caption, "Standard");
+        assert!(layout.save().contains("title: \"Standard\""));
+        assert_eq!(ToolBandLayout::load(&layout.save()), Ok(layout));
     }
 }

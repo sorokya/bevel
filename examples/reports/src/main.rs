@@ -2872,7 +2872,9 @@ fn main_menu() -> Menu<Msg> {
 }
 
 fn standard_toolbar() -> ToolBar<Msg> {
-    let mut bar = ToolBar::new().images(glyphs::images()).button_size(24, 22);
+    let mut bar = ToolBar::new()
+        .with_images(glyphs::images())
+        .button_size(24, 22);
     for (tool, caption, image, enabled) in [
         (Tool::New, "New", icon::NEW, true),
         (Tool::Open, "Open", icon::OPEN, false),
@@ -2925,7 +2927,9 @@ fn standard_toolbar() -> ToolBar<Msg> {
 }
 
 fn component_toolbar() -> ToolBar<Msg> {
-    let mut bar = ToolBar::new().images(glyphs::images()).button_size(24, 22);
+    let mut bar = ToolBar::new()
+        .with_images(glyphs::images())
+        .button_size(24, 22);
     bar = bar.button(
         ToolButton::check("Pointer")
             .image(icon::POINTER)
@@ -2948,7 +2952,7 @@ fn component_toolbar() -> ToolBar<Msg> {
 
 fn preview_toolbar() -> ToolBar<Msg> {
     let mut bar = ToolBar::new()
-        .images(glyphs::images())
+        .with_images(glyphs::images())
         .flat(true)
         .show_captions(true)
         .button_size(58, 38);
@@ -3476,7 +3480,7 @@ impl Application for Reports {
             left,
             TreeView::new()
                 .align(Align::Client)
-                .images(glyphs::tree_images())
+                .with_images(glyphs::tree_images())
                 .show_lines(true)
                 .on_change(Msg::TreeSelect),
         );
@@ -3667,7 +3671,7 @@ impl Application for Reports {
             }
             Msg::SettingsCancel => self.close_settings(ui),
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Reports\n\nAn original banded report designer and print preview \
                      built with bevel.\n\nThe Orders dataset is a deterministic sample: forty \

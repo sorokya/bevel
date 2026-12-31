@@ -49,10 +49,10 @@ document area. Auto-hide flyouts use the same raised frame while shown. The user
 captions and tabs to re-dock, float, auto-hide and close panes, and drag the splitters between
 groups. `DockPanel` options are
 `id`, `closable`, `pinnable`, `document`, `dirty`, `preview` and `tab_pinned`; a panel's
-title and state can be changed later with `Ui::set_panel_title`, `Ui::set_panel_dirty`,
+title and state can be changed later with `Ui::set_panel_caption`, `Ui::set_dirty`,
 `Ui::set_panel_preview`, `Ui::set_panel_tab_pinned`, `Ui::close_panel`, `Ui::show_panel` and
-`Ui::activate_panel`. Changing the title with either `Ui::set_panel_title` or
-`DockPanel::set_title` updates the docked tool caption, bottom tabs, document tab (keeping
+`Ui::activate_panel`. Changing the title with either `Ui::set_panel_caption` or
+`DockPanel::set_caption` updates the docked tool caption, bottom tabs, document tab (keeping
 the dirty marker), auto-hide tab and floating window caption.
 
 `Ui::close_panel` hides a panel so `Ui::show_panel` can restore the same widgets.
@@ -96,7 +96,7 @@ Msg::CloseRequested(id) => {
 
 Programmatic moves are silent: `Ui::dock_to`, `Ui::dock_new_group`, `Ui::float`,
 `Ui::redock`, `Ui::close_panel`, `Ui::remove_panel`, `Ui::show_panel`, `Ui::activate_panel`
-and `Ui::set_panel_title`.
+and `Ui::set_panel_caption`.
 
 ### Document groups and pinned tabs
 
@@ -157,12 +157,12 @@ let (child, editor) = ui.mdi_add(
     MdiChild::new("Untitled"),
     Memo::new("").scroll_bars(ScrollBars::Both),
 );
-ui.mdi_set_title(mdi, child, "Notes.txt");
+ui.mdi_set_caption(mdi, child, "Notes.txt");
 ```
 
 `Ui::mdi_add` returns the `MdiChild` frame and its content widget (aligned `Client`).
 `MdiWindowId` is the stable id used by `Ui::mdi_activate`, `Ui::mdi_close`,
-`Ui::mdi_set_window_state`, `Ui::mdi_set_title` and `Ui::mdi_windows`; `MdiHost::cascade`,
+`Ui::mdi_set_window_state`, `Ui::mdi_set_caption` and `Ui::mdi_windows`; `MdiHost::cascade`,
 `tile_horizontal` and `tile_vertical` arrange the children.
 
 Next: [custom drawing](custom-drawing.md).

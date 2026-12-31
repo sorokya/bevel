@@ -666,7 +666,7 @@ mod xp_snapshots {
                     .position(8, 8)
                     .size(320, 220)
                     .id();
-                ui.message_box(
+                ui.message_dialog(
                     owner,
                     "The close button is grayed.",
                     "Message",
@@ -1609,7 +1609,7 @@ mod vista_snapshots {
                     .position(8, 8)
                     .size(320, 220)
                     .id();
-                ui.message_box(
+                ui.message_dialog(
                     owner,
                     "The close button is grayed.",
                     "Message",
@@ -2553,7 +2553,7 @@ mod frame_geometry {
     /// rim and the edge just inside it) never show the frame's face colour. The bottom
     /// border band is skipped because its inner column is face by design.
     fn assert_side_outline_has_no_face(
-        image: &bevel::testing::Image,
+        image: &bevel::testing::Screenshot,
         outer: Rect,
         scale: i32,
         border: i32,
@@ -3039,7 +3039,7 @@ mod frame_geometry {
         );
     }
 
-    fn glyph_bounds(image: &bevel::testing::Image, cell: Rect, background_x: i32) -> Rect {
+    fn glyph_bounds(image: &bevel::testing::Screenshot, cell: Rect, background_x: i32) -> Rect {
         let mut min_x = i32::MAX;
         let mut min_y = i32::MAX;
         let mut max_x = i32::MIN;

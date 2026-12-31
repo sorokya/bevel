@@ -406,7 +406,7 @@ impl<M: 'static> DesignItem<M> {
     }
 
     /// The small picture a component glyph or tray item shows.
-    pub fn glyph(mut self, image: Image) -> Self {
+    pub fn image(mut self, image: Image) -> Self {
         match &mut self.content {
             Content::Control(_) | Content::Outline { .. } => {}
             Content::Component { glyph, .. } | Content::Tray { glyph, .. } => {

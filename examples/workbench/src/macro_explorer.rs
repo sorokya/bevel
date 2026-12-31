@@ -92,7 +92,7 @@ impl MacroExplorer {
             DockPanel::new("Macro Explorer").id("macros"),
             DockSide::Right,
             TreeView::new()
-                .images(images)
+                .with_images(images)
                 .editable_labels(true)
                 .on_change(|node| Msg::Macro(Event::Select(node)))
                 .on_activate(|_| Msg::Macro(Event::Activate))

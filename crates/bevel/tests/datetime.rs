@@ -430,7 +430,7 @@ impl Application for ReferenceCalendar {
             MonthCalendar::new()
                 .with_date(today())
                 .today(today())
-                .show_title(title)
+                .show_caption(title)
                 .today_circle(false)
                 .bounds(8, 8, width, height),
         );
@@ -456,7 +456,7 @@ fn vista_calendar_at_capture_size() {
     let mut h = Harness::<ReferenceCalendar>::new(240, 280).expect("a GPU adapter");
     with_reference_theme(&mut h, Theme::vista().expect("Vista"));
     let calendar = h.app().calendar;
-    h.ui()[calendar].set_show_title(true);
+    h.ui()[calendar].set_show_caption(true);
     h.ui()[calendar].set_bounds(8, 8, 176, 143);
     h.render();
     let rect = h.widget_rect(calendar).expect("shown");

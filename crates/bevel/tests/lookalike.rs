@@ -21,7 +21,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use bevel::testing::{Harness, Image};
+use bevel::testing::{Harness, Screenshot};
 use bevel::{
     Align, Alignment, Anchors, Application, Bevel, BorderStyle, Button, Canvas, CheckBox, Color,
     Column, ComboBox, ComboStyle, Drawing, EdgeStyle, Edit, Font, FormId, GroupBox, Key, Label,
@@ -83,7 +83,7 @@ fn reference_dir(kind: &str) -> Option<PathBuf> {
 }
 
 /// Loads an RGB or RGBA PNG and flattens transparency over `background`.
-fn load_reference(path: &Path, background: [u8; 3]) -> Option<Image> {
+fn load_reference(path: &Path, background: [u8; 3]) -> Option<Screenshot> {
     let decoder = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path).ok()?));
     let mut reader = decoder.read_info().ok()?;
     let mut bytes = vec![0; reader.output_buffer_size()?];
@@ -112,14 +112,14 @@ fn load_reference(path: &Path, background: [u8; 3]) -> Option<Image> {
         }
         _ => return None,
     }
-    Some(Image {
+    Some(Screenshot {
         width: info.width,
         height: info.height,
         pixels,
     })
 }
 
-fn crop(image: &Image, rect: Rect) -> Image {
+fn crop(image: &Screenshot, rect: Rect) -> Screenshot {
     let x0 = rect.x.max(0) as u32;
     let y0 = rect.y.max(0) as u32;
     let x1 = (rect.right().max(0) as u32).min(image.width);
@@ -131,14 +131,14 @@ fn crop(image: &Image, rect: Rect) -> Image {
         let start = ((y * image.width + x0) * 4) as usize;
         pixels.extend_from_slice(&image.pixels[start..start + (width * 4) as usize]);
     }
-    Image {
+    Screenshot {
         width,
         height,
         pixels,
     }
 }
 
-fn paste(canvas: &mut [u8], canvas_width: u32, image: &Image, ox: u32, oy: u32) {
+fn paste(canvas: &mut [u8], canvas_width: u32, image: &Screenshot, ox: u32, oy: u32) {
     for y in 0..image.height {
         for x in 0..image.width {
             let source = ((y * image.width + x) * 4) as usize;
@@ -148,7 +148,7 @@ fn paste(canvas: &mut [u8], canvas_width: u32, image: &Image, ox: u32, oy: u32) 
     }
 }
 
-fn zoom(image: &Image, factor: u32) -> Image {
+fn zoom(image: &Screenshot, factor: u32) -> Screenshot {
     let width = image.width * factor;
     let height = image.height * factor;
     let mut pixels = vec![0u8; (width * height * 4) as usize];
@@ -159,7 +159,7 @@ fn zoom(image: &Image, factor: u32) -> Image {
             pixels[target..target + 4].copy_from_slice(&image.pixels[source..source + 4]);
         }
     }
-    Image {
+    Screenshot {
         width,
         height,
         pixels,
@@ -208,7 +208,7 @@ impl Application for LabelStrip {
     fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
 }
 
-fn label_strip(width: u32, left: &str, right: &str, right_x: i32) -> Image {
+fn label_strip(width: u32, left: &str, right: &str, right_x: i32) -> Screenshot {
     *STRIP_LABELS.lock().expect("label lock") =
         vec![(4, left.to_owned()), (right_x.max(4), right.to_owned())];
     let mut harness = Harness::<LabelStrip>::new(width.max(20) + 6, 29 + STRIP_HEIGHT as u32 + 3)
@@ -227,12 +227,12 @@ fn label_strip(width: u32, left: &str, right: &str, right_x: i32) -> Image {
 
 /// reference | bevel, separated by `gap`, with a small label row above.
 fn side_by_side(
-    reference: &Image,
-    bevel_image: &Image,
+    reference: &Screenshot,
+    bevel_image: &Screenshot,
     gap: u32,
     left: &str,
     right: &str,
-) -> Image {
+) -> Screenshot {
     let width = reference.width + gap + bevel_image.width;
     let height = STRIP_HEIGHT as u32 + reference.height.max(bevel_image.height);
     let mut pixels = vec![0xffu8; (width * height * 4) as usize];
@@ -246,14 +246,14 @@ fn side_by_side(
         reference.width + gap,
         STRIP_HEIGHT as u32,
     );
-    Image {
+    Screenshot {
         width,
         height,
         pixels,
     }
 }
 
-fn write_pair(name: &str, reference: &Image, bevel_image: &Image) {
+fn write_pair(name: &str, reference: &Screenshot, bevel_image: &Screenshot) {
     let dir = review_dir().join(format!("{name}-blink"));
     std::fs::create_dir_all(&dir).expect("create blink directory");
     reference
@@ -266,8 +266,8 @@ fn write_pair(name: &str, reference: &Image, bevel_image: &Image) {
 
 fn write_comparisons(
     name: &str,
-    reference: &Image,
-    bevel_image: &Image,
+    reference: &Screenshot,
+    bevel_image: &Screenshot,
     reference_title: &str,
     zoom_rect: Rect,
 ) {
@@ -3856,7 +3856,7 @@ struct VmRow {
     deltas: String,
 }
 
-fn mean_abs_error(reference: &Image, ours: &Image) -> (f64, usize) {
+fn mean_abs_error(reference: &Screenshot, ours: &Screenshot) -> (f64, usize) {
     let mut sum = 0u64;
     let mut pixels = 0u64;
     let mut differing = 0usize;
@@ -3879,7 +3879,7 @@ fn mean_abs_error(reference: &Image, ours: &Image) -> (f64, usize) {
     (sum as f64 / (pixels.max(1) as f64 * 3.0), differing)
 }
 
-fn render_on_desktop<A: Application>(after: impl FnOnce(&mut Harness<A>)) -> Image {
+fn render_on_desktop<A: Application>(after: impl FnOnce(&mut Harness<A>)) -> Screenshot {
     let mut harness =
         Harness::<A>::new(VM_WIDTH, VM_HEIGHT).expect("a GPU adapter for the VM desktop");
     after(&mut harness);
@@ -4128,7 +4128,7 @@ macro_rules! open_dialog_vm {
                     .size(800, 600)
                     .id();
                 let options = bevel::FileDialogOptions::new()
-                    .title("Open")
+                    .caption("Open")
                     .initial_dir("/Documents")
                     .view(bevel::FileView::List)
                     .filters([
@@ -4789,7 +4789,7 @@ fn write_vm_summary(rows: &[VmRow]) {
 // The review itself
 // ---------------------------------------------------------------------------
 
-fn render<A: Application>(width: u32, height: u32) -> Image {
+fn render<A: Application>(width: u32, height: u32) -> Screenshot {
     let mut harness = Harness::<A>::new(width, height).expect("a GPU adapter");
     harness.render()
 }

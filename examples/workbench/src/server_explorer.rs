@@ -93,7 +93,7 @@ impl ServerExplorer {
             bevel::ToolBar::new()
                 .flat(true)
                 .align(Align::Top)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     bevel::ToolButton::new("Refresh")
                         .image(crate::icon::LINK)
@@ -122,7 +122,7 @@ impl ServerExplorer {
         let tree = form.add_to(
             body,
             TreeView::new()
-                .images(images)
+                .with_images(images)
                 .align(Align::Client)
                 .on_change(|node| Msg::Server(Event::Select(node)))
                 .on_activate(|_| Msg::Server(Event::Activate)),

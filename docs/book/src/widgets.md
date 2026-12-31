@@ -190,7 +190,7 @@ receives clicks on linked panels. Menus are covered in
 ```rust,ignore
 let toolbar = form.add(
     ToolBar::new()
-        .images(images.clone())
+        .with_images(images.clone())
         .button(ToolButton::new("&Open").image(0).on_click(Msg::Open))
         .button(ToolButton::separator())
         .button(ToolButton::check("&Grid").image(1)),

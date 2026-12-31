@@ -204,7 +204,7 @@ fn project_manager_renames_in_place() {
     let unit = h.app().project_model.units[0].clone();
     assert_eq!(unit.header, "Unit9.h");
     let header_doc = unit.header_doc;
-    assert_eq!(h.ui()[header_doc].title(), "Unit9.h");
+    assert_eq!(h.ui()[header_doc].caption(), "Unit9.h");
     let code_cpp = h.app().code_cpp;
     assert!(
         h.ui()[code_cpp].text().contains("#include \"Unit9.h\""),
@@ -218,7 +218,7 @@ fn project_manager_renames_in_place() {
     h.type_text("Main.cpp");
     h.press_key(Key::Enter, Modifiers::NONE);
     let cpp_doc = h.app().project_model.units[0].cpp_doc;
-    assert_eq!(h.ui()[cpp_doc].title(), "Main.cpp");
+    assert_eq!(h.ui()[cpp_doc].caption(), "Main.cpp");
     assert_eq!(h.app().project_model.units[0].cpp, "Main.cpp");
 }
 

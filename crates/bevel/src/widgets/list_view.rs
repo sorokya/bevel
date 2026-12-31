@@ -178,15 +178,15 @@ impl ListItem {
 /// without [`ListView::groups`] the list draws every row the same way.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ListGroup {
-    title: String,
+    caption: String,
     items: usize,
 }
 
 impl ListGroup {
     /// A group heading with no rows yet.
-    pub fn new(title: impl Into<String>) -> Self {
+    pub fn new(caption: impl Into<String>) -> Self {
         Self {
-            title: title.into(),
+            caption: caption.into(),
             items: 0,
         }
     }
@@ -198,8 +198,8 @@ impl ListGroup {
     }
 
     /// The group's heading.
-    pub fn title(&self) -> &str {
-        &self.title
+    pub fn caption(&self) -> &str {
+        &self.caption
     }
 
     /// How many rows the group holds.
@@ -491,7 +491,7 @@ impl<M: 'static> ListView<M> {
     }
 
     /// The images the rows show (VCL's `LargeImages` in icon view, `SmallImages` otherwise).
-    pub fn images(mut self, images: ImageList) -> Self {
+    pub fn with_images(mut self, images: ImageList) -> Self {
         self.images = Some(images);
         self
     }
@@ -512,7 +512,7 @@ impl<M: 'static> ListView<M> {
     }
 
     /// The row image list, if one is set.
-    pub fn image_list(&self) -> Option<&ImageList> {
+    pub fn images(&self) -> Option<&ImageList> {
         self.images.as_ref()
     }
 
@@ -1391,13 +1391,13 @@ impl<M: 'static> ListView<M> {
                     cx.list().push_clip(Rect::new(area.x, y, area.width, row));
                     cx.text(
                         Point::new(x, y + (row - row_height(font)) / 2),
-                        &heading.title,
+                        &heading.caption,
                         color,
                         group_style,
                         None,
                     );
                     if let Some(rule) = cx.role_color("list_group_rule").or(Some(s.active_border)) {
-                        let width = cx.measure(&heading.title, group_style).width;
+                        let width = cx.measure(&heading.caption, group_style).width;
                         let start = (x + width + 8).min(area.right());
                         let end = area.right() - 4;
                         if start < end {
@@ -2823,7 +2823,7 @@ mod tests {
         assert_eq!(view().report_row_height(None), 14);
         assert_eq!(
             view()
-                .images(ImageList::new(16, 16))
+                .with_images(ImageList::new(16, 16))
                 .report_row_height(None),
             17
         );
@@ -2958,11 +2958,11 @@ mod tests {
     fn set_image_replaces_one_list_image_in_place() {
         let mut list = ListView::<u8>::new()
             .with_style(ListViewStyle::LargeIcon)
-            .images(ImageList::new(2, 2))
+            .with_images(ImageList::new(2, 2))
             .items([ListItem::new("a").image(0), ListItem::new("b").image(0)]);
         let red = Image::from_rgba(2, 2, [255, 0, 0, 255].repeat(4)).expect("red");
         let blue = Image::from_rgba(2, 2, [0, 0, 255, 255].repeat(4)).expect("blue");
-        let slot = list.image_list().map(|list| list.len()).unwrap_or(0);
+        let slot = list.images().map(|list| list.len()).unwrap_or(0);
         assert_eq!(slot, 0);
         assert!(!list.set_image(0, red.clone()), "no image list entries yet");
         let mut images = ImageList::new(2, 2);
@@ -2970,7 +2970,7 @@ mod tests {
         list.set_images(images);
         assert!(list.set_image(index, blue.clone()));
         assert_eq!(
-            list.image_list().and_then(|images| images.get(index)),
+            list.images().and_then(|images| images.get(index)),
             Some(&blue)
         );
         assert_eq!(list.selected(), None, "in-place update keeps selection");

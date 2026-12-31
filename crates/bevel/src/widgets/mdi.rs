@@ -58,7 +58,7 @@ pub struct MdiWindowInfo {
     /// The child's id.
     pub id: MdiWindowId,
     /// The child's caption.
-    pub title: String,
+    pub caption: String,
     /// The child's window state.
     pub state: MdiWindowState,
     /// Whether this is the active child (the one with the active caption).
@@ -319,7 +319,7 @@ impl<M: 'static> MdiHost<M> {
             .iter()
             .map(|entry| MdiWindowInfo {
                 id: entry.window,
-                title: entry.title.clone(),
+                caption: entry.title.clone(),
                 state: entry.state,
                 active: self.active == Some(entry.window),
                 rect: entry.rect,
@@ -1133,24 +1133,24 @@ impl MdiChild {
     common_widget_methods!();
 
     /// Uses `icon` as the 16×16 system-menu icon instead of the built-in window glyph.
-    pub fn icon(mut self, icon: Image) -> Self {
+    pub fn with_icon(mut self, icon: Image) -> Self {
         self.icon = icon;
         self.icon_is_default = false;
         self
     }
 
     /// The frame title.
-    pub fn title(&self) -> &str {
+    pub fn caption(&self) -> &str {
         &self.title
     }
 
     /// Renames the frame without sending a message.
-    pub fn set_title(&mut self, title: impl Into<String>) {
+    pub fn set_caption(&mut self, title: impl Into<String>) {
         self.title = title.into();
     }
 
     /// The system-menu icon in the caption (and the form menu bar while maximized).
-    pub fn icon_image(&self) -> &Image {
+    pub fn icon(&self) -> &Image {
         &self.icon
     }
 
