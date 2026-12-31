@@ -92,8 +92,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             ThemeChoice::Classic => Theme::classic(),
-            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 }
@@ -435,7 +435,7 @@ impl Application for Spy {
                 .find(|(_, hwnd)| *hwnd == EDITOR_FRAME)
                 .map(|(node, _)| *node)
             {
-                ui[tree].select(Some(node));
+                ui[tree].set_selected(Some(node));
             }
             ui.focus(tree);
         }
@@ -480,7 +480,7 @@ impl Application for Spy {
             }
             Msg::Exit => ui.close(self.main),
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Spy\nA 2002-era window and message inspector built with bevel.\n\n\
                      The desktop it inspects is invented: every process, class, caption and \
@@ -515,7 +515,7 @@ impl Application for Spy {
             }
             Msg::FindOk => self.find_ok(ui),
             Msg::FindHelp => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Drag the Finder Tool over the preview to choose a window.\n\n\
                      Choose Show Properties to open its property pages, or Messages to open \
@@ -531,7 +531,7 @@ impl Application for Spy {
             Msg::PropertiesTab(index) => {
                 if let Some(props) = &self.properties {
                     let pages = props.pages;
-                    ui[pages].set_active_page(index);
+                    ui[pages].set_selected_index(index);
                 }
             }
             Msg::PropertiesSync => {
@@ -539,7 +539,7 @@ impl Application for Spy {
                 self.message = "Window properties synchronized".to_owned();
             }
             Msg::PropertiesHelp => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "The property pages show the selected window's general data, style flags, \
                      child windows, class and owning process.",
@@ -554,7 +554,7 @@ impl Application for Spy {
             Msg::OptionsTab(index) => {
                 if let Some(options) = &self.options {
                     let pages = options.pages;
-                    ui[pages].set_active_page(index);
+                    ui[pages].set_selected_index(index);
                 }
             }
             Msg::OptionsGroup(group, on) => {
@@ -599,7 +599,7 @@ impl Application for Spy {
                 if let Some(options) = &self.options {
                     ui[options.one_process].set_checked(true);
                     let row = self.option_process.unwrap_or(0);
-                    ui[options.processes].select(Some(row));
+                    ui[options.processes].set_selected(Some(row));
                 }
             }
             Msg::OptionsProcessPicked(row) => {
@@ -610,7 +610,7 @@ impl Application for Spy {
                 }
             }
             Msg::OptionsHelp => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Windows limits the log to a process. Messages chooses the groups to log. \
                      Output chooses line numbers and how parameters are written.",
@@ -660,7 +660,7 @@ fn main_menu() -> Menu<Msg> {
             "&Search",
             Menu::new().item(
                 MenuItem::new("&Find Window...")
-                    .shortcut(Shortcut::new(Key::F(3), Modifiers::ALT))
+                    .with_shortcut(Shortcut::new(Key::F(3), Modifiers::ALT))
                     .on_click(Msg::FindOpen),
             ),
         )
@@ -704,12 +704,12 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Start/Stop Logging")
-                        .shortcut(Shortcut::key(Key::F(8)))
+                        .with_shortcut(Shortcut::key(Key::F(8)))
                         .on_click(Msg::ToggleLogging),
                 )
                 .item(
                     MenuItem::new("&Clear")
-                        .shortcut(Shortcut::key(Key::Delete))
+                        .with_shortcut(Shortcut::key(Key::Delete))
                         .on_click(Msg::ClearLog),
                 )
                 .separator()
@@ -734,7 +734,7 @@ fn main_menu() -> Menu<Msg> {
 }
 
 fn toolbar(images: bevel::ImageList) -> ToolBar<Msg> {
-    let mut bar = ToolBar::new().flat(true).images(images);
+    let mut bar = ToolBar::new().flat(true).with_images(images);
     for (caption, image, message) in [
         ("Windows", icon::WINDOWS, Msg::Activate(ChildKind::Windows)),
         (
@@ -748,7 +748,7 @@ fn toolbar(images: bevel::ImageList) -> ToolBar<Msg> {
             ToolButton::new(caption)
                 .image(image)
                 .hint(caption)
-                .on_click(move || message.clone()),
+                .on_click_with(move || message.clone()),
         );
     }
     bar = bar
@@ -757,32 +757,32 @@ fn toolbar(images: bevel::ImageList) -> ToolBar<Msg> {
             ToolButton::new("Find Window")
                 .image(icon::FIND)
                 .hint("Find Window (Alt+F3)")
-                .on_click(|| Msg::FindOpen),
+                .on_click(Msg::FindOpen),
         )
         .button(
             ToolButton::new("Properties")
                 .image(icon::PROPERTIES)
                 .hint("Window Properties")
-                .on_click(|| Msg::PropertiesOpen(0)),
+                .on_click(Msg::PropertiesOpen(0)),
         )
         .button(ToolButton::separator())
         .button(
             ToolButton::new("Messages")
                 .image(icon::MESSAGES)
                 .hint("Log Messages (Ctrl+M)")
-                .on_click(|| Msg::Activate(ChildKind::Messages)),
+                .on_click(Msg::Activate(ChildKind::Messages)),
         )
         .button(
             ToolButton::new("Clear")
                 .image(icon::CLEAR)
                 .hint("Clear the message log (Del)")
-                .on_click(|| Msg::ClearLog),
+                .on_click(Msg::ClearLog),
         )
         .button(
             ToolButton::new("Options")
                 .image(icon::OPTIONS)
                 .hint("Message Options")
-                .on_click(|| Msg::OptionsOpen),
+                .on_click(Msg::OptionsOpen),
         );
     bar
 }
@@ -905,7 +905,7 @@ impl Spy {
                     TreeView::new()
                         .align(Align::Client)
                         .show_lines(true)
-                        .images(glyphs::tree_images())
+                        .with_images(glyphs::tree_images())
                         .on_change(move |node| Msg::TreeSelection(kind, node))
                         .on_activate(move |node| Msg::TreeActivate(kind, node)),
                 );
@@ -917,7 +917,7 @@ impl Spy {
                     .align(Align::Client)
                     .read_only(true)
                     .window_background(true)
-                    .scroll_bars(ScrollBars::Both)
+                    .with_scroll_bars(ScrollBars::Both)
                     .word_wrap(false)
                     .line_numbers(self.output_line_numbers);
                 if let Some(font) = theme_fonts::load(MONO_FILE) {
@@ -2017,7 +2017,7 @@ impl Spy {
         );
         ui[process_list].set_items(names);
         if let Some(row) = self.option_process {
-            ui[process_list].select(Some(row));
+            ui[process_list].set_selected(Some(row));
         }
         self.options = Some(OptionsDialog {
             form: form_id,

@@ -406,7 +406,7 @@ impl<M: 'static> DesignItem<M> {
     }
 
     /// The small picture a component glyph or tray item shows.
-    pub fn glyph(mut self, image: Image) -> Self {
+    pub fn image(mut self, image: Image) -> Self {
         match &mut self.content {
             Content::Control(_) | Content::Outline { .. } => {}
             Content::Component { glyph, .. } | Content::Tray { glyph, .. } => {
@@ -429,8 +429,8 @@ impl<M: 'static> DesignItem<M> {
     }
 
     /// The control's `TabIndex`, shown in the Tab Order view's numbered box.
-    pub fn tab_index(mut self, index: i32) -> Self {
-        self.tab_index = index;
+    pub fn with_tab_order(mut self, order: i32) -> Self {
+        self.tab_index = order;
         self
     }
 
@@ -442,7 +442,7 @@ impl<M: 'static> DesignItem<M> {
     }
 
     /// The control's `TabIndex` as last set.
-    pub fn tab_order_value(&self) -> i32 {
+    pub fn tab_order(&self) -> i32 {
         self.tab_index
     }
 
@@ -500,6 +500,7 @@ pub struct DesignCreate {
 /// A user action on a [`DesignSurface`]. The surface sends these; programmatic setters
 /// (`set_items`, `set_selection`, …) never do.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DesignEvent {
     /// The selection changed. The ids are in selection order; the last is the primary item.
     /// An empty list means the form itself is selected.
@@ -557,7 +558,7 @@ pub struct DesignSurface<M> {
     drag: Option<DragState>,
     on_event: Option<EventHandler<M>>,
     /// A design-time menu bar drawn inside the form client, with its in-place editor.
-    menu: Option<MenuBarPreview<M>>,
+    menu: Option<MenuBarPreview>,
     menu_style: MenuPreviewStyle,
     /// The menu bar's height: the form's content (grid and controls) starts below it.
     menu_bar_height: i32,
@@ -864,7 +865,7 @@ impl<M: 'static> DesignSurface<M> {
     /// The designed form's client color (`TForm::Color` / `Control.BackColor`). `None`
     /// keeps the active theme's face color, which is what a new form uses: `clBtnFace`
     /// (`#d4d0c8` in Classic Standard), Luna Blue's `#ece9d8`, or Vista's face.
-    pub fn form_color(mut self, color: Option<Color>) -> Self {
+    pub fn with_form_color(mut self, color: Option<Color>) -> Self {
         self.form_color = color;
         self
     }
@@ -875,7 +876,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// The designed form's client color: the app's choice, or the theme's face color.
-    pub fn form_color_value(&self) -> Option<Color> {
+    pub fn form_color(&self) -> Option<Color> {
         self.form_color
     }
 
@@ -898,7 +899,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// A picture painted behind the items at the current zoom with hard (nearest) pixels.
-    pub fn background(mut self, image: Image) -> Self {
+    pub fn with_background(mut self, image: Image) -> Self {
         self.background = Some(image);
         self.scaled_background.replace(None);
         self
@@ -911,12 +912,12 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// The background picture, if one was set.
-    pub fn background_image(&self) -> Option<&Image> {
+    pub fn background(&self) -> Option<&Image> {
         self.background.as_ref()
     }
 
     /// The whole-number zoom (1 to 8) and enables zoom and pan interactions.
-    pub fn zoom(mut self, zoom: i32) -> Self {
+    pub fn with_zoom(mut self, zoom: i32) -> Self {
         self.set_zoom(zoom);
         self
     }
@@ -929,12 +930,12 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// The current whole-number zoom (1 to 8).
-    pub fn zoom_value(&self) -> i32 {
+    pub fn zoom(&self) -> i32 {
         self.zoom
     }
 
     /// Sets a fractional zoom in percent (25 to 800), enabling zoom and pan interactions.
-    /// Whole-number values keep the legacy [`zoom_value`](Self::zoom_value) in step.
+    /// Whole-number values keep the legacy [`zoom`](Self::zoom) in step.
     pub fn set_zoom_percent(&mut self, percent: i32) {
         self.zoom_percent = percent.clamp(25, 800);
         let whole = (self.zoom_percent / 100).clamp(MIN_ZOOM, MAX_ZOOM);
@@ -1161,7 +1162,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// The grid step in pixels; `None` hides the dots (snapping still uses the last step).
-    pub fn grid(mut self, step: Option<i32>) -> Self {
+    pub fn with_grid(mut self, step: Option<i32>) -> Self {
         match step {
             Some(step) => {
                 self.grid = step.max(2);
@@ -1196,7 +1197,7 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// Whether the one-pixel grid is enabled.
-    pub fn pixel_grid_on(&self) -> bool {
+    pub fn has_pixel_grid(&self) -> bool {
         self.pixel_grid
     }
 
@@ -1212,12 +1213,12 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// The grid step in logical pixels.
-    pub fn grid_value(&self) -> i32 {
+    pub fn grid(&self) -> i32 {
         self.grid
     }
 
     /// Whether dragging and resizing round to the grid.
-    pub fn snap_on(&self) -> bool {
+    pub fn is_snapping(&self) -> bool {
         self.snap
     }
 
@@ -1299,7 +1300,7 @@ impl<M: 'static> DesignSurface<M> {
     /// Shows VS.NET 2002's Tab Order view: each control gets a blue numbered box, a click
     /// sends [`DesignEvent::TabOrder`] for that control, and Esc sends
     /// [`DesignEvent::TabOrderDone`]. The app assigns the next `TabIndex` and pushes items
-    /// back with [`DesignItem::tab_index`]/[`DesignItem::tab_assigned`].
+    /// back with [`DesignItem::with_tab_order`]/[`DesignItem::tab_assigned`].
     pub fn tab_order_view(mut self, on: bool) -> Self {
         self.tab_order = on;
         self
@@ -1431,7 +1432,7 @@ impl<M: 'static> DesignSurface<M> {
         match &mut self.menu {
             Some(preview) => preview.set_menu(menu),
             None => {
-                let mut preview = MenuBarPreview::new().style(self.menu_style);
+                let mut preview = MenuBarPreview::new().with_style(self.menu_style);
                 preview.set_menu(menu);
                 preview.set_slots_and_panels(!self.menu_display_only, !self.menu_display_only);
                 self.menu = Some(preview);
@@ -1456,12 +1457,12 @@ impl<M: 'static> DesignSurface<M> {
     }
 
     /// The design-time menu bar, if the surface has one.
-    pub fn menu_preview(&self) -> Option<&MenuBarPreview<M>> {
+    pub fn menu_preview(&self) -> Option<&MenuBarPreview> {
         self.menu.as_ref()
     }
 
     /// The design-time menu bar, to change it.
-    pub fn menu_preview_mut(&mut self) -> Option<&mut MenuBarPreview<M>> {
+    pub fn menu_preview_mut(&mut self) -> Option<&mut MenuBarPreview> {
         self.menu.as_mut()
     }
 
@@ -3051,7 +3052,7 @@ impl<M: 'static> WidgetImpl<M> for DesignSurface<M> {
             let widget_rect = cx.rect;
             cx.rect = client;
             cx.focused = self.menu_focus;
-            preview.paint(cx);
+            WidgetImpl::<M>::paint(preview, cx);
             cx.rect = widget_rect;
             cx.list().pop_clip();
         }
@@ -3536,7 +3537,7 @@ mod tests {
     }
 
     #[test]
-    fn align_edges_and_centres_use_the_primary_item() {
+    fn align_edges_and_centers_use_the_primary_item() {
         let items = pairs();
         let selection = selection();
         let primary = Rect::new(40, 150, 20, 10);

@@ -134,20 +134,24 @@ Why this model:
 
 ### 3.5 API conventions
 
-These rules are normative for new and changed public APIs. The survey and the batched
-rename plan are in [docs/api-review.md](docs/api-review.md); renames are **hard renames**,
-not deprecated aliases, because the API is pre-1.0 and may change (see the crate docs).
+These rules are normative for new and changed public APIs. The full conventions, with
+examples and the few documented exceptions, are in
+[docs/api-conventions.md](docs/api-conventions.md); renames are **hard renames**, not
+deprecated aliases, because the API is pre-1.0 and may change (see the crate docs). The
+[changelog](CHANGELOG.md) lists the pre-0.1.0 renames.
 
 - **Constructors**: `new(args)` is normal; `from_*` converts/parses and returns `Result` when
   fallible; named constructors exist only for real variants (`horizontal`/`vertical`,
-  `classic`/`xp`/`vista`). `with_*` is not an alternate constructor.
+  `classic`/`try_xp`/`try_vista`). `with_*` is not an alternate constructor.
 - **Builders**: consume `self` and use the bare noun/adjective: `caption(...)`,
-  `enabled(true)`, `bounds(x, y, w, h)`, `selected(row)`, `items(...)`, `font(...)`; never
-  `set_*`.
+  `enabled(true)`, `bounds(x, y, w, h)`, `with_selected(row)` (getter `selected()` owns the
+  bare noun), `items(...)`, `font(...)`; never `set_*`.
 - **Runtime setters and getters**: silent `set_<noun>(value)` on handles (or `Ui` methods
-  taking the target); getters `noun()` or `is_<noun>()`; `has_<noun>()` only for
-  content/children. Do not use `get_*`, `_on`, `_value`; if builder and getter collide, keep
-  the bare getter and name the builder `with_<noun>`.
+  taking the target); getters are the bare noun, and booleans read as a sentence: `is_`
+  before an adjective or participle (`is_checked`, `is_snapping`) and `has_` before a thing
+  (`has_word_wrap`, `has_line_numbers`). Do not use `get_*`, `_on`, `_value`; if builder and
+  getter collide, keep the bare getter and name the builder `with_<noun>`. Public names use
+  American spelling (`Center`, `Canceled`, `color`).
 - **Events**: zero-argument events take the message directly, `on_click(Msg::Save)` where
   `Msg: Clone`; value events take a function, `on_change(|text| Msg::TextChanged(text))`;
   a computed zero-argument message uses `on_click_with(|| Msg::Pick(item))`, never a `_msg`
@@ -176,11 +180,14 @@ not deprecated aliases, because the API is pre-1.0 and may change (see the crate
 - **Dialogs**: `Ui::<name>_dialog` entry points with typed `...DialogOptions` and typed result
   callbacks; a modal dialog returns `FormId`, a modeless controller is returned by value and
   exposes `.form()`.
-- **Geometry**: widget/form rectangles use `bounds(x, y, width, height)`/`set_bounds`; scalar
-  range controls use `position(i32)`/`set_position`, `ScrollBox` uses `scroll_position`.
+- **Geometry**: `bounds` is position and size; `size` is size only. Widget/form rectangles
+  use `bounds(x, y, width, height)`/`set_bounds`; forms use `FormBuilder::bounds` /
+  `Ui::set_form_bounds`, with size-only `FormBuilder::size` / `Ui::set_form_size` and
+  `DesignSurface::form_size`/`creation_size`; scalar range controls use
+  `position(i32)`/`set_position`, `ScrollBox` uses `scroll_position`/`set_scroll_position`.
 - **Generics**: `M` appears only on widgets that actually emit messages (stored callbacks or
-  message-carrying menus). Widgets without events stay non-generic, and a preview that only
-  renders a menu does not carry the menu's message type.
+  message-carrying menus). Widgets without events stay non-generic, and `MenuBarPreview` is
+  non-generic because it only renders a message-free menu preview.
 
 ## 4. Layout
 
@@ -303,7 +310,7 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
 - **Document tabs.** A document tab drag reorders live at the tab
   midpoints after the Win32 4 px drag threshold; Esc restores the original order and
   `on_document_order_changed` reports the committed order, while leaving the strip vertically
-  falls back to the existing dock/float drag. `DockPanel::dirty` plus `Ui::set_panel_dirty`
+  falls back to the existing dock/float drag. `DockPanel::dirty` plus `Ui::set_dirty`
   drive a per-host `DirtyMarker` (`None` for C++Builder, `*` for VS2002). The host can draw a
   close glyph on each tab (`tab_close_buttons`) and close on middle-click
   (`middle_click_closes`), both off by default; the single × stays. VS2002's ▼ "Active Files"
@@ -315,7 +322,7 @@ auto-hide panes, or float as their own windows. Documents are tabbed.
   and a handler can `Ui::focus` a widget inside it synchronously (a `Notify::DockActivate`
   lays the form out before the message runs); programmatic `Ui::activate_panel` stays silent
   and lets the next layout pass show the panel. Panel titles stay in
-  sync with the panel widget: `Ui::set_panel_title` and `DockPanel::set_title` update the
+  sync with the panel widget: `Ui::set_panel_caption` and `DockPanel::set_caption` update the
   host's tool caption, bottom/document/auto-hide tabs and floating window caption. While
   `Ui::close_panel` hides a panel for `show_panel`, `Ui::remove_panel` destroys the panel and
   its widget subtree (cleaning popups, timers, drags, focus and the host's groups/documents
@@ -507,7 +514,7 @@ assets/schemes/                   # Classic's scheme files (its drawing is code,
 - Built-in themes sit behind cargo features (`theme-classic`, `theme-xp`, `theme-vista`),
   with `theme-classic` the only default, so apps only pay for the themes they ship. The
   built-in XP/Vista data is compiled in but decoded, recolored and uploaded only when the
-  app asks for it with `Theme::xp()`/`Theme::vista()`; a Classic-only app contains none of
+  app asks for it with `Theme::try_xp()`/`Theme::try_vista()`; a Classic-only app contains none of
   the bytes.
 - Loading: `Theme::load(path)` reads a directory; `include_theme!("themes/xp", …)` embeds
   the manifest, both PNGs and the scheme files in the calling app; `Theme::from_bytes(…)`
@@ -855,9 +862,12 @@ only to describe what a face stands in for, never as branding.
   outlines with a fitted grayscale curve (`--hint none --gamma 0.783 --darken 0.86`).
 - **The free Classic face (2026-12-31):** `bevel-classic-sans.bvf` is Liberation Sans 2.1.5
   rasterized at 8 pt, 1-bit, 1×/2× (WGL4, regular and bold, 13 px cell, 10 px ascent, cap 8,
-  x-height 6), with its 1× regular and bold glyphs hand-patched from
+  x-height 6), with its 1× regular glyphs hand-patched from
   `crates/bevel-fonts/fonts/bevel-classic-sans.patch` (printable ASCII, Latin-1 and Polish
-  letters; see `assets/fonts/README.md`). Candidates from Droid Sans, Liberation Sans and Selawik were rendered in a
+  letters; fixed 1/0 bearings; see `assets/fonts/README.md`). Its 1× bold glyphs are derived
+  by `fontgen` from the finished regular strike (OR with one-column-right shift, advance + 1),
+  with only M, W, @ and # widened to keep holes open (plus separated bold umlaut dots, tilde
+  waves and quotation marks); ½ ¼ ¾ © ® keep their rasterized forms. Candidates from Droid Sans, Liberation Sans and Selawik were rendered in a
   Classic dialog beside the Wine face; Liberation matched the compact MS Sans Serif dialog
   texture, has all 650 WGL4 glyphs and avoids the reserved name "Liberation". The Wine
   `wine-ms-sans-serif.bvf` remains in `assets/fonts/` for existing examples, EO Studio and
@@ -1090,7 +1100,7 @@ All drawn in the theme:
 - Browse for Folder (`commdlg`): `FolderDialog::browse` uses the same resizable frame, places
   bar, folder-tree Look in drop-down, Up/New Folder/Views toolbar, report list and
   `FileSystem` providers, but lists folders only and returns a typed
-  `FolderDialogResult::{Folder { path }, Cancelled}`. It works on native and virtual windows
+  `FolderDialogResult::{Folder { path }, Canceled}`. It works on native and virtual windows
   and in WASM with a virtual `FileSystem`; `StdFileSystem` is desktop-only exactly as with
   the file dialog.
 - Find and Replace (`commdlg`): modeless forms matching Win32's `FindText`/`ReplaceText`.

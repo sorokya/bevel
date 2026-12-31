@@ -178,15 +178,15 @@ impl ListItem {
 /// without [`ListView::groups`] the list draws every row the same way.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ListGroup {
-    title: String,
+    caption: String,
     items: usize,
 }
 
 impl ListGroup {
     /// A group heading with no rows yet.
-    pub fn new(title: impl Into<String>) -> Self {
+    pub fn new(caption: impl Into<String>) -> Self {
         Self {
-            title: title.into(),
+            caption: caption.into(),
             items: 0,
         }
     }
@@ -198,8 +198,8 @@ impl ListGroup {
     }
 
     /// The group's heading.
-    pub fn title(&self) -> &str {
-        &self.title
+    pub fn caption(&self) -> &str {
+        &self.caption
     }
 
     /// How many rows the group holds.
@@ -473,7 +473,7 @@ impl<M: 'static> ListView<M> {
         item: impl Fn(usize) -> ListItem + 'static,
     ) -> Self {
         let selected: Vec<usize> = self.selected_rows();
-        let caret = self.selection();
+        let caret = self.selected();
         self.items = Items::Virtual {
             count,
             item: Box::new(item),
@@ -491,7 +491,7 @@ impl<M: 'static> ListView<M> {
     }
 
     /// The images the rows show (VCL's `LargeImages` in icon view, `SmallImages` otherwise).
-    pub fn images(mut self, images: ImageList) -> Self {
+    pub fn with_images(mut self, images: ImageList) -> Self {
         self.images = Some(images);
         self
     }
@@ -512,7 +512,7 @@ impl<M: 'static> ListView<M> {
     }
 
     /// The row image list, if one is set.
-    pub fn image_list(&self) -> Option<&ImageList> {
+    pub fn images(&self) -> Option<&ImageList> {
         self.images.as_ref()
     }
 
@@ -529,7 +529,7 @@ impl<M: 'static> ListView<M> {
     }
 
     /// How the rows show: report, large icons, small icons or a plain list.
-    pub fn style(mut self, style: ListViewStyle) -> Self {
+    pub fn with_style(mut self, style: ListViewStyle) -> Self {
         self.set_style(style);
         self
     }
@@ -547,7 +547,7 @@ impl<M: 'static> ListView<M> {
     }
 
     /// How the rows show: report, large icons, small icons or a plain list.
-    pub fn view_style(&self) -> ListViewStyle {
+    pub fn style(&self) -> ListViewStyle {
         self.style
     }
 
@@ -650,6 +650,7 @@ impl<M: 'static> ListView<M> {
 
     /// Sends `message(row)` when a row is single-clicked with the left button (the first
     /// press of a double-click too, before [`on_activate`](Self::on_activate)).
+    #[doc(alias = "OnClick")]
     pub fn on_click(mut self, message: impl Fn(usize) -> M + 'static) -> Self {
         self.on_click = Some(Box::new(message));
         self
@@ -751,7 +752,7 @@ impl<M: 'static> ListView<M> {
     /// Replaces the rows, keeping the selection where it still fits.
     pub fn set_items(&mut self, items: impl IntoIterator<Item = ListItem>) {
         let selected: Vec<usize> = self.selected_rows();
-        let caret = self.selection();
+        let caret = self.selected();
         let items: Vec<ListItem> = items.into_iter().collect();
         self.items = Items::Owned(items);
         self.rebuild_display();
@@ -769,7 +770,7 @@ impl<M: 'static> ListView<M> {
     /// selection where it still fits.
     pub fn set_virtual_rows(&mut self, count: usize, item: impl Fn(usize) -> ListItem + 'static) {
         let selected: Vec<usize> = self.selected_rows();
-        let caret = self.selection();
+        let caret = self.selected();
         self.items = Items::Virtual {
             count,
             item: Box::new(item),
@@ -788,7 +789,7 @@ impl<M: 'static> ListView<M> {
     /// Changes the number of virtual rows (after the app's data changed).
     pub fn set_count(&mut self, count: usize) {
         let selected: Vec<usize> = self.selected_rows();
-        let caret = self.selection();
+        let caret = self.selected();
         if let Items::Virtual { count: c, .. } = &mut self.items {
             *c = count;
             self.rebuild_display();
@@ -850,7 +851,7 @@ impl<M: 'static> ListView<M> {
     }
 
     /// The selected row, if exactly one is selected.
-    pub fn selection(&self) -> Option<usize> {
+    pub fn selected(&self) -> Option<usize> {
         self.core
             .selection()
             .and_then(|display| self.item_of_display(display))
@@ -867,7 +868,7 @@ impl<M: 'static> ListView<M> {
 
     /// Adds `row` to the selection or takes it out (a multi-select list), without sending
     /// a message.
-    pub fn set_row_selected(&mut self, row: usize, selected: bool) {
+    pub fn set_selected_row(&mut self, row: usize, selected: bool) {
         if row >= self.len() {
             return;
         }
@@ -897,7 +898,7 @@ impl<M: 'static> ListView<M> {
 
     /// Selects `row` alone (or nothing) and scrolls to it immediately, without sending a
     /// message.
-    pub fn select(&mut self, row: Option<usize>) {
+    pub fn set_selected(&mut self, row: Option<usize>) {
         let row = row.filter(|r| *r < self.len());
         let display = row.and_then(|row| self.display_of_item(row));
         self.core.select(display);
@@ -1299,7 +1300,7 @@ impl<M: 'static> ListView<M> {
         if changed.selection
             && let Some(message) = &self.on_change
         {
-            cx.emit(message(self.selection()));
+            cx.emit(message(self.selected()));
         }
         if changed.selection || changed.redraw {
             cx.request_redraw();
@@ -1391,13 +1392,13 @@ impl<M: 'static> ListView<M> {
                     cx.list().push_clip(Rect::new(area.x, y, area.width, row));
                     cx.text(
                         Point::new(x, y + (row - row_height(font)) / 2),
-                        &heading.title,
+                        &heading.caption,
                         color,
                         group_style,
                         None,
                     );
                     if let Some(rule) = cx.role_color("list_group_rule").or(Some(s.active_border)) {
-                        let width = cx.measure(&heading.title, group_style).width;
+                        let width = cx.measure(&heading.caption, group_style).width;
                         let start = (x + width + 8).min(area.right());
                         let end = area.right() - 4;
                         if start < end {
@@ -1876,7 +1877,7 @@ impl<M: 'static> WidgetImpl<M> for ListView<M> {
             },
             name: String::new(),
             value: self
-                .selection()
+                .selected()
                 .map(|row| self.items.get(row).caption.clone()),
             checked: None,
             description: None,
@@ -2804,8 +2805,8 @@ mod tests {
 
     fn view() -> ListView<u8> {
         ListView::new()
-            .column(Column::new("Name").width(150))
-            .column(Column::new("Size").width(80))
+            .column(Column::new("Name").with_width(150))
+            .column(Column::new("Size").with_width(80))
             .items((0..20).map(|i| ListItem::new(format!("File {i}")).subitem("1 KB")))
             .bounds(0, 0, 250, 150)
     }
@@ -2817,13 +2818,13 @@ mod tests {
         assert_eq!(layout.header, Rect::new(2, 2, 230, 17));
         assert!(layout.vbar.is_some(), "20 rows of 14 px don't fit");
         assert!(layout.hbar.is_none(), "230 px of columns fit");
-        let wide = view().column(Column::new("Type").width(100));
+        let wide = view().column(Column::new("Type").with_width(100));
         let layout = wide.layout(None, &ThemeMetrics::default());
         assert!(layout.hbar.is_some() && layout.corner.is_some());
         assert_eq!(view().report_row_height(None), 14);
         assert_eq!(
             view()
-                .images(ImageList::new(16, 16))
+                .with_images(ImageList::new(16, 16))
                 .report_row_height(None),
             17
         );
@@ -2852,8 +2853,8 @@ mod tests {
     fn fixed_row_height_drives_layout_hit_testing_and_scrolling() {
         let metrics = ThemeMetrics::default();
         let mut v = ListView::<u8>::new()
-            .column(Column::new("Name").width(150))
-            .column(Column::new("Size").width(80))
+            .column(Column::new("Name").with_width(150))
+            .column(Column::new("Size").with_width(80))
             .items((0..20).map(|i| ListItem::new(format!("File {i}")).subitem("1 KB")))
             .row_height(18)
             .bounds(0, 0, 250, 150);
@@ -2880,7 +2881,7 @@ mod tests {
             "the header fills the corner above the scrollbar"
         );
         // The scroll page and keyboard navigation use the fixed height too: 131 / 18 = 7.
-        v.select(Some(19));
+        v.set_selected(Some(19));
         assert_eq!(v.top_row(), 13);
         v.set_row_height(30);
         assert_eq!(v.fixed_row_height(), Some(30));
@@ -2904,24 +2905,24 @@ mod tests {
     #[test]
     fn groups_keep_item_indexes_at_the_api() {
         let mut v = ListView::<u8>::new()
-            .column(Column::new("Name").width(150))
+            .column(Column::new("Name").with_width(150))
             .items((0..6).map(|i| ListItem::new(format!("Item {i}"))))
             .groups([
                 ListGroup::new("First").items(3),
                 ListGroup::new("Second").items(3),
             ]);
         assert_eq!(v.len(), 6);
-        v.select(Some(4));
-        assert_eq!(v.selection(), Some(4));
+        v.set_selected(Some(4));
+        assert_eq!(v.selected(), Some(4));
         assert_eq!(v.selected_rows(), vec![4]);
-        v.set_row_selected(1, true);
+        v.set_selected_row(1, true);
         assert_eq!(
             v.selected_rows(),
             vec![1],
             "single-select replaces the selection"
         );
         let mut v = v.multi_select(true);
-        v.set_row_selected(4, true);
+        v.set_selected_row(4, true);
         assert_eq!(v.selected_rows(), vec![1, 4]);
         assert_eq!(v.top_row(), 0);
     }
@@ -2929,18 +2930,18 @@ mod tests {
     #[test]
     fn groups_beyond_the_rows_are_clamped() {
         let mut v = ListView::<u8>::new()
-            .column(Column::new("Name").width(150))
+            .column(Column::new("Name").with_width(150))
             .items((0..2).map(|i| ListItem::new(format!("Item {i}"))))
             .groups([ListGroup::new("Many").items(9)]);
-        v.select(Some(1));
-        assert_eq!(v.selection(), Some(1));
+        v.set_selected(Some(1));
+        assert_eq!(v.selected(), Some(1));
         assert_eq!(v.group_list().len(), 1);
     }
 
     #[test]
     fn check_boxes_are_per_item_and_settable() {
         let mut view = ListView::<u8>::new()
-            .column(Column::new("Name").width(120))
+            .column(Column::new("Name").with_width(120))
             .items([
                 ListItem::new("a").checked(true),
                 ListItem::new("b").checked(false),
@@ -2957,12 +2958,12 @@ mod tests {
     #[test]
     fn set_image_replaces_one_list_image_in_place() {
         let mut list = ListView::<u8>::new()
-            .style(ListViewStyle::LargeIcon)
-            .images(ImageList::new(2, 2))
+            .with_style(ListViewStyle::LargeIcon)
+            .with_images(ImageList::new(2, 2))
             .items([ListItem::new("a").image(0), ListItem::new("b").image(0)]);
         let red = Image::from_rgba(2, 2, [255, 0, 0, 255].repeat(4)).expect("red");
         let blue = Image::from_rgba(2, 2, [0, 0, 255, 255].repeat(4)).expect("blue");
-        let slot = list.image_list().map(|list| list.len()).unwrap_or(0);
+        let slot = list.images().map(|list| list.len()).unwrap_or(0);
         assert_eq!(slot, 0);
         assert!(!list.set_image(0, red.clone()), "no image list entries yet");
         let mut images = ImageList::new(2, 2);
@@ -2970,16 +2971,16 @@ mod tests {
         list.set_images(images);
         assert!(list.set_image(index, blue.clone()));
         assert_eq!(
-            list.image_list().and_then(|images| images.get(index)),
+            list.images().and_then(|images| images.get(index)),
             Some(&blue)
         );
-        assert_eq!(list.selection(), None, "in-place update keeps selection");
+        assert_eq!(list.selected(), None, "in-place update keeps selection");
     }
 
     #[test]
     fn icon_view_hit_tests_follow_the_grid() {
         let mut v = ListView::<u8>::new()
-            .style(ListViewStyle::LargeIcon)
+            .with_style(ListViewStyle::LargeIcon)
             .items((0..7).map(|i| ListItem::new(format!("Item {i}"))));
         // The default 250 px width fits three 75 px cells.
         assert_eq!(v.icon_columns(250), 3);
@@ -2995,7 +2996,7 @@ mod tests {
         assert_eq!(v.item_at(area, Point::new(10, 10), None), Some(3));
 
         v.set_style(ListViewStyle::SmallIcon);
-        assert_eq!(v.view_style(), ListViewStyle::SmallIcon);
+        assert_eq!(v.style(), ListViewStyle::SmallIcon);
         assert_eq!(v.item_at(area, Point::new(10, 10), None), Some(0));
         assert_eq!(v.item_at(area, Point::new(10, 140), None), None);
         v.set_style(ListViewStyle::List);

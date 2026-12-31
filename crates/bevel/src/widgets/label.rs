@@ -70,6 +70,7 @@ pub enum Alignment {
 /// A `&` in the caption underlines the next character; Alt with that letter moves the focus
 /// to the next widget in tab order, as a Win32 static control does for the edit box after it.
 /// Labels are transparent and AutoSize by default.
+#[doc(alias = "label")]
 #[derive(Debug, Clone)]
 pub struct Label {
     base: Base,
@@ -208,6 +209,7 @@ impl Label {
     }
 
     /// The caption, with its `&` accelerator marker.
+    #[doc(alias = "label")]
     pub fn caption(&self) -> &str {
         &self.caption
     }
@@ -448,11 +450,19 @@ impl<M: 'static> LinkLabel<M> {
     }
 
     /// Sends `message` on a click, Enter or Space.
+    #[doc(alias = "OnClick")]
     pub fn on_click(mut self, message: M) -> Self
     where
         M: Clone,
     {
         self.on_click = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes on a click, Enter or Space.
+    #[doc(alias = "OnClick")]
+    pub fn on_click_with(mut self, message: impl Fn() -> M + 'static) -> Self {
+        self.on_click = Some(Box::new(message));
         self
     }
 
@@ -490,6 +500,7 @@ impl<M: 'static> LinkLabel<M> {
     }
 
     /// The link's text.
+    #[doc(alias = "label")]
     pub fn caption(&self) -> &str {
         &self.caption
     }

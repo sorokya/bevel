@@ -155,17 +155,17 @@ fn main_menu(grid: bool, animate: bool) -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&New")
-                        .shortcut(Shortcut::ctrl('n'))
+                        .with_shortcut(Shortcut::ctrl('n'))
                         .on_click(Msg::New),
                 )
                 .item(
                     MenuItem::new("&Open Sample")
-                        .shortcut(Shortcut::ctrl('o'))
+                        .with_shortcut(Shortcut::ctrl('o'))
                         .on_click(Msg::OpenSample),
                 )
                 .item(
                     MenuItem::new("&Generate...")
-                        .shortcut(Shortcut::ctrl('g'))
+                        .with_shortcut(Shortcut::ctrl('g'))
                         .on_click(Msg::Generate),
                 )
                 .separator()
@@ -187,12 +187,12 @@ fn main_menu(grid: bool, animate: bool) -> Menu<Msg> {
                 .separator()
                 .item(
                     MenuItem::new("Zoom &In")
-                        .shortcut(Shortcut::ctrl('='))
+                        .with_shortcut(Shortcut::ctrl('='))
                         .on_click(Msg::ZoomIn),
                 )
                 .item(
                     MenuItem::new("Zoom &Out")
-                        .shortcut(Shortcut::ctrl('-'))
+                        .with_shortcut(Shortcut::ctrl('-'))
                         .on_click(Msg::ZoomOut),
                 ),
         )
@@ -257,8 +257,8 @@ impl Application for Mapper {
             side,
             TrackBar::horizontal()
                 .bounds(4, 320, 124, 30)
-                .range(1, 4)
-                .position(2)
+                .with_range(1, 4)
+                .with_position(2)
                 .page_size(1)
                 .on_change(Msg::Zoom),
         );
@@ -378,7 +378,7 @@ impl Application for Mapper {
                 self.hint(ui, "Loaded sample.map");
             }
             Msg::Loaded(Err(error)) => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     &format!("The map could not be read.\n\n{error}"),
                     "Mapper",
@@ -418,7 +418,7 @@ impl Application for Mapper {
             Msg::ZoomOut => self.set_zoom(ui, self.zoom - 1),
             Msg::Zoom(zoom) => self.set_zoom(ui, zoom),
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Mapper\nA demo of the bevel toolkit's custom rendering.\n\nThe map is drawn by its own wgpu shader.",
                     "About Mapper",
@@ -922,8 +922,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             ThemeChoice::Classic => Theme::classic(),
-            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 }

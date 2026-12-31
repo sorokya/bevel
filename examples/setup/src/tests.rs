@@ -112,7 +112,7 @@ fn the_licence_gate_needs_an_acceptance() {
     assert!(!next_enabled(&mut h));
     let memo = h.app().license_memo;
     assert!(h.ui()[memo].is_read_only());
-    assert_eq!(h.ui()[memo].scroll_bars_value(), ScrollBars::Vertical);
+    assert_eq!(h.ui()[memo].scroll_bars(), ScrollBars::Vertical);
 
     // Enter does nothing while Next is disabled.
     h.press_key(Key::Enter, Modifiers::NONE);
@@ -216,9 +216,9 @@ fn the_install_timer_stops_at_the_end() {
 
     // No pending tick can move the bar any more.
     let bar = h.app().bar;
-    let position = h.ui()[bar].get_position();
+    let position = h.ui()[bar].position();
     h.run_timers_after(Duration::from_secs(1));
-    assert_eq!(h.ui()[bar].get_position(), position);
+    assert_eq!(h.ui()[bar].position(), position);
     assert_eq!(page(&h), Page::Finish);
 }
 
@@ -303,7 +303,7 @@ fn the_destination_folder_dialog_updates_the_path() {
     let list = dialog.list;
     assert!(h.form_rect(form).is_some());
 
-    h.ui()[list].select(Some(1));
+    h.ui()[list].set_selected(Some(1));
     h.send(Msg::DestinationPicked(Some(1)));
     h.send(Msg::DestinationDone(bevel::ModalResult::Ok));
     h.render();

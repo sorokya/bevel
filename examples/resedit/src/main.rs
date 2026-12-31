@@ -54,8 +54,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             ThemeChoice::Classic => Theme::classic(),
-            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 }
@@ -222,7 +222,7 @@ pub struct Doc {
     pub kind: Kind,
     pub dialog: Option<DialogDoc>,
     pub grid: Option<Handle<Grid<Msg>>>,
-    pub preview: Option<Handle<MenuBarPreview<Msg>>>,
+    pub preview: Option<Handle<MenuBarPreview>>,
     pub memo: Option<Handle<Memo<Msg>>>,
     pub capture: Option<Handle<Canvas<Msg>>>,
     pub canvas: Option<Handle<Canvas<Msg>>>,
@@ -272,7 +272,7 @@ fn main_menu() -> Menu<Msg> {
                 .item(MenuItem::new("&Open...").on_click(Msg::Status("Open is not used".into())))
                 .item(
                     MenuItem::new("&Save")
-                        .shortcut(Shortcut::ctrl('s'))
+                        .with_shortcut(Shortcut::ctrl('s'))
                         .on_click(Msg::SaveOpen),
                 )
                 .item(MenuItem::new("Save &As...").on_click(Msg::SaveAs))
@@ -351,12 +351,12 @@ fn main_menu() -> Menu<Msg> {
                 .separator()
                 .item(
                     MenuItem::new("&Test Dialog")
-                        .shortcut(Shortcut::ctrl('t'))
+                        .with_shortcut(Shortcut::ctrl('t'))
                         .on_click(Msg::TestDialog),
                 )
                 .item(
                     MenuItem::new("Tab &Order")
-                        .shortcut(Shortcut::ctrl('d'))
+                        .with_shortcut(Shortcut::ctrl('d'))
                         .on_click(Msg::TabOrder),
                 ),
         )
@@ -381,14 +381,14 @@ fn main_menu() -> Menu<Msg> {
 }
 
 fn toolbar() -> ToolBar<Msg> {
-    let mut bar = ToolBar::new().images(glyphs::images()).flat(true);
+    let mut bar = ToolBar::new().with_images(glyphs::images()).flat(true);
     for button in [
         ToolButton::new("New").image(icon::NEW).hint("New Resource"),
         ToolButton::new("Open").image(icon::OPEN).hint("Open"),
         ToolButton::new("Save")
             .image(icon::SAVE)
             .hint("Save Resource Script (Ctrl+S)")
-            .on_click(|| Msg::SaveOpen),
+            .on_click(Msg::SaveOpen),
         ToolButton::separator(),
         ToolButton::new("Cut").image(icon::CUT).hint("Cut"),
         ToolButton::new("Copy").image(icon::COPY).hint("Copy"),
@@ -400,40 +400,40 @@ fn toolbar() -> ToolBar<Msg> {
         ToolButton::new("Align Left")
             .image(icon::ALIGN_LEFT)
             .hint("Align Left")
-            .on_click(|| Msg::Format(FormatCmd::AlignLeft)),
+            .on_click(Msg::Format(FormatCmd::AlignLeft)),
         ToolButton::new("Align Right")
             .image(icon::ALIGN_RIGHT)
             .hint("Align Right")
-            .on_click(|| Msg::Format(FormatCmd::AlignRight)),
+            .on_click(Msg::Format(FormatCmd::AlignRight)),
         ToolButton::new("Align Top")
             .image(icon::ALIGN_TOP)
             .hint("Align Top")
-            .on_click(|| Msg::Format(FormatCmd::AlignTop)),
+            .on_click(Msg::Format(FormatCmd::AlignTop)),
         ToolButton::new("Align Bottom")
             .image(icon::ALIGN_BOTTOM)
             .hint("Align Bottom")
-            .on_click(|| Msg::Format(FormatCmd::AlignBottom)),
+            .on_click(Msg::Format(FormatCmd::AlignBottom)),
         ToolButton::new("Same Width")
             .image(icon::SAME_WIDTH)
             .hint("Make Same Width")
-            .on_click(|| Msg::Format(FormatCmd::SameWidth)),
+            .on_click(Msg::Format(FormatCmd::SameWidth)),
         ToolButton::new("Same Height")
             .image(icon::SAME_HEIGHT)
             .hint("Make Same Height")
-            .on_click(|| Msg::Format(FormatCmd::SameHeight)),
+            .on_click(Msg::Format(FormatCmd::SameHeight)),
         ToolButton::new("Center")
             .image(icon::CENTER)
             .hint("Center in Dialog")
-            .on_click(|| Msg::Format(FormatCmd::CenterInDialog)),
+            .on_click(Msg::Format(FormatCmd::CenterInDialog)),
         ToolButton::separator(),
         ToolButton::new("Test")
             .image(icon::TEST)
             .hint("Test Dialog (Ctrl+T)")
-            .on_click(|| Msg::TestDialog),
+            .on_click(Msg::TestDialog),
         ToolButton::new("Tab Order")
             .image(icon::TAB_ORDER)
             .hint("Tab Order (Ctrl+D)")
-            .on_click(|| Msg::TabOrder),
+            .on_click(Msg::TabOrder),
     ] {
         bar = bar.button(button);
     }
@@ -467,7 +467,7 @@ fn build_document(
                     .auto_size(true)
                     .form_caption(&dialog.caption)
                     .form_size(dialog.width, dialog.height)
-                    .grid(Some(8))
+                    .with_grid(Some(8))
                     .snap(true)
                     .guides(false)
                     .keyboard_style(DesignKeyboard::Vcl)
@@ -518,9 +518,9 @@ fn build_document(
                     .align(Align::Client)
                     .row_select(true)
                     .hide_selection(false)
-                    .column(GridColumn::new("ID").width(120))
-                    .column(GridColumn::new("Value").width(60))
-                    .column(GridColumn::new("Caption").width(280))
+                    .column(GridColumn::new("ID").with_width(120))
+                    .column(GridColumn::new("Value").with_width(60))
+                    .column(GridColumn::new("Caption").with_width(280))
                     .on_edit(move |row, col, text| Msg::StringEdit(index, row, col, text)),
             );
             Doc {
@@ -586,10 +586,10 @@ fn build_document(
                     .align(Align::Client)
                     .row_select(true)
                     .hide_selection(false)
-                    .column(GridColumn::new("ID").width(92))
-                    .column(GridColumn::new("Modifiers").width(110))
-                    .column(GridColumn::new("Key").width(80))
-                    .column(GridColumn::new("Type").width(90))
+                    .column(GridColumn::new("ID").with_width(92))
+                    .column(GridColumn::new("Modifiers").with_width(110))
+                    .column(GridColumn::new("Key").with_width(80))
+                    .column(GridColumn::new("Type").with_width(90))
                     .on_edit(move |row, col, text| Msg::AccelEdit(index, row, col, text)),
             );
             Doc {
@@ -621,7 +621,7 @@ fn build_document(
                 Memo::new(tree.dump())
                     .align(Align::Client)
                     .read_only(true)
-                    .scroll_bars(bevel::ScrollBars::Both),
+                    .with_scroll_bars(bevel::ScrollBars::Both),
             );
             Doc {
                 panel,
@@ -659,8 +659,8 @@ fn build_document(
                 Grid::new()
                     .align(Align::Client)
                     .row_select(true)
-                    .column(GridColumn::new("Key").width(170))
-                    .column(GridColumn::new("Value").width(430))
+                    .column(GridColumn::new("Key").with_width(170))
+                    .column(GridColumn::new("Value").with_width(430))
                     .on_edit(move |row, col, text| Msg::VersionEdit(index, row, col, text)),
             );
             Doc {
@@ -1132,6 +1132,7 @@ impl ResourceEditor {
             // off.
             DesignEvent::TabOrder(_) | DesignEvent::TabOrderDone => {}
             DesignEvent::Zoom(_) | DesignEvent::ContextMenu(..) => {}
+            _ => {}
         }
     }
 
@@ -1368,8 +1369,8 @@ impl ResourceEditor {
                 .align(Align::Client)
                 .row_select(true)
                 .hide_selection(false)
-                .column(GridColumn::new("Name").width(220))
-                .column(GridColumn::new("Value").width(120)),
+                .column(GridColumn::new("Name").with_width(220))
+                .column(GridColumn::new("Value").with_width(120)),
         );
         ui[grid].set_cells(
             rows.into_iter()
@@ -1619,7 +1620,7 @@ impl ResourceEditor {
             return;
         }
         let options = FileDialogOptions::new()
-            .title(if save { "Save As" } else { "Open" })
+            .caption(if save { "Save As" } else { "Open" })
             .initial_dir("/Documents")
             .initial_name(&self.file_name)
             .view(FileView::List)
@@ -1669,8 +1670,9 @@ impl ResourceEditor {
                     Err(error) => self.message = format!("Cannot save {path}: {error}"),
                 }
             }
-            FileDialogResult::Cancelled => self.message = "File dialog canceled".to_owned(),
+            FileDialogResult::Canceled => self.message = "File dialog canceled".to_owned(),
             FileDialogResult::Failed { message } => self.message = message,
+            _ => {}
         }
         self.sync(ui);
     }
@@ -1760,7 +1762,7 @@ impl Application for ResourceEditor {
             tree_body,
             TreeView::new()
                 .align(Align::Client)
-                .images(glyphs::tree_images())
+                .with_images(glyphs::tree_images())
                 .show_lines(false)
                 .show_buttons(true)
                 .on_activate(Msg::Activate)
@@ -1951,7 +1953,7 @@ impl Application for ResourceEditor {
             }
             Msg::Exit => ui.close(self.main),
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Resource Editor\n\nA 2002-era resource editor built with bevel.\nEvery glyph is original.",
                     "About Bevel Resource Editor",
@@ -2213,7 +2215,7 @@ impl Application for ResourceEditor {
                 if let (Some(row), Some(grid)) =
                     (captured_row, self.docs.get(index).and_then(|doc| doc.grid))
                 {
-                    ui[grid].select(Some((row, 1)));
+                    ui[grid].set_selected(Some((row, 1)));
                     ui.focus(grid);
                 }
                 self.capturing = None;
@@ -2377,6 +2379,7 @@ fn apply_menu_event(tree: &mut MenuTree, event: MenuPreviewEvent) {
             }
         }
         MenuPreviewEvent::Select(_) | MenuPreviewEvent::Activate(_) => {}
+        _ => {}
     }
     let mut next = 40_100;
     assign_menu_ids(&mut tree.nodes, &mut next);

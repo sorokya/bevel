@@ -273,7 +273,7 @@ impl ImageListEditor {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(COLORS)
-                .selected(model.transparent)
+                .with_selected(model.transparent)
                 .bounds(206, 20, 120, 21)
                 .on_change(|row| Msg::ImageList(ImageListAction::Transparent(row))),
         );
@@ -286,7 +286,7 @@ impl ImageListEditor {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(COLORS)
-                .selected(model.fill)
+                .with_selected(model.fill)
                 .bounds(206, 46, 120, 21)
                 .on_change(|row| Msg::ImageList(ImageListAction::Fill(row))),
         );
@@ -432,8 +432,8 @@ impl ImageListEditor {
             let selection = self.selection;
             ui[self.preview].draw(move |d| paint_preview(d, &scheme, &model, selection));
         }
-        ui[self.transparent].select(Some(self.model.transparent));
-        ui[self.fill].select(Some(self.model.fill));
+        ui[self.transparent].set_selected(Some(self.model.transparent));
+        ui[self.fill].set_selected(Some(self.model.fill));
         ui[self.crop].set_checked(self.model.option == ImageOption::Crop);
         ui[self.stretch].set_checked(self.model.option == ImageOption::Stretch);
         ui[self.center].set_checked(self.model.option == ImageOption::Center);
@@ -597,7 +597,7 @@ impl ActionListEditor {
             ToolBar::new()
                 .flat(true)
                 .align(Align::Top)
-                .images(toolbar_images)
+                .with_images(toolbar_images)
                 .button(
                     ToolButton::drop_down(
                         "New Action",
@@ -617,19 +617,19 @@ impl ActionListEditor {
                     ToolButton::new("Delete")
                         .image(crate::glyphs::icon::CUT)
                         .hint("Delete the selected action")
-                        .on_click(|| Msg::ActionList(ActionListAction::Delete)),
+                        .on_click(Msg::ActionList(ActionListAction::Delete)),
                 )
                 .button(
                     ToolButton::new("Move Up")
                         .image(crate::glyphs::icon::UNDO)
                         .hint("Move the selected action up")
-                        .on_click(|| Msg::ActionList(ActionListAction::MoveUp)),
+                        .on_click(Msg::ActionList(ActionListAction::MoveUp)),
                 )
                 .button(
                     ToolButton::new("Move Down")
                         .image(crate::glyphs::icon::REDO)
                         .hint("Move the selected action down")
-                        .on_click(|| Msg::ActionList(ActionListAction::MoveDown)),
+                        .on_click(Msg::ActionList(ActionListAction::MoveDown)),
                 ),
         );
         form.add(bevel::Label::new("Categories:").bounds(6, 18, 100, 13));
@@ -637,16 +637,16 @@ impl ActionListEditor {
         let categories = form.add(
             ListBox::new()
                 .items(CATEGORIES)
-                .selected(0)
+                .with_selected(0)
                 .bounds(6, 34, 128, 235)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::BOTTOM)
                 .on_change(|row| Msg::ActionList(ActionListAction::SelectCategory(row))),
         );
         let list = form.add(
             ListView::new()
-                .style(ListViewStyle::SmallIcon)
+                .with_style(ListViewStyle::SmallIcon)
                 .small_images(images.clone())
-                .column(Column::new("Actions").width(350))
+                .column(Column::new("Actions").with_width(350))
                 .items(action_items(model, &model.visible(0), images))
                 .bounds(142, 34, 370, 235)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT | Anchors::BOTTOM)
@@ -682,14 +682,14 @@ impl ActionListEditor {
 
     /// Rebuilds the filtered action rows and the toolbar enablement.
     pub fn refresh(&mut self, ui: &mut Ui<Msg>, model: &ActionListModel, images: &ImageList) {
-        ui[self.categories].select(Some(self.category));
+        ui[self.categories].set_selected(Some(self.category));
         let rows = model.visible(self.category);
         ui[self.list].set_small_images(images.clone());
         ui[self.list].set_items(action_items(model, &rows, images));
         let position = self
             .selected
             .and_then(|selected| rows.iter().position(|row| *row == selected));
-        ui[self.list].select(position);
+        ui[self.list].set_selected(position);
         self.sync_toolbar(ui, model);
     }
 
@@ -824,13 +824,13 @@ impl StandardActionDialog {
             .collect();
         let list = form.add(
             ListView::new()
-                .style(ListViewStyle::Report)
+                .with_style(ListViewStyle::Report)
                 .row_select(true)
                 .multi_select(true)
                 .hide_selection(false)
                 .show_header(false)
-                .column(Column::new("Action class").width(230))
-                .column(Column::new("Caption").width(170))
+                .column(Column::new("Action class").with_width(230))
+                .column(Column::new("Caption").with_width(170))
                 .items(items)
                 .groups([
                     ListGroup::new("Edit").items(6),
@@ -1199,7 +1199,7 @@ impl Ide {
         }
         let owner = editor.form();
         let options = FileDialogOptions::new()
-            .title("Add Image")
+            .caption("Add Image")
             .initial_dir("/Documents")
             .view(FileView::Details)
             .filters([

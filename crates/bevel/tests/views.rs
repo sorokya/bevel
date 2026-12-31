@@ -81,7 +81,7 @@ impl Application for Views {
         let mut form = ui.form().caption("Views").position(4, 4).size(392, 292);
         let tree = form.add(
             TreeView::new()
-                .images(images.clone())
+                .with_images(images.clone())
                 .hide_selection(false)
                 .root(
                     TreeNode::new("My Computer")
@@ -98,10 +98,14 @@ impl Application for Views {
         );
         let list = form.add(
             ListView::new()
-                .images(images)
-                .column(Column::new("Name").width(100))
-                .column(Column::new("Size").width(60).alignment(Alignment::Right))
-                .column(Column::new("Type").width(90))
+                .with_images(images)
+                .column(Column::new("Name").with_width(100))
+                .column(
+                    Column::new("Size")
+                        .with_width(60)
+                        .with_alignment(Alignment::Right),
+                )
+                .column(Column::new("Type").with_width(90))
                 .on_change(Msg::File)
                 .on_activate(Msg::Open)
                 .on_column_click(Msg::Sort)
@@ -110,8 +114,8 @@ impl Application for Views {
         );
         let big = form.add(
             ListView::new()
-                .column(Column::new("Row").width(120))
-                .column(Column::new("Square").width(120))
+                .column(Column::new("Row").with_width(120))
+                .column(Column::new("Square").with_width(120))
                 .row_select(true)
                 .virtual_rows(100_000, |row| {
                     ListItem::new(format!("Row {row}")).subitem(format!("{}", row * row))
@@ -210,12 +214,12 @@ fn folders_load_when_they_expand() {
     h.press_key(Key::Down, Modifiers::NONE);
     h.press_key(Key::Right, Modifiers::NONE);
     h.press_key(Key::Right, Modifiers::NONE);
-    let selected = h.ui()[tree].selection().unwrap();
+    let selected = h.ui()[tree].selected().unwrap();
     assert_eq!(h.ui()[tree].caption(selected), Some("Program Files"));
     // Left goes to the parent, Left again collapses it.
     h.press_key(Key::Left, Modifiers::NONE);
     h.press_key(Key::Left, Modifiers::NONE);
-    let selected = h.ui()[tree].selection().unwrap();
+    let selected = h.ui()[tree].selected().unwrap();
     assert_eq!(h.ui()[tree].key(selected), Some("c:"));
     assert!(!h.ui()[tree].is_expanded(selected));
     assert!(matches!(h.app().log.last(), Some(Msg::Collapse(_))));
@@ -263,21 +267,21 @@ fn ctrl_and_shift_select_multiple_tree_rows() {
     h.click(tree_row(&h, 8, 0));
     h.click(tree_row(&h, 27, 2));
     h.click(tree_row(&h, 80, 3));
-    let first = h.ui()[tree].selection().expect("selected row");
+    let first = h.ui()[tree].selected().expect("selected row");
     assert_eq!(h.ui()[tree].caption(first), Some("Program Files"));
 
     // Command+click adds another row; Command+click again removes it.
     h.hold(command_modifiers());
     h.click(tree_row(&h, 80, 4));
     h.hold(Modifiers::NONE);
-    let selected = h.ui()[tree].selected_nodes();
+    let selected = h.ui()[tree].selected_rows();
     assert_eq!(selected.len(), 2, "Command+click adds to the selection");
     assert_eq!(h.ui()[tree].caption(selected[1]), Some("Windows"));
     h.hold(command_modifiers());
     h.click(tree_row(&h, 80, 4));
     h.hold(Modifiers::NONE);
     assert_eq!(
-        h.ui()[tree].selected_nodes(),
+        h.ui()[tree].selected_rows(),
         vec![first],
         "Command+click toggles the row off"
     );
@@ -287,12 +291,12 @@ fn ctrl_and_shift_select_multiple_tree_rows() {
     h.hold(Modifiers::SHIFT);
     h.click(tree_row(&h, 80, 4));
     h.hold(Modifiers::NONE);
-    let range = h.ui()[tree].selected_nodes();
+    let range = h.ui()[tree].selected_rows();
     assert_eq!(range.len(), 4, "Shift+click selects the range");
     assert_eq!(h.ui()[tree].caption(range[0]), Some("Floppy (A:)"));
     assert_eq!(h.ui()[tree].caption(range[3]), Some("Windows"));
     assert_eq!(
-        h.ui()[tree].selection(),
+        h.ui()[tree].selected(),
         range.last().copied(),
         "the clicked row is the primary selection"
     );
@@ -301,7 +305,7 @@ fn ctrl_and_shift_select_multiple_tree_rows() {
     h.focus_widget(tree);
     h.press_key(Key::Char('a'), command_modifiers());
     assert_eq!(
-        h.ui()[tree].selected_nodes().len(),
+        h.ui()[tree].selected_rows().len(),
         h.ui()[tree].visible_nodes().len()
     );
 }
@@ -376,7 +380,7 @@ fn rows_select_and_open() {
     // (Row 5: the columns are wider than the view, so a scroll bar takes the bottom.)
     h.click(row(5));
     assert_eq!(h.app().log.last(), Some(&Msg::File(None)));
-    assert_eq!(h.ui()[list].selection(), None);
+    assert_eq!(h.ui()[list].selected(), None);
 }
 
 struct SubitemIcons {
@@ -419,22 +423,42 @@ impl Application for SubitemIcons {
         }
         let icon_only = form.add(
             ListView::new()
-                .images(images.clone())
-                .column(Column::new("Name").width(60))
-                .column(Column::new("18").width(18).alignment(Alignment::Center))
-                .column(Column::new("19").width(19).alignment(Alignment::Center))
-                .column(Column::new("20").width(20).alignment(Alignment::Center))
-                .column(Column::new("21").width(21).alignment(Alignment::Center))
-                .column(Column::new("22").width(22).alignment(Alignment::Center))
+                .with_images(images.clone())
+                .column(Column::new("Name").with_width(60))
+                .column(
+                    Column::new("18")
+                        .with_width(18)
+                        .with_alignment(Alignment::Center),
+                )
+                .column(
+                    Column::new("19")
+                        .with_width(19)
+                        .with_alignment(Alignment::Center),
+                )
+                .column(
+                    Column::new("20")
+                        .with_width(20)
+                        .with_alignment(Alignment::Center),
+                )
+                .column(
+                    Column::new("21")
+                        .with_width(21)
+                        .with_alignment(Alignment::Center),
+                )
+                .column(
+                    Column::new("22")
+                        .with_width(22)
+                        .with_alignment(Alignment::Center),
+                )
                 .items([item])
                 .bounds(10, 10, 270, 70),
         );
         let with_text = form.add(
             ListView::new()
-                .images(images)
-                .column(Column::new("Name").width(60))
-                .column(Column::new("Narrow").width(20))
-                .column(Column::new("Wide").width(90))
+                .with_images(images)
+                .column(Column::new("Name").with_width(60))
+                .column(Column::new("Narrow").with_width(20))
+                .column(Column::new("Wide").with_width(90))
                 .items([ListItem::new("Row")
                     .subitem("Hello")
                     .subitem_image(1, 5)
@@ -452,7 +476,7 @@ impl Application for SubitemIcons {
 }
 
 #[test]
-fn subitem_icons_centre_alone_and_keep_their_pixels_with_text() {
+fn subitem_icons_center_alone_and_keep_their_pixels_with_text() {
     let mut h = Harness::<SubitemIcons>::new(340, 240).expect("a GPU adapter");
     let image = h.render();
     let border = h.ui().theme_metrics().field_border.max(0);
@@ -564,7 +588,7 @@ fn list_hit_test_and_row_context_menu() {
 
     // Shift+F10 / Menu key use the caret row.
     h.focus_widget(list);
-    h.ui()[list].select(Some(1));
+    h.ui()[list].set_selected(Some(1));
     h.render();
     h.press_key(Key::F(10), Modifiers::SHIFT);
     let last = h.app().log.last().cloned().expect("a context message");
@@ -596,7 +620,7 @@ fn column_headers_sort_and_resize() {
         Point::new(r.x + 2 + 99, r.y + 10),
         Point::new(r.x + 2 + 139, r.y + 10),
     );
-    assert_eq!(h.ui()[list].columns()[0].get_width(), 140);
+    assert_eq!(h.ui()[list].columns()[0].width(), 140);
     assert_eq!(h.app().log.len(), 1, "resizing doesn't click");
     h.assert_snapshot("list_view_resized");
 }
@@ -607,21 +631,21 @@ fn selecting_a_list_view_row_scrolls_it_into_view_immediately() {
     let big = h.app().big;
     let log_before = h.app().log.len();
     h.ui()[big].set_virtual_rows(1000, |row| ListItem::new(format!("Row {row}")));
-    h.ui()[big].select(Some(900));
+    h.ui()[big].set_selected(Some(900));
     let top = h.ui()[big].top_row();
     assert!(top > 0, "select scrolled without a key or paint: top {top}");
     assert!(top <= 900);
-    h.ui()[big].select(Some(0));
+    h.ui()[big].set_selected(Some(0));
     assert_eq!(h.ui()[big].top_row(), 0);
     assert!(h.ui()[big].ensure_visible(900));
     assert_eq!(
-        h.ui()[big].selection(),
+        h.ui()[big].selected(),
         Some(0),
         "ensure_visible does not change the selection"
     );
     assert!(h.ui()[big].top_row() > 0);
     h.ui()[big].set_virtual_rows(8, |row| ListItem::new(format!("Row {row}")));
-    h.ui()[big].select(Some(7));
+    h.ui()[big].set_selected(Some(7));
     assert!(h.ui()[big].top_row() > 0, "the range fits after filtering");
     assert_eq!(h.app().log.len(), log_before, "the setters are silent");
 }
@@ -635,7 +659,7 @@ fn a_hundred_thousand_rows() {
     h.press_key(Key::End, Modifiers::NONE);
     h.press_key(Key::Up, Modifiers::NONE);
     assert!(start.elapsed().as_millis() < 2000);
-    assert_eq!(h.ui()[big].selection(), Some(99_998));
+    assert_eq!(h.ui()[big].selected(), Some(99_998));
     h.assert_snapshot("list_view_virtual");
 }
 
@@ -651,9 +675,13 @@ impl Application for Grouped {
         let mut form = ui.form().caption("Grouped").position(4, 4).size(320, 200);
         form.add(
             ListView::<()>::new()
-                .column(Column::new("Name").width(120))
-                .column(Column::new("Type").width(90))
-                .column(Column::new("Size").width(60).alignment(Alignment::Right))
+                .column(Column::new("Name").with_width(120))
+                .column(Column::new("Type").with_width(90))
+                .column(
+                    Column::new("Size")
+                        .with_width(60)
+                        .with_alignment(Alignment::Right),
+                )
                 .items([
                     ListItem::new("Shared Documents").subitem("File Folder"),
                     ListItem::new("John's Documents").subitem("File Folder"),
@@ -729,14 +757,14 @@ impl Application for HoverViews {
             TreeNode::new("Beta").tooltip(
                 Tooltip::new("Beta rich")
                     .line("With picture")
-                    .image(solid(16, [220, 40, 40, 255])),
+                    .with_image(solid(16, [220, 40, 40, 255])),
             ),
         );
         let list = form.add(
             ListView::new()
-                .column(Column::new("Name").width(150))
-                .column(Column::new("Size").width(60))
-                .images({
+                .column(Column::new("Name").with_width(150))
+                .column(Column::new("Size").with_width(60))
+                .with_images({
                     let mut images = ImageList::new(16, 16);
                     images.push(solid(16, [210, 30, 30, 255]));
                     images
@@ -749,7 +777,7 @@ impl Application for HoverViews {
                     ListItem::new("Two").image(0).subitem("2 KB").tooltip(
                         Tooltip::new("Row two rich")
                             .line("Second line")
-                            .image(solid(16, [40, 90, 210, 255])),
+                            .with_image(solid(16, [40, 90, 210, 255])),
                     ),
                 ])
                 .on_hover(HoverMsg::ListHover)
@@ -890,7 +918,7 @@ fn list_view_set_images_replaces_the_pictures_silently() {
     let mut h = Harness::<HoverViews>::new(600, 260).expect("a GPU adapter");
     let list = h.app().list;
     let rect = h.widget_rect(list).unwrap();
-    let count_color = |image: &bevel::testing::Image, rgb: [u8; 3]| {
+    let count_color = |image: &bevel::testing::Screenshot, rgb: [u8; 3]| {
         let mut count = 0;
         for y in rect.y.max(0) as u32..(rect.bottom().min(image.height as i32)).max(0) as u32 {
             for x in rect.x.max(0) as u32..(rect.right().min(image.width as i32)).max(0) as u32 {
@@ -917,7 +945,7 @@ fn list_view_set_images_replaces_the_pictures_silently() {
     assert_eq!(count_color(&image, [210, 30, 30]), 0, "red icons replaced");
     assert!(count_color(&image, [30, 210, 60]) > 100, "green icons draw");
     assert_eq!(h.app().log, snapshot, "set_images is silent");
-    assert_eq!(h.ui()[list].image_list().unwrap().len(), 1);
+    assert_eq!(h.ui()[list].images().unwrap().len(), 1);
 }
 
 // --- Single-click hooks (preview tabs) separate from activate (double-click / Enter) ---
@@ -944,7 +972,7 @@ impl Application for ClickApp {
         let mut form = ui.form().caption("Clicks").position(4, 4).size(340, 200);
         let list = form.add(
             ListView::new()
-                .column(Column::new("Name").width(120))
+                .column(Column::new("Name").with_width(120))
                 .items([
                     ListItem::new("One"),
                     ListItem::new("Two"),

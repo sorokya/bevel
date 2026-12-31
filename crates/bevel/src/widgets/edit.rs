@@ -422,6 +422,12 @@ pub(crate) fn text_context_menu_items<M>(
 /// Typing, selection with the mouse and keyboard, the clipboard (Ctrl+X/C/V, Shift+Del,
 /// Ctrl+Ins, Shift+Ins) and single-level undo (Ctrl+Z, which redoes when pressed again) work
 /// as in a Win32 edit control. Tabbing into an edit box selects its text.
+///
+/// `Edit<M>` is generic over the app's message type `M`; when storing a handle in app
+/// state, write `Handle<Edit<Msg>>` (the builder infers it when added to a form).
+#[doc(alias = "textbox")]
+#[doc(alias = "TextBox")]
+#[doc(alias = "TEdit")]
 pub struct Edit<M> {
     base: Base,
     text: EditText,
@@ -545,7 +551,7 @@ impl<M: 'static> Edit<M> {
     /// padding and font as normal text. Win32's `EM_SETCUEBANNER` (with
     /// `fShowWhenFocused`): it is shown both unfocused and focused while the text is empty,
     /// and is never part of [`text`](Self::text).
-    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+    pub fn with_placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.placeholder = placeholder.into();
         self
     }
@@ -556,7 +562,7 @@ impl<M: 'static> Edit<M> {
     }
 
     /// The cue banner text shown while the box is empty.
-    pub fn placeholder_text(&self) -> &str {
+    pub fn placeholder(&self) -> &str {
         &self.placeholder
     }
 
@@ -581,6 +587,12 @@ impl<M: 'static> Edit<M> {
         M: Clone,
     {
         self.on_escape = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when Esc is pressed in the edit box.
+    pub fn on_escape_with(mut self, message: impl Fn() -> M + 'static) -> Self {
+        self.on_escape = Some(Box::new(message));
         self
     }
 
@@ -638,7 +650,7 @@ impl<M: 'static> Edit<M> {
     }
 
     /// Selects chars `start..end`.
-    pub fn select(&mut self, start: usize, end: usize) {
+    pub fn set_selection(&mut self, start: usize, end: usize) {
         self.text.select(start, end);
     }
 

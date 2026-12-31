@@ -64,8 +64,8 @@ impl BuildProgress {
         );
         let bar = form.add(
             ProgressBar::horizontal()
-                .range(0, total_lines.max(1) as i32)
-                .position(0)
+                .with_range(0, total_lines.max(1) as i32)
+                .with_position(0)
                 .bounds(12, 96, 344, 14),
         );
         let ok = form.add(

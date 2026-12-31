@@ -80,12 +80,12 @@ impl ScrollBox {
     }
 
     /// How far the content is scrolled.
-    pub fn position(&self) -> Point {
+    pub fn scroll_position(&self) -> Point {
         Point::new(self.hscroll.pos(), self.vscroll.pos())
     }
 
     /// Scrolls to `position`, as far as the content allows.
-    pub fn scroll_to(&mut self, position: Point) {
+    pub fn set_scroll_position(&mut self, position: Point) {
         self.hscroll.set_pos(position.x);
         self.vscroll.set_pos(position.y);
     }
@@ -173,7 +173,7 @@ impl<M> WidgetImpl<M> for ScrollBox {
     }
 
     fn scroll_offset(&self) -> Point {
-        self.position() - Point::new(BORDER, BORDER)
+        self.scroll_position() - Point::new(BORDER, BORDER)
     }
 
     /// As VCL's `TControlScrollBar.ScrollInView`: the least scrolling that shows the

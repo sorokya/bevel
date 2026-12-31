@@ -1081,6 +1081,106 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn classic_sans_one_x_has_fixed_bearings_and_one_to_two_column_pair_gaps() {
+        let font = Font::from_bytes(include_bytes!(
+            "../../../../crates/bevel-fonts/fonts/bevel-classic-sans.bvf"
+        ))
+        .unwrap();
+        let regular = font
+            .strikes
+            .iter()
+            .find(|strike| strike.point_size == 8 && strike.weight == 400 && strike.scale == 1)
+            .expect("the 8 pt 1x regular strike");
+        let bold = font
+            .strikes
+            .iter()
+            .find(|strike| strike.point_size == 8 && strike.weight == 700 && strike.scale == 1)
+            .expect("the 8 pt 1x bold strike");
+        let letters: Vec<char> = ('A'..='Z').chain('a'..='z').collect();
+        let glyph_advance = |strike: &Strike, c: char| strike.glyphs.get(&c).unwrap().advance;
+        let extent = |strike: &Strike, glyph: &Glyph| {
+            let mut min_x = u16::MAX;
+            let mut max_x = 0;
+            for y in 0..glyph.height {
+                for x in 0..glyph.width {
+                    if strike.coverage(glyph, x, y) != 0 {
+                        min_x = min_x.min(x);
+                        max_x = max_x.max(x);
+                    }
+                }
+            }
+            assert!(min_x != u16::MAX, "glyph has ink");
+            (min_x, max_x)
+        };
+        for (label, strike) in [("regular", regular), ("bold", bold)] {
+            println!("Classic Sans 8 pt 1x {label} bearings (left/right, advance):");
+            let mut row = String::new();
+            for &c in &letters {
+                let glyph = strike.glyphs.get(&c).expect("ASCII letter glyph");
+                let (min_x, max_x) = extent(strike, glyph);
+                let left = i32::from(glyph.left) + i32::from(min_x);
+                let right =
+                    i32::from(glyph.advance) - (i32::from(glyph.left) + i32::from(max_x) + 1);
+                row.push_str(&format!("{c}:{left}/{right}/{}|", glyph.advance));
+                if row.len() > 70 {
+                    println!("  {row}");
+                    row.clear();
+                }
+                assert_eq!(left, 1, "{label} {c}: left bearing");
+                let expected_right = if "BCDGOPQRSabcegopsrft".contains(c) {
+                    0
+                } else {
+                    1
+                };
+                assert_eq!(right, expected_right, "{label} {c}: right bearing");
+            }
+            if !row.is_empty() {
+                println!("  {row}");
+            }
+            let space = glyph_advance(strike, ' ');
+            let nbsp = glyph_advance(strike, '\u{a0}');
+            assert_eq!(
+                space,
+                if label == "regular" { 4 } else { 5 },
+                "{label} space"
+            );
+            assert_eq!(nbsp, if label == "regular" { 4 } else { 5 }, "{label} nbsp");
+            for &c in &['ä', 'ö', 'ü', 'Ä', 'Ö', 'Ü', 'ï', 'Ï'] {
+                let glyph = strike.glyphs.get(&c).unwrap();
+                let row = (0..glyph.height)
+                    .find(|y| (0..glyph.width).any(|x| strike.coverage(glyph, x, *y) != 0))
+                    .expect("accent row");
+                let ink: Vec<u32> = (0..glyph.width)
+                    .filter(|x| strike.coverage(glyph, *x, row) != 0)
+                    .map(u32::from)
+                    .collect();
+                assert!(ink.len() >= 2, "{label} {c}: two accent dots");
+                assert!(
+                    ink.windows(2).any(|pair| pair[0] + 1 < pair[1]),
+                    "{label} {c}: accent dots do not run together ({ink:?})"
+                );
+            }
+            for &first in &letters {
+                let first_glyph = strike.glyphs.get(&first).unwrap();
+                let (_, first_max) = extent(strike, first_glyph);
+                for &second in &letters {
+                    let second_glyph = strike.glyphs.get(&second).unwrap();
+                    let (second_min, _) = extent(strike, second_glyph);
+                    let first_end = i32::from(first_glyph.left) + i32::from(first_max);
+                    let second_start = i32::from(first_glyph.advance)
+                        + i32::from(second_glyph.left)
+                        + i32::from(second_min);
+                    let gap = second_start - first_end - 1;
+                    assert!(
+                        (1..=2).contains(&gap),
+                        "{label} pair {first}{second}: ink gap {gap} columns"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn version_one_asset_is_unchanged() {
         // Hash of the strike sizes, glyph metrics and every coverage byte in
         // `assets/fonts/wine-ms-sans-serif.bvf`, recorded with the version-1 reader before

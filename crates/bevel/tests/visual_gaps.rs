@@ -129,8 +129,8 @@ impl Application for TextColorsApp {
             .hide_selection(false)
             .bounds(12, 96, 416, 160);
         grid = grid
-            .column(GridColumn::new("Name").width(220))
-            .column(GridColumn::new("State").width(120));
+            .column(GridColumn::new("Name").with_width(220))
+            .column(GridColumn::new("State").with_width(120));
         grid.set_cells([
             vec!["normal".into(), "ready".into()],
             vec!["missing: key".into(), "error".into()],
@@ -143,7 +143,7 @@ impl Application for TextColorsApp {
         grid.set_cell_color(2, 0, Some(TextColor::Rgb(Color::rgb(0xaa0033))));
         grid.set_cell_color(3, 0, Some(TextColor::Rgb(Color::rgb(0x996600))));
         grid.set_cell_color(4, 0, Some(TextColor::Role(ColorRole::ErrorText)));
-        grid.select(Some((4, 0)));
+        grid.set_selected(Some((4, 0)));
         let grid = form.add(grid);
         TextColorsApp { grid }
     }
@@ -238,7 +238,7 @@ impl Application for TreeDetailApp {
         let mut images = ImageList::new(16, 16);
         let first = images.push(icon([200, 70, 70, 255]));
         let mut tree = TreeView::new()
-            .images(images)
+            .with_images(images)
             .hide_selection(false)
             .bounds(8, 8, 280, 144);
         let root = tree.add_root(
@@ -253,12 +253,12 @@ impl Application for TreeDetailApp {
             .expect("the root exists");
         let bronze = tree.add_root(TreeNode::new("Bronze").detail("#3").image(first));
         // Extend the list after creation, replace it, and swap one node's image in place.
-        let mut images = tree.image_list().expect("images were set").clone();
+        let mut images = tree.images().expect("images were set").clone();
         let second = images.push(icon([60, 90, 220, 255]));
         tree.set_images(images);
         tree.set_node_image(child, second);
         tree.set_detail(bronze, "#4");
-        tree.select(Some(child));
+        tree.set_selected(Some(child));
         let tree = form.add(tree);
         TreeDetailApp { tree, root, child }
     }
@@ -407,24 +407,24 @@ fn tree_image_swap_and_list_replacement_keep_expansion_and_selection() {
     let rows = h.ui()[tree].visible_nodes();
     assert_eq!(rows.len(), 3);
     assert!(h.ui()[tree].is_expanded(root));
-    assert_eq!(h.ui()[tree].selection(), Some(child));
+    assert_eq!(h.ui()[tree].selected(), Some(child));
     assert_eq!(h.ui()[tree].detail(root), Some("#1"));
     assert_eq!(h.ui()[tree].caption(child), Some("Silver"));
 
-    let mut list = h.ui()[tree].image_list().expect("images").clone();
+    let mut list = h.ui()[tree].images().expect("images").clone();
     let fresh = list.push(icon([40, 180, 120, 255]));
     h.ui()[tree].set_images(list);
     h.ui()[tree].set_node_image(root, fresh);
     assert_eq!(h.ui()[tree].node_image(root), Some(fresh));
     assert_eq!(h.ui()[tree].node_image(child), Some(1));
     assert!(h.ui()[tree].is_expanded(root));
-    assert_eq!(h.ui()[tree].selection(), Some(child));
+    assert_eq!(h.ui()[tree].selected(), Some(child));
     assert_eq!(h.ui()[tree].visible_nodes(), rows);
 
     // Clearing a node image is silent too and keeps the tree intact.
     h.ui()[tree].set_node_image(root, None);
     assert_eq!(h.ui()[tree].node_image(root), None);
-    assert_eq!(h.ui()[tree].selection(), Some(child));
+    assert_eq!(h.ui()[tree].selected(), Some(child));
     assert_eq!(h.ui()[tree].visible_nodes(), rows);
 
     // The detail is part of the row's label rectangle: clicking past the caption but on the
@@ -432,7 +432,7 @@ fn tree_image_swap_and_list_replacement_keep_expansion_and_selection() {
     let rect = h.widget_rect(tree).unwrap();
     let detail_point = Point::new(rect.x + 2 + 70, rect.y + 2 + 8);
     h.click(detail_point);
-    assert_eq!(h.ui()[tree].selection(), Some(root));
+    assert_eq!(h.ui()[tree].selected(), Some(root));
 }
 
 #[cfg(any(feature = "theme-xp", feature = "theme-vista"))]
@@ -458,13 +458,13 @@ fn assert_selected_tree_image_visible(theme: Theme) {
 #[cfg(feature = "theme-xp")]
 #[test]
 fn selected_tree_image_is_visible_in_xp() {
-    assert_selected_tree_image_visible(Theme::xp().expect("the XP theme"));
+    assert_selected_tree_image_visible(Theme::try_xp().expect("the XP theme"));
 }
 
 #[cfg(feature = "theme-vista")]
 #[test]
 fn selected_tree_image_is_visible_in_vista() {
-    assert_selected_tree_image_visible(Theme::vista().expect("the Vista theme"));
+    assert_selected_tree_image_visible(Theme::try_vista().expect("the Vista theme"));
 }
 
 #[test]
@@ -478,7 +478,7 @@ fn snapshots_in_classic() {
 #[cfg(feature = "theme-xp")]
 #[test]
 fn snapshots_in_xp() {
-    let theme = Theme::xp().expect("the XP theme");
+    let theme = Theme::try_xp().expect("the XP theme");
     snapshot_text_colors("xp", Some(theme.clone()));
     snapshot_link_image("xp", Some(theme.clone()));
     snapshot_tree_detail("xp", Some(theme.clone()));
@@ -488,7 +488,7 @@ fn snapshots_in_xp() {
 #[cfg(feature = "theme-vista")]
 #[test]
 fn snapshots_in_vista() {
-    let theme = Theme::vista().expect("the Vista theme");
+    let theme = Theme::try_vista().expect("the Vista theme");
     snapshot_text_colors("vista", Some(theme.clone()));
     snapshot_link_image("vista", Some(theme.clone()));
     snapshot_tree_detail("vista", Some(theme.clone()));

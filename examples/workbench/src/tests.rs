@@ -79,7 +79,7 @@ fn clicking_a_control_selects_it_and_fills_the_properties_window() {
 
     let (box_handle, properties) = (h.app().object_box, h.app().properties);
     assert_eq!(h.app().selected, 1);
-    assert_eq!(h.ui()[box_handle].selection(), Some(1));
+    assert_eq!(h.ui()[box_handle].selected(), Some(1));
     assert_eq!(h.ui()[properties].selected(), Some(super::prop::NAME));
     assert_eq!(
         h.ui()[properties].value(super::prop::NAME),
@@ -93,7 +93,7 @@ fn clicking_a_control_selects_it_and_fills_the_properties_window() {
         "button1"
     );
     // The description pane follows the selected property.
-    h.ui()[properties].select(super::prop::TEXT);
+    h.ui()[properties].set_selected(super::prop::TEXT);
     assert_eq!(
         h.ui()[properties].selected_description(),
         Some("The text associated with the object.")
@@ -108,7 +108,7 @@ fn editing_a_property_updates_the_control_and_the_grid() {
     let point = design_point(&mut h, 1);
     h.click(point);
     let properties = h.app().properties;
-    h.ui()[properties].select(super::prop::TEXT);
+    h.ui()[properties].set_selected(super::prop::TEXT);
     h.focus_widget(properties);
     // Enter opens the inline editor with the text selected; typing replaces it.
     h.press_key(Key::Enter, Modifiers::NONE);
@@ -153,7 +153,7 @@ fn the_solution_tree_switches_documents_and_properties() {
     assert_eq!(h.ui()[outer].active_document_id(), Some("code"));
 
     let project = h.ui()[solution].find("project").expect("the project node");
-    h.ui()[solution].select(Some(project));
+    h.ui()[solution].set_selected(Some(project));
     h.send(Msg::Project(Some(project)));
     let status = h.app().status;
     assert_eq!(h.ui()[status].text(0), Some("Solution Explorer"));
@@ -189,7 +189,7 @@ fn solution_renames_in_place_with_enter_and_escape() {
     h.ui().activate_panel(panel);
     h.render();
     let form1 = h.ui()[solution].find("form1").unwrap();
-    h.ui()[solution].select(Some(form1));
+    h.ui()[solution].set_selected(Some(form1));
     h.focus_widget(solution);
     h.press_key(Key::F(2), Modifiers::NONE);
     assert_eq!(h.ui()[solution].editing(), Some(form1));
@@ -310,11 +310,11 @@ fn add_reference_dialog_lists_tabs_and_updates_the_references_node() {
             .expect("the dialog is open");
         (dialog.pages(), dialog.list(0), dialog.selected_list())
     };
-    assert_eq!(h.ui()[pages].active_page(), 0);
+    assert_eq!(h.ui()[pages].selected_index(), 0);
     assert_eq!(h.ui()[list].columns().len(), 3);
     // The .NET tab's System.Windows.Forms and System.Xml rows are both highlighted.
-    h.ui()[list].set_row_selected(3, true);
-    h.ui()[list].set_row_selected(4, true);
+    h.ui()[list].set_selected_row(3, true);
+    h.ui()[list].set_selected_row(4, true);
     h.send(Msg::Reference(ReferenceAction::Select));
     assert_eq!(h.ui()[selected].len(), 2);
     assert_eq!(h.ui()[selected].columns().len(), 3);
@@ -323,7 +323,7 @@ fn add_reference_dialog_lists_tabs_and_updates_the_references_node() {
     assert_eq!(h.ui()[selected].item(0).text(2), "Framework");
     h.assert_snapshot("workbench_add_reference");
     // Remove the first selected component; OK keeps the remaining one.
-    h.ui()[selected].select(Some(0));
+    h.ui()[selected].set_selected(Some(0));
     h.send(Msg::Reference(ReferenceAction::Remove));
     assert_eq!(h.ui()[selected].len(), 1);
     assert_eq!(h.ui()[selected].item(0).caption(), "System.Xml");
@@ -374,7 +374,7 @@ fn add_reference_dialog_fits_its_contents_in_every_theme() {
                 .expect("the selected list is laid out"),
         ];
         for (tab, handle) in lists.into_iter().enumerate() {
-            h.ui()[pages].set_active_page(tab);
+            h.ui()[pages].set_selected_index(tab);
             h.render();
             rects.push(h.widget_rect(handle).expect("a component list is laid out"));
         }
@@ -465,7 +465,7 @@ fn sorting_regroups_the_properties_and_keeps_the_selection() {
     let mut h = harness();
     let properties = h.app().properties;
     let sort_bar = h.app().sort_bar;
-    h.ui()[properties].select(super::prop::TEXT);
+    h.ui()[properties].set_selected(super::prop::TEXT);
     h.send(Msg::Sort(false));
     assert!(!h.ui()[sort_bar].is_down(0));
     assert!(h.ui()[sort_bar].is_down(1));
@@ -623,7 +623,7 @@ fn the_gutter_follows_the_code_page() {
     h.render();
     assert_eq!(h.ui()[code].line_height(), 15, "10 pt bevel Mono");
     assert!(
-        h.ui()[code].line_numbers_on(),
+        h.ui()[code].has_line_numbers(),
         "the code pane shows numbers"
     );
     assert!(
@@ -667,8 +667,8 @@ fn the_status_panels_fit_every_theme() {
     ];
     for theme in [
         bevel::Theme::classic(),
-        bevel::Theme::xp().expect("XP"),
-        bevel::Theme::vista().expect("Vista"),
+        bevel::Theme::try_xp().expect("XP"),
+        bevel::Theme::try_vista().expect("Vista"),
     ] {
         h.ui().set_theme(theme);
         for text in texts {
@@ -808,7 +808,7 @@ fn the_form_back_color_is_control_and_follows_the_theme() {
         bevel::Value::Color(custom),
     ));
     let surface = h.app().surface;
-    assert_eq!(h.ui()[surface].form_color_value(), Some(custom));
+    assert_eq!(h.ui()[surface].form_color(), Some(custom));
 }
 
 #[test]
@@ -866,7 +866,7 @@ fn typing_marks_the_code_document_dirty_and_save_clears_it() {
 }
 
 #[test]
-fn the_font_and_colour_dialogs_write_the_model_and_the_grid() {
+fn the_font_and_color_dialogs_write_the_model_and_the_grid() {
     let mut h = harness();
     show_designer(&mut h);
     let point = design_point(&mut h, 1);
@@ -950,10 +950,7 @@ fn new_project_dialog_updates_the_path_and_toggles_more() {
         super::new_project::NewProjectAction::Style(bevel::ListViewStyle::SmallIcon),
     ));
     h.render();
-    assert_eq!(
-        h.ui()[templates].view_style(),
-        bevel::ListViewStyle::SmallIcon
-    );
+    assert_eq!(h.ui()[templates].style(), bevel::ListViewStyle::SmallIcon);
     assert!(h.ui()[toolbar].is_down(1));
     h.assert_snapshot("workbench_new_project_small");
 
@@ -973,9 +970,9 @@ fn new_project_keyboard_runs_and_escape_cancels() {
     h.focus_widget(templates);
     // The first template is selected; Right moves to Class Library, Left returns.
     h.press_key(Key::Right, Modifiers::NONE);
-    assert_eq!(h.ui()[templates].selection(), Some(1));
+    assert_eq!(h.ui()[templates].selected(), Some(1));
     h.press_key(Key::Left, Modifiers::NONE);
-    assert_eq!(h.ui()[templates].selection(), Some(0));
+    assert_eq!(h.ui()[templates].selected(), Some(0));
     h.press_key(Key::Enter, Modifiers::NONE);
     assert!(h.app().new_item.is_none(), "Enter accepts the template");
     assert_eq!(h.app().created_docs.len(), 1);
@@ -1007,7 +1004,7 @@ fn new_project_creates_a_solution_node_and_opens_the_main_file() {
     assert!(h.app().new_item.is_none(), "OK closes the dialog");
     assert_eq!(h.app().created_docs.len(), 1);
     let doc = h.app().created_docs[0];
-    assert_eq!(h.ui()[doc].title(), "Form1.cs");
+    assert_eq!(h.ui()[doc].caption(), "Form1.cs");
     assert!(h.ui()[solution].find("project2").is_some());
     assert!(h.ui()[solution].find("project2:file0").is_some());
     let status = h.app().status;
@@ -1043,7 +1040,7 @@ fn options_tree_switches_pages_and_swatches_the_selected_element() {
         2,
     ))));
     let elements = h.app().options.as_ref().unwrap().elements();
-    assert_eq!(h.ui()[elements].selection(), Some(2));
+    assert_eq!(h.ui()[elements].selected(), Some(2));
     h.send(Msg::Options(super::options::OptionsAction::Foreground(
         Some(8),
     )));
@@ -1089,9 +1086,9 @@ fn options_apply_on_ok_and_discard_on_cancel() {
     h.send(Msg::Options(super::options::OptionsAction::TabSize(4)));
     h.send(Msg::OptionsResult(bevel::ModalResult::Ok));
     let code = h.app().code;
-    assert!(!h.ui()[code].line_numbers_on());
-    assert!(h.ui()[code].word_wrap_on());
-    assert_eq!(h.ui()[code].tab_stops_value(), 4);
+    assert!(!h.ui()[code].has_line_numbers());
+    assert!(h.ui()[code].has_word_wrap());
+    assert_eq!(h.ui()[code].tab_stops(), 4);
     assert!(!h.app().options_state.line_numbers);
 
     // The status bar follows Environment > General.
@@ -1116,8 +1113,8 @@ fn options_apply_on_ok_and_discard_on_cancel() {
     h.send(Msg::Options(super::options::OptionsAction::Snap(false)));
     h.send(Msg::OptionsResult(bevel::ModalResult::Ok));
     let surface = h.app().surface;
-    assert_eq!(h.ui()[surface].grid_value(), 12);
-    assert!(!h.ui()[surface].snap_on());
+    assert_eq!(h.ui()[surface].grid(), 12);
+    assert!(!h.ui()[surface].is_snapping());
 
     // Cancel leaves the committed state alone.
     h.send(Msg::ShowOptions);
@@ -1126,7 +1123,7 @@ fn options_apply_on_ok_and_discard_on_cancel() {
     )));
     h.send(Msg::OptionsResult(bevel::ModalResult::Cancel));
     assert!(!h.app().options_state.line_numbers);
-    assert!(!h.ui()[code].line_numbers_on());
+    assert!(!h.ui()[code].has_line_numbers());
     assert_ne!(h.app().options_state, before);
 }
 
@@ -1147,7 +1144,7 @@ fn new_file_dialog_opens_a_document() {
     h.render();
     assert_eq!(h.app().created_docs.len(), 1);
     let doc = h.app().created_docs[0];
-    assert_eq!(h.ui()[doc].title(), "Class.cs");
+    assert_eq!(h.ui()[doc].caption(), "Class.cs");
 }
 
 /// The zero-based caret index at the start of `line`.
@@ -1185,12 +1182,12 @@ fn set_caret_line(h: &mut Harness<Workbench>, line: usize) {
     let text = h.ui()[memo].text().to_owned();
     let index = line_start(&text, line);
     h.ui()[memo].set_caret(index);
-    h.ui()[memo].select(index, index);
+    h.ui()[memo].set_selection(index, index);
     h.focus_widget(memo);
 }
 
 #[test]
-fn f9_and_a_gutter_click_toggle_a_breakpoint_and_colour_the_line() {
+fn f9_and_a_gutter_click_toggle_a_breakpoint_and_color_the_line() {
     let mut h = harness();
     let doc = h.app().code_doc;
     h.ui().activate_panel(doc);
@@ -1335,7 +1332,7 @@ fn watch_one_names_are_editable_and_show_values() {
     let grid = h.app().watch_grid;
     h.ui().activate_panel(panel);
     h.render();
-    h.ui()[grid].select(Some((0, 0)));
+    h.ui()[grid].set_selected(Some((0, 0)));
     h.focus_widget(grid);
     h.press_key(Key::Enter, Modifiers::NONE);
     h.type_text("this.button1.Name");
@@ -1532,7 +1529,7 @@ fn watch_one_accepts_a_new_last_row_and_value_edits() {
     h.ui().activate_panel(panel);
     h.render();
     let last = h.app().debugger.watch_rows() - 1;
-    h.ui()[grid].select(Some((last, 0)));
+    h.ui()[grid].set_selected(Some((last, 0)));
     h.focus_widget(grid);
     h.press_key(Key::Enter, Modifiers::NONE);
     h.type_text("this.button1.Name");
@@ -1541,7 +1538,7 @@ fn watch_one_accepts_a_new_last_row_and_value_edits() {
     assert_eq!(h.ui()[grid].cell(last, 1), "\"button1\"");
 
     // The Value cell is editable and writes the modified value back to the debugger.
-    h.ui()[grid].select(Some((last, 1)));
+    h.ui()[grid].set_selected(Some((last, 1)));
     h.press_key(Key::Enter, Modifiers::NONE);
     h.type_text("Renamed");
     h.press_key(Key::Enter, Modifiers::NONE);
@@ -1560,12 +1557,13 @@ fn hovering_a_stopped_local_shows_a_data_tip() {
     set_caret_line(&mut h, 28);
     h.press_key(Key::F(9), Modifiers::NONE);
     h.press_key(Key::F(5), Modifiers::NONE);
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        reshow: Duration::ZERO,
-        autopop: Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(Duration::ZERO)
+            .reshow(Duration::ZERO)
+            .autopop(Duration::ZERO)
+            .max_width(0),
+    );
     let code = h.app().code;
     h.render();
     let text = h.ui()[code].text().to_owned();
@@ -1610,7 +1608,7 @@ fn disassembly_registers_and_memory_are_real_debug_windows() {
     h.send(Msg::ShowMemory);
     assert_eq!(
         h.ui()[outer].panel_side("disasm"),
-        Some(DockSide::Centre),
+        Some(DockSide::Center),
         "Disassembly is a document tab"
     );
     for id in ["registers", "memory"] {
@@ -1851,7 +1849,7 @@ fn menu_items_delete_and_insert_and_edit_through_the_properties_window() {
 
     // The selected item's rows and the Text edit round-trip both ways.
     let properties = h.app().properties;
-    h.ui()[properties].select(super::prop::MENU_TEXT);
+    h.ui()[properties].set_selected(super::prop::MENU_TEXT);
     h.focus_widget(properties);
     h.press_key(Key::Enter, Modifiers::NONE);
     h.type_text("&Load");
@@ -1879,7 +1877,7 @@ fn menu_items_delete_and_insert_and_edit_through_the_properties_window() {
         .expect("File has a submenu")
         .items()[0];
     assert!(load.is_checked());
-    assert_eq!(load.shortcut_value(), Some(bevel::Shortcut::ctrl('n')));
+    assert_eq!(load.shortcut(), Some(bevel::Shortcut::ctrl('n')));
 
     // Click the submenu item to give the strip the keyboard, then Insert/Delete.
     let point = menu_point(&mut h, 20, 28);
@@ -1892,7 +1890,7 @@ fn menu_items_delete_and_insert_and_edit_through_the_properties_window() {
     // A '-' caption becomes a separator in the model and the runtime menu.
     let point = menu_point(&mut h, 20, 28);
     h.click(point);
-    h.ui()[properties].select(super::prop::MENU_TEXT);
+    h.ui()[properties].set_selected(super::prop::MENU_TEXT);
     h.focus_widget(properties);
     h.press_key(Key::Enter, Modifiers::NONE);
     h.type_text("-");
@@ -1982,7 +1980,7 @@ fn opening_a_class_view_member_jumps_and_selects_it() {
     let mut h = harness();
     let view = h.app().class_view;
     let node = class_node(&mut h, "member:Form1:button1_Click");
-    h.ui()[view].select(Some(node));
+    h.ui()[view].set_selected(Some(node));
     h.send(Msg::Class(Some(node)));
     let properties = h.app().properties;
     assert_eq!(
@@ -2174,7 +2172,7 @@ fn find_symbol_fills_the_results_window() {
     assert!(names.iter().any(|name| name == "button1"));
     h.send(Msg::SymbolActivated(0));
     let panel = h.app().symbol_panel.expect("the panel");
-    assert_eq!(h.ui()[panel].title(), "Find Symbol Results");
+    assert_eq!(h.ui()[panel].caption(), "Find Symbol Results");
 }
 
 #[test]
@@ -2184,7 +2182,7 @@ fn code_browser_snapshots() {
     h.ui().activate_panel(panel);
     let node = class_node(&mut h, "member:Form1:button1_Click");
     let view = h.app().class_view;
-    h.ui()[view].select(Some(node));
+    h.ui()[view].set_selected(Some(node));
     h.send(Msg::Class(Some(node)));
     h.render();
     h.assert_snapshot("workbench_class_view");
@@ -2352,12 +2350,13 @@ fn hovering_a_build_squiggle_shows_the_compiler_message() {
     h.send(Msg::IntroduceErrors);
     h.send(Msg::BuildSolution);
     finish_build(&mut h);
-    h.ui().set_tooltip_options(TooltipOptions {
-        initial: Duration::ZERO,
-        reshow: Duration::ZERO,
-        autopop: Duration::ZERO,
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        TooltipOptions::default()
+            .initial(Duration::ZERO)
+            .reshow(Duration::ZERO)
+            .autopop(Duration::ZERO)
+            .max_width(0),
+    );
     let code = h.app().code;
     let diagnostic = h.app().build_diagnostics[0].clone();
     h.send(Msg::NextBuildError);
@@ -2431,7 +2430,7 @@ fn find_in_files_fills_find_results_1_and_a_result_jumps() {
         "Total found: 1    Matching files: 1    Total files searched: 3"
     );
     let panel = h.app().find_panel;
-    assert_eq!(h.ui()[panel].title(), "Find Results 1");
+    assert_eq!(h.ui()[panel].caption(), "Find Results 1");
 
     h.send(Msg::FindActivated(1));
     let outer = h.app().outer;
@@ -2548,7 +2547,7 @@ fn the_find_in_files_dialog_shows_the_measured_controls() {
         dialog.regex_check(),
         dialog.file_types_field(),
     );
-    assert_eq!(h.ui()[look_in].selection(), Some(0), "Current Project");
+    assert_eq!(h.ui()[look_in].selected(), Some(0), "Current Project");
     assert_eq!(h.ui()[syntax].len(), 2);
     assert!(!h.ui()[regex].is_checked());
     assert_eq!(h.ui()[file_types].text(), "*.*; *.cs");
@@ -2980,7 +2979,7 @@ fn command_window_completes_runs_aliases_and_recalls_history() {
     assert_eq!(h.ui()[memo].text(), "> bld\n> bld");
     h.press_key(Key::Down, Modifiers::NONE);
     assert_eq!(h.ui()[memo].text(), "> bld\n> ");
-    assert_eq!(h.ui()[panel].title(), "Command Window");
+    assert_eq!(h.ui()[panel].caption(), "Command Window");
 }
 
 #[test]
@@ -2995,14 +2994,14 @@ fn command_window_immediate_mode_evaluates_and_switches_back() {
     h.type_text("immed");
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.app().command.mode, super::command_window::Mode::Immediate);
-    assert_eq!(h.ui()[panel].title(), "Command Window - Immediate");
+    assert_eq!(h.ui()[panel].caption(), "Command Window - Immediate");
     h.type_text("? 1 + 2");
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.app().command.lines.last().map(String::as_str), Some("3"));
     h.type_text(">cmd");
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.app().command.mode, super::command_window::Mode::Command);
-    assert_eq!(h.ui()[panel].title(), "Command Window");
+    assert_eq!(h.ui()[panel].caption(), "Command Window");
 }
 
 #[test]
@@ -3028,7 +3027,11 @@ fn server_explorer_expands_tables_and_connects_a_database() {
     let advanced = dialog.advanced_list();
     let all = dialog.all_list();
     assert_eq!(h.ui()[pages].page_count(), 4);
-    assert_eq!(h.ui()[pages].active_page(), 1, "Connection is the default");
+    assert_eq!(
+        h.ui()[pages].selected_index(),
+        1,
+        "Connection is the default"
+    );
     assert_eq!(h.ui()[advanced].columns().len(), 2);
     assert_eq!(h.ui()[all].len(), 4);
     h.send(Msg::Server(super::server_explorer::Event::DataLink(
@@ -3050,7 +3053,7 @@ fn macro_explorer_runs_a_macro_into_output() {
     let node = h.ui()[tree]
         .find("macro:RecordingModule")
         .expect("RecordingModule is in MyMacros");
-    h.ui()[tree].select(Some(node));
+    h.ui()[tree].set_selected(Some(node));
     h.send(Msg::Macro(super::macro_explorer::Event::Activate));
     let output = h.app().output;
     assert!(h.ui()[output].text().contains("Macro RecordingModule"));
@@ -3106,7 +3109,7 @@ fn server_explorer_snapshots_in_every_theme() {
         h.ui()[tree].expand(connection);
         h.ui()[tree].expand(tables);
         h.ui()[tree].expand(table);
-        h.ui()[tree].select(Some(table));
+        h.ui()[tree].set_selected(Some(table));
         h.assert_snapshot(name);
     }
 }
@@ -3265,7 +3268,7 @@ fn dynamic_help_follows_the_editor_word_form() {
     let text = h.ui()[memo].text().to_owned();
     let index = line_start(&text, 7) + 18;
     h.ui()[memo].set_caret(index);
-    h.ui()[memo].select(index, index);
+    h.ui()[memo].set_selection(index, index);
     h.focus_widget(memo);
     h.send(Msg::CodeCaret(index));
     assert_eq!(h.app().help.context_label(), "Form");

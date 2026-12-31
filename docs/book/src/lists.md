@@ -25,7 +25,7 @@ the same distance as one notch. `top_row()` reports the first visible row in `Li
 let list = form.add(
     ListBox::new()
         .items(["Alpha", "Beta", "Gamma"])
-        .selected(0)
+        .with_selected(0)
         .bounds(8, 8, 200, 140)
         .on_change(Msg::Picked)
         .on_double_click(Msg::Opened),
@@ -56,7 +56,7 @@ let pick = form.add(
         .width(280)
         .image_size(16) // or 32
         .on_pick(Msg::Picked) // Fn(usize) -> M: index into the app's rows
-        .on_cancel(Msg::Cancelled),
+        .on_cancel(Msg::Canceled),
 );
 // In update, anchored to a widget's client rectangle:
 ui.open_pick_list_below(pick, open_button);
@@ -75,7 +75,7 @@ While open, Up/Down/PageUp/PageDown/Home/End move the selection, Enter picks it,
 typing edits the filter, the pointer hovers and clicks rows, the wheel scrolls and a click
 outside cancels. `set_rows` and `set_row_image` update rows or delayed images while the list
 is open without losing the filter or selection. Every setter (`set_rows`, `set_row_image`,
-`select`, `set_filter`, `set_visible_rows`, `set_width`, `set_image_size`) is silent, and
+`set_selected`, `set_filter`, `set_visible_rows`, `set_width`, `set_image_size`) is silent, and
 `Ui::close_pick_list` closes the popup without sending `on_cancel`.
 
 ## ListView
@@ -85,33 +85,33 @@ is open without losing the filter or selection. Every setter (`set_rows`, `set_r
 
 ```rust,ignore
 let mut list = ListView::new()
-    .style(ListViewStyle::Report)
-    .images(images.clone())
+    .with_style(ListViewStyle::Report)
+    .with_images(images.clone())
     .multi_select(true)
     .bounds(8, 8, 400, 200)
     .on_change(Msg::Selected)
     .on_activate(Msg::Open)
     .on_column_click(Msg::SortBy);
 for (i, title) in ["Name", "Size", "Type"].iter().enumerate() {
-    list = list.column(Column::new(*title).width([180, 80, 120][i]));
+    list = list.column(Column::new(*title).with_width([180, 80, 120][i]));
 }
 let list = form.add(list);
 ui[list].set_items([
     ListItem::new("readme.txt").image(0).subitem("1 KB").subitem("Text Document"),
     ListItem::new("photo.bmp").image(1).subitem("48 KB").subitem("Bitmap Image"),
 ]);
-ui[list].select(Some(0));
+ui[list].set_selected(Some(0));
 ```
 
 Styles are `Report` (default), `LargeIcon`, `SmallIcon` and `List`. `set_sort_indicator`
-shows the header arrow; `selected_rows` and `selection` report the selection. `select` scrolls
+shows the header arrow; `selected_rows` and `selected` report the selection. `set_selected` scrolls
 the row into view immediately, and `ensure_visible(row)` does the same without changing the
 selection; both are silent. Rows can also carry an image in a subitem column
 (`subitem_image`) and a bold caption (`bold`).
 
 `set_images(images)` replaces the image list after construction without rebuilding the rows
 or changing the selection or scroll position. Report, list, small-icon and large-icon views
-all resolve their rows' existing image indices against the new list; `image_list()` reads it
+all resolve their rows' existing image indices against the new list; `images()` reads it
 back. Setter-only updates are silent, so an app can push a thumbnail into an `ImageList` and
 swap the list in place.
 
@@ -133,7 +133,7 @@ focused. (A form-level `on_context_menu` still takes precedence, as before.)
 ```rust,ignore
 let tree = form.add(
     TreeView::new()
-        .images(images.clone())
+        .with_images(images.clone())
         .show_lines(true)
         .show_buttons(true)
         .bounds(8, 8, 200, 240)
@@ -154,7 +154,8 @@ node with `has_children(true)` shows a `+` before its children arrive, and expan
 `on_expand`. The detail text is drawn after the main caption in `gray_text` (or the selection
 text color when the row is selected) and is part of the row's label for hit testing and
 horizontal scrolling; `set_detail` updates it silently. Use `set_children` to fill it,
-`key(id)` and `find(key)` to map back to app data, `selection`/`select` for the selection and
+`key(id)` and `find(key)` to map back to app data, `selected()`/`set_selected(Some(id))` and
+`selected_rows()`/`set_selected_rows(ids)` for the selection and
 `on_label_edit` for in-place renaming.
 
 Images are shared in an `ImageList`. It can grow after creation: `ImageList::push(image)`
@@ -162,7 +163,7 @@ appends an owned image and returns its index immediately, and `ImageList::add(&i
 returns the index of a copy. `TreeView::set_images(list)` replaces the tree's list and
 `set_node_image(node, index)` (or `set_image(node, Option<usize>)`) swaps one node's icon;
 both are silent and keep every node, its expansion state and the selection, so thumbnails
-that arrive later can replace row icons in place. `node_image(id)` and `image_list()` read
+that arrive later can replace row icons in place. `node_image(id)` and `images()` read
 them back.
 
 `on_hover(|node: Option<NodeId>| Msg)` reports the hovered node when it changes, and `None`
@@ -191,21 +192,21 @@ let grid = form.add(
         .on_header_click(Msg::SortBy),
 );
 ui[grid].set_columns([
-    GridColumn::new("Name").width(180),
-    GridColumn::new("Size").width(80).alignment(Alignment::Right),
+    GridColumn::new("Name").with_width(180),
+    GridColumn::new("Size").with_width(80).with_alignment(Alignment::Right),
 ]);
 ui[grid].set_cells([
     vec!["readme.txt".into(), "1024".into()],
     vec!["photo.bmp".into(), "49152".into()],
 ]);
-ui[grid].select(Some((0, 0)));
+ui[grid].set_selected(Some((0, 0)));
 ui[grid].set_sort_indicator(Some((1, false)));
 ```
 
 `GridColumn` controls width, alignment and edit style (`GridEdit::Text`, `None`, `Check`,
-`Combo` or `App`; `.check()`, `.read_only()`, `.combo(...)`, `.app_edit()` and `.edit(...)`
+`Combo` or `App`; `.check()`, `.read_only()`, `.combo(...)`, `.app_edit()` and `.with_edit(...)`
 are the shortcuts). `set_cells` takes any iterator of rows (`Vec<String>` per row); `rows`,
-`cols`, `caret`, `selection` and `select` are the query/setter pair. `select` scrolls the cell
+`cols`, `caret`, `selection` and `set_selected` are the query/setter pair. `set_selected` scrolls the cell
 into view immediately (clamping past the end), and `ensure_visible((row, column))` scrolls a
 cell into view without changing the selection; both are silent. `on_select` receives
 `(row, column)`, `on_edit` `(row, column, text)` and `on_header_click` the column.
@@ -239,8 +240,8 @@ normal setters after its picker reports a choice.
 ```rust,ignore
 let grid = form.add(
     Grid::new()
-        .column(GridColumn::new("Name").width(160))
-        .column(GridColumn::new("Kind").width(120).app_edit())
+        .column(GridColumn::new("Name").with_width(160))
+        .column(GridColumn::new("Kind").with_width(120).app_edit())
         .on_app_edit(Msg::OpenKindPicker), // (row, col, rect)
         .on_app_edit_text(Msg::OpenKindPickerFiltered), // (row, col, rect, text)
 );

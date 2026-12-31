@@ -77,11 +77,16 @@ mask rows before storing it; `.bvf` bitmaps are top-down in every strike, matchi
 `.fon` conversion.
 
 `--patch <file>` applies a 1-bit glyph patch after rasterizing. A patch file selects
-strikes with `@<weight> <scale> [<point_size>]` sections (for example `@400 1 8`), then lists
-each glyph as `'c'` (or `U+XXXX`) with optional `advance=N`, `top=N` and `left=N`, followed
-by its rows of `.` (empty) and `#` (ink). It is used for the hand-tuned 1× regular and bold
-strikes of `bevel-classic-sans.bvf` (`crates/bevel-fonts/fonts/bevel-classic-sans.patch`);
-2× strikes are left as rasterized.
+strikes with `@<weight> <scale> [<point_size>] [derive]` sections (for example `@400 1 8`),
+then lists each glyph as `'c'` (or `U+XXXX`) with optional `advance=N`, `top=N` and
+`left=N`, followed by its rows of `.` (empty) and `#` (ink). A section marked `derive`
+rebuilds each patch-touched glyph of its strike from the 400-weight strike of the same size
+and scale: the regular pixels OR the same pixels moved one column right, one column wider,
+with the advance raised by one; glyphs listed in the derive section then replace those
+derived bitmaps. It is used for the hand-tuned 1× regular strike of
+`bevel-classic-sans.bvf` (`crates/bevel-fonts/fonts/bevel-classic-sans.patch`); its 1× bold
+strike follows by derivation (with widened corrections for `M`, `W`, `@` and `#`) and 2×
+strikes are left as rasterized.
 
 Run `cargo run -p fontgen -- --help` for the full option list. Every shipped `.bvf` below
 records the exact command that rebuilds it.
@@ -146,19 +151,28 @@ x-height as the Wine reference and covers all 650 WGL4 characters.
   Liberation Sans matched the Wine face's compact dialog texture most closely; Droid Sans
   read more like Tahoma and would duplicate the XP face, and Selawik has a 15 px cell and
   only 324 WGL4 glyphs. Liberation Sans was chosen.
-- **Modifications (2026-12-31, glyph patch added 2026-12-31):** subset to WGL4, rasterized
-  by `tools/fontgen` at ppem 11 and 22 with the mono hinting target and 1-bit thresholding,
-  and the family name changed from "Liberation Sans" to "bevel Classic Sans". The 1× regular
-  and bold strikes are then patched with
-  `crates/bevel-fonts/fonts/bevel-classic-sans.patch`: 205 hand-drawn 1-bit glyph grids per
-  weight covering printable ASCII, Latin-1 and the Polish WGL4 letters (all 410 glyphs),
-  fixing the broken Liberation hinting (diamond 0, B-like 8, lumpy 6/9, clumsy W/w, broken
-  diagonals, missing punctuation). The grids are original pixel drawings derived from the
-  Liberation proportions and advances, not traced from any bitmap face; the 2× strikes are
-  left as rasterized. `tools/fontgen --patch` parses the patch and replaces each glyph's
-  bitmap (and optional advance/top/left) after rasterizing. OFL-1.1 §3 forbids a Modified
-  Version from using the Reserved Font Name "Liberation"; the new name also avoids using the
-  Arial trademark as branding. The outlines are not retained.
+- **Modifications (2026-12-31, glyph patch added 2026-12-31, round-3 bearings and
+  derived bold):** subset to WGL4, rasterized by `tools/fontgen` at ppem 11 and 22 with the
+  mono hinting target and 1-bit thresholding, and the family name changed from "Liberation
+  Sans" to "bevel Classic Sans". The 1× regular strike is then patched with
+  `crates/bevel-fonts/fonts/bevel-classic-sans.patch`: 202 regular entries (200 hand-drawn
+  1-bit glyph grids covering printable ASCII, Latin-1 and the Polish WGL4 letters, plus the
+  two space advances; the complex ½ ¼ ¾ © ® stay rasterized because the redrawn versions
+  were worse), fixing the broken Liberation hinting and giving every letter fixed bearings
+  (left 1; right 1, or 0 on round sides and after r/f/t) with tight bitmaps. The 1× bold
+  strike is derived by `fontgen` from the finished regular glyphs (OR with the glyph moved
+  one column right, one column wider, advance + 1). M, W, @ and # are widened by one
+  further column to keep a hole open; bold umlauts use two 2px dots with an empty column
+  between (1px dots for the narrow ï/Ï), bold tildes keep the 1px wave, the quotation mark
+  has two 2px marks with an empty column (both weights), and the space/no-break space
+  advance 4 regular and 5 bold. The grids are original pixel drawings derived from the
+  Liberation proportions and advances, not traced from any bitmap face; the 2× strikes
+  are left as rasterized. The spacing test in `crates/bevel/src/text/font.rs` prints the
+  bearing table and checks every letter pair's ink gap is 1 or 2 columns for both weights,
+  plus the space advances and separate accent dots. `tools/fontgen --patch` parses
+  the patch, replaces regular glyphs and derives bold sections. OFL-1.1 §3 forbids a
+  Modified Version from using the Reserved Font Name "Liberation"; the new name also avoids
+  using the Arial trademark as branding. The outlines are not retained.
 - **Rebuild:**
   ```sh
   cargo run -p fontgen -- ttf --family "bevel Classic Sans" --size 8 --scales 1,2 \
@@ -167,8 +181,8 @@ x-height as the Wine reference and covers all 650 WGL4 characters.
       LiberationSans-Regular.ttf LiberationSans-Bold.ttf \
       -o crates/bevel-fonts/fonts/bevel-classic-sans.bvf
   ```
-  Output SHA-256 `6dca12ec9bf8f85263f8dbff238972a0b2ab7ae4fb4193cee4cb214cba9c1a67`
-  (97,407 bytes). Each of the four strikes has all 650 WGL4 characters and no kerning
+  Output SHA-256 `16be80443068a6aed415e5c1094bb21ed4c345e886cd66367180ba3d61ec5bb4`
+  (97,384 bytes). Each of the four strikes has all 650 WGL4 characters and no kerning
   pairs.
 - **Measured 1× regular:** 13 px cell, 10 px ascent, cap height 8 px, x-height 6 px, 1 px
   stems. Advances are File 16, Edit 17, Format 33, View 26, Help 21 px; bold has 2 px stems.

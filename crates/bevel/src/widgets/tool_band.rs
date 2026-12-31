@@ -109,8 +109,9 @@ impl ToolBandCommand {
 pub struct ToolBandEntry {
     /// The band's stable id.
     pub id: String,
-    /// The band's title.
-    pub title: String,
+    /// The band's caption.
+    #[serde(rename = "title")]
+    pub caption: String,
     /// The row it sits in (0 is the first).
     pub row: u32,
     /// Its x offset within the row.
@@ -148,8 +149,13 @@ impl ToolBandLayout {
     }
 
     /// Reads a layout written by [`save`](Self::save). Errors name the problem.
-    pub fn load(text: &str) -> Result<Self, String> {
-        ron::from_str(text).map_err(|error| format!("tool band layout: {error}"))
+    pub fn load(text: &str) -> Result<Self, crate::Error> {
+        ron::from_str(text).map_err(|error| {
+            crate::Error::new(
+                crate::ErrorKind::Layout,
+                format!("tool band layout: {error}"),
+            )
+        })
     }
 
     /// The saved entry for band `id`.
@@ -172,6 +178,7 @@ pub struct ToolBandCustomizeModel {
 /// What the Customize dialog returns. The app applies it with
 /// [`Ui::apply_tool_band_customization`](crate::Ui::apply_tool_band_customization).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ToolBandCustomizeResult {
     /// The bands with their edited titles and visibility.
     pub bands: Vec<ToolBandEntry>,
@@ -282,15 +289,33 @@ impl<M: 'static> ToolBand<M> {
 
     common_widget_methods!();
 
-    /// Sends `message()` after a user drags, shows, hides, floats or re-docks a band, or
+    /// Sends `message` after a user drags, shows, hides, floats or re-docks a band, or
     /// toggles a button. Programmatic setters stay silent.
-    pub fn on_layout_change(mut self, message: impl Fn() -> M + 'static) -> Self {
+    pub fn on_layout_change(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_layout_change = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes after a user changes the band layout.
+    pub fn on_layout_change_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_layout_change = Some(Box::new(message));
         self
     }
 
-    /// Sends `message()` when the user chooses Customize... in a band's menu.
-    pub fn on_customize(mut self, message: impl Fn() -> M + 'static) -> Self {
+    /// Sends `message` when the user chooses Customize... in a band's menu.
+    pub fn on_customize(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_customize = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when the user chooses Customize....
+    pub fn on_customize_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_customize = Some(Box::new(message));
         self
     }
@@ -366,8 +391,8 @@ impl<M: 'static> ToolBand<M> {
             .map(|band| band.floating.is_some())
     }
 
-    /// Band `id`'s title.
-    pub fn band_title(&self, id: &str) -> Option<&str> {
+    /// Band `id`'s caption.
+    pub fn band_caption(&self, id: &str) -> Option<&str> {
         self.bands
             .iter()
             .find(|band| band.band_id == id)
@@ -395,9 +420,9 @@ impl<M: 'static> ToolBand<M> {
     }
 
     /// Renames band `id`, silently.
-    pub fn set_band_title(&mut self, id: &str, title: impl Into<String>) {
+    pub fn set_band_caption(&mut self, id: &str, caption: impl Into<String>) {
         if let Some(band) = self.bands.iter_mut().find(|band| band.band_id == id) {
-            band.title = title.into();
+            band.title = caption.into();
         }
     }
 
@@ -447,7 +472,7 @@ impl<M: 'static> ToolBand<M> {
         self.bands.push(BandState {
             id,
             band_id: spec.id,
-            title: spec.title,
+            title: spec.caption,
             row,
             offset: spec.offset.unwrap_or(0),
             visible: spec.visible,
@@ -485,7 +510,7 @@ impl<M: 'static> ToolBand<M> {
                 .iter()
                 .map(|band| ToolBandEntry {
                     id: band.band_id.clone(),
-                    title: band.title.clone(),
+                    caption: band.title.clone(),
                     row: band.row,
                     offset: band.offset,
                     visible: band.visible,
@@ -506,13 +531,15 @@ impl<M: 'static> ToolBand<M> {
     }
 
     /// Applies a saved arrangement silently. Floating bands are moved to tool windows and
-    /// docked bands back, once the UI processes the queued actions.
-    pub fn apply_layout(&mut self, layout: &ToolBandLayout) {
+    /// docked bands back, once the UI processes the queued actions. Returns whether
+    /// anything changed.
+    pub fn apply_layout(&mut self, layout: &ToolBandLayout) -> bool {
+        let before = self.layout();
         for entry in &layout.bands {
             let Some(band) = self.bands.iter_mut().find(|band| band.band_id == entry.id) else {
                 continue;
             };
-            band.title.clone_from(&entry.title);
+            band.title.clone_from(&entry.caption);
             band.row = entry.row;
             band.offset = entry.offset;
             band.visible = entry.visible;
@@ -535,17 +562,18 @@ impl<M: 'static> ToolBand<M> {
                 }
             }
         }
+        self.layout() != before
     }
 
     /// Restores the arrangement at the first layout. Silent, but floating bands return to
-    /// their rows asynchronously.
-    pub fn reset_layout(&mut self) {
+    /// their rows asynchronously. Returns whether anything changed.
+    pub fn reset_layout(&mut self) -> bool {
         let layout = self.initial.clone().unwrap_or_else(|| self.layout());
         let mut reset = layout;
         for band in &mut reset.bands {
             band.floating = None;
         }
-        self.apply_layout(&reset);
+        self.apply_layout(&reset)
     }
 
     pub(crate) fn set_band_visible_by_widget(&mut self, band: WidgetId, visible: bool) {
@@ -994,7 +1022,7 @@ mod tests {
         let layout = ToolBandLayout {
             bands: vec![ToolBandEntry {
                 id: "standard".into(),
-                title: "Standard".into(),
+                caption: "Standard".into(),
                 row: 1,
                 offset: 4,
                 visible: true,
@@ -1003,6 +1031,30 @@ mod tests {
             }],
         };
         let text = layout.save();
-        assert_eq!(ToolBandLayout::load(&text), Ok(layout));
+        assert_eq!(ToolBandLayout::load(&text).expect("the RON loads"), layout);
+    }
+
+    #[test]
+    fn layout_saved_before_the_caption_rename_still_loads() {
+        let old = r#"(
+    bands: [
+        (
+            id: "standard",
+            title: "Standard",
+            row: 1,
+            offset: 4,
+            visible: true,
+            floating: None,
+            buttons: [true, false],
+        ),
+    ],
+)"#;
+        let layout = ToolBandLayout::load(old).expect("a layout saved by the old code loads");
+        assert_eq!(layout.bands[0].caption, "Standard");
+        assert!(layout.save().contains("title: \"Standard\""));
+        assert_eq!(
+            ToolBandLayout::load(&layout.save()).expect("the RON loads"),
+            layout
+        );
     }
 }

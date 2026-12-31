@@ -64,13 +64,13 @@ impl Application for Bars {
         let id = form.id();
         let raised = form.add(
             ToolBar::new()
-                .images(images.clone())
-                .button(ToolButton::new("Back").image(BACK).on_click(|| Msg::Back))
+                .with_images(images.clone())
+                .button(ToolButton::new("Back").image(BACK).on_click(Msg::Back))
                 .button(ToolButton::new("Forward").image(FORWARD).enabled(false))
                 .button(ToolButton::new("Up").image(UP))
                 .button(ToolButton::separator())
-                .button(ToolButton::new("Cut").image(CUT).on_click(|| Msg::Cut))
-                .button(ToolButton::new("Copy").image(COPY).on_click(|| Msg::Copy))
+                .button(ToolButton::new("Cut").image(CUT).on_click(Msg::Cut))
+                .button(ToolButton::new("Copy").image(COPY).on_click(Msg::Copy))
                 .button(ToolButton::new("Paste").image(PASTE).enabled(false))
                 .button(ToolButton::new("Delete").image(DELETE))
                 .button(ToolButton::separator())
@@ -79,13 +79,13 @@ impl Application for Bars {
                         .image(PROPERTIES)
                         .grouped(true)
                         .down(true)
-                        .on_click(|| Msg::Align(0)),
+                        .on_click(Msg::Align(0)),
                 )
                 .button(
                     ToolButton::check("Right")
                         .image(FOLDER)
                         .grouped(true)
-                        .on_click(|| Msg::Align(1)),
+                        .on_click(Msg::Align(1)),
                 )
                 .button(ToolButton::separator())
                 .button(ToolButton::drop_down("Views", views.clone()).image(VIEWS)),
@@ -95,7 +95,7 @@ impl Application for Bars {
                 .flat(true)
                 .list(true)
                 .show_captions(true)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(ToolButton::new("Back").image(BACK))
                 .button(ToolButton::new("Up").image(UP))
                 .button(ToolButton::separator())
@@ -125,7 +125,7 @@ impl Application for Bars {
         let captions = form.add(
             ToolBar::new()
                 .show_captions(true)
-                .images(images)
+                .with_images(images)
                 .align(Align::None)
                 .bounds(240, 70, 140, 43)
                 .button(ToolButton::new("Cut").image(CUT))
@@ -259,7 +259,7 @@ impl Application for DisabledImage {
         let mut form = ui.form().caption("Disabled").position(4, 4).size(120, 60);
         let bar = form.add(
             ToolBar::new()
-                .images(images)
+                .with_images(images)
                 .button(ToolButton::new("One").image(0).enabled(false)),
         );
         DisabledImage { bar }
@@ -372,7 +372,7 @@ impl Application for SwapImages {
             .size(120, 60);
         let bar = form.add(
             ToolBar::new()
-                .images(solid_images([0xc0, 0x00, 0x00, 0xff]))
+                .with_images(solid_images([0xc0, 0x00, 0x00, 0xff]))
                 .button(ToolButton::new("One").image(0)),
         );
         SwapImages { bar }
@@ -386,7 +386,7 @@ fn set_images_replaces_toolbar_icons_in_place() {
     let mut h = Harness::<SwapImages>::new(160, 100).expect("a GPU adapter");
     let bar = h.app().bar;
     let rect = h.widget_rect(bar).expect("toolbar visible");
-    let count = |image: &bevel::testing::Image, rgb: [u8; 3]| -> usize {
+    let count = |image: &bevel::testing::Screenshot, rgb: [u8; 3]| -> usize {
         let mut total = 0;
         for y in rect.y..rect.bottom() {
             for x in rect.x..rect.right() {

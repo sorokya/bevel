@@ -1054,7 +1054,7 @@ change dialog shows the themed calendar with its title.
 |---|---|---|---|---|
 | Outer size | **161 × 129** incl. frame (x 118–278, y 234–362) | 160 × 129 titleless | **176 × 143** incl. frame (x 53–228, y 147–289) | 176 × 143 with title |
 | Frame | 1 px `#aca899`, then 1 px `#716f64` top/left; 1 px `#f1efe2` right/bottom | `MonthCalendar.Field.Normal` 9-slice, margins 2/2/1/1 | 1 px `#979797` all round | same part, 1 px gray |
-| Title band | not shown (`MCS_NOTITLE`; dialog combo/spin replace it) | `show_title(false)` in reference snapshot | **25 px** white, black centered `December, 2026`, 4 × 7 black arrows 9 px in | 25 px, `calendar_title_comma` / `calendar_header_two_letters` |
+| Title band | not shown (`MCS_NOTITLE`; dialog combo/spin replace it) | `show_caption(false)` in reference snapshot | **25 px** white, black centered `December, 2026`, 4 × 7 black arrows 9 px in | 25 px, `calendar_title_comma` / `calendar_header_two_letters` |
 | Weekday band | **18 px**, `#7a96df`, `#d8e4f8` single letters | 18 px, `#7a96df`, same text color | **23 px** white, `#f5f5f5` rule under `Su Mo …` | 23 px, white, `calendar_rule` |
 | Week rows | **18 px**, six rows, 22.5 px columns | 18 px, six rows | **15 px**, six rows, 24–25 px columns | 15 px, six rows |
 | Day text | black, selected day white, centered | centered | black; adjacent months `#646464`; measured today box | centered |

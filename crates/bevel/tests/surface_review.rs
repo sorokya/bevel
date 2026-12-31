@@ -175,15 +175,15 @@ impl Application for ReviewApp {
                 .bounds(10, 10, 470, 340)
                 .bare(true)
                 .form_size(100, 75)
-                .background(picture_background())
-                .zoom(4)
+                .with_background(picture_background())
+                .with_zoom(4)
                 .on_event(|_| ()),
         );
         let mut grid = PropertyGrid::new().bounds(490, 10, 500, 620);
         for row in rows() {
             grid = grid.row(row);
         }
-        grid.select(bevel::PropertyId::new(2));
+        grid.set_selected(bevel::PropertyId::new(2));
         form.add(grid);
         form.add(
             bevel::Label::new("Bare 100 x 75 screen at 4x zoom; click areas, outline, picture, named color, multiline, changed and (different) rows.")
@@ -242,12 +242,12 @@ fn writes_review_pictures_for_every_theme_and_dark_scheme() {
     #[cfg(feature = "theme-xp")]
     {
         save(
-            Theme::xp().expect("the XP theme is embedded"),
+            Theme::try_xp().expect("the XP theme is embedded"),
             None,
             "r10_surface_xp.png",
         );
         save(
-            Theme::xp().expect("the XP theme is embedded"),
+            Theme::try_xp().expect("the XP theme is embedded"),
             Some("Luna Dark"),
             "r10_surface_xp_dark.png",
         );
@@ -255,12 +255,12 @@ fn writes_review_pictures_for_every_theme_and_dark_scheme() {
     #[cfg(feature = "theme-vista")]
     {
         save(
-            Theme::vista().expect("the Vista theme is embedded"),
+            Theme::try_vista().expect("the Vista theme is embedded"),
             None,
             "r10_surface_vista.png",
         );
         save(
-            Theme::vista().expect("the Vista theme is embedded"),
+            Theme::try_vista().expect("the Vista theme is embedded"),
             Some("Aero Dark"),
             "r10_surface_vista_dark.png",
         );

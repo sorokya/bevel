@@ -129,7 +129,7 @@ impl<M: 'static> MonthCalendar<M> {
     }
 
     /// The selected date, without sending a message.
-    pub fn date(mut self, date: Date) -> Self {
+    pub fn with_date(mut self, date: Date) -> Self {
         self.set_date(date);
         self
     }
@@ -142,8 +142,8 @@ impl<M: 'static> MonthCalendar<M> {
 
     /// Shows or hides the title band (XP's Date and Time dialog hides it; a drop-down
     /// calendar shows it).
-    pub fn show_title(mut self, show_title: bool) -> Self {
-        self.show_title = show_title;
+    pub fn show_caption(mut self, show_caption: bool) -> Self {
+        self.show_title = show_caption;
         self
     }
 
@@ -155,8 +155,8 @@ impl<M: 'static> MonthCalendar<M> {
     }
 
     /// Shows or hides the title band after construction, without sending a message.
-    pub fn set_show_title(&mut self, show_title: bool) {
-        self.show_title = show_title;
+    pub fn set_show_caption(&mut self, show_caption: bool) {
+        self.show_title = show_caption;
     }
 
     /// Pins today's date, for deterministic snapshots and for apps with their own clock.
@@ -172,7 +172,7 @@ impl<M: 'static> MonthCalendar<M> {
     }
 
     /// The selected date.
-    pub fn get_date(&self) -> Date {
+    pub fn date(&self) -> Date {
         self.date
     }
 
@@ -427,7 +427,7 @@ impl<M: 'static> MonthCalendar<M> {
         if let Some(title) = layout.title {
             let text = self
                 .view
-                .month_title_with_calendar(&self.strings, metrics.calendar_title_comma);
+                .month_caption_with_calendar(&self.strings, metrics.calendar_title_comma);
             let style = cx.ui_style();
             let size = cx.measure(&text, style);
             let color = if enabled { title_color } else { s.gray_text };
@@ -855,13 +855,13 @@ impl<M: 'static> DateTimePicker<M> {
     common_widget_methods!();
 
     /// The starting date, or none for a cleared `DTS_SHOWNONE` box. Silent.
-    pub fn date(mut self, date: Option<Date>) -> Self {
+    pub fn with_date(mut self, date: Option<Date>) -> Self {
         self.set_date(date);
         self
     }
 
     /// The starting time, or none for a cleared `DTS_SHOWNONE` box. Silent.
-    pub fn time(mut self, time: Option<Time>) -> Self {
+    pub fn with_time(mut self, time: Option<Time>) -> Self {
         self.set_time(time);
         self
     }
@@ -890,7 +890,7 @@ impl<M: 'static> DateTimePicker<M> {
     }
 
     /// The shown date, or `None` when the check box is cleared or the style is `Time`.
-    pub fn get_date(&self) -> Option<Date> {
+    pub fn date(&self) -> Option<Date> {
         if self.style == DtpStyle::Time || !self.checked {
             None
         } else {
@@ -899,7 +899,7 @@ impl<M: 'static> DateTimePicker<M> {
     }
 
     /// The shown time, or `None` when the check box is cleared or the style is a date.
-    pub fn get_time(&self) -> Option<Time> {
+    pub fn time(&self) -> Option<Time> {
         if self.style != DtpStyle::Time || !self.checked {
             None
         } else {

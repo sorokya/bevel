@@ -61,7 +61,7 @@ fn message_box(
     let main = h.app().main;
     let id = h
         .ui()
-        .message_box(main, text, "Message", icon, buttons, Msg::Result);
+        .message_dialog(main, text, "Message", icon, buttons, Msg::Result);
     h.render();
     id
 }
@@ -274,7 +274,7 @@ fn nested_modals_trace_their_owners_and_close_with_them() {
         .on_result(Msg::Result)
         .id();
     h.render();
-    let inner = h.ui().message_box(
+    let inner = h.ui().message_dialog(
         dialog,
         "Nested.",
         "Inner",
@@ -338,7 +338,7 @@ fn clicking_a_blocked_owner_activates_the_innermost_modal() {
     );
     let dialog = form.id();
     h.render();
-    let inner = h.ui().message_box(
+    let inner = h.ui().message_dialog(
         dialog,
         "Nested.",
         "Inner",

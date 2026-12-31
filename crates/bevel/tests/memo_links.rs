@@ -54,7 +54,7 @@ impl Application for App {
             Memo::new(TEXT)
                 .bounds(8, 8, 384, 184)
                 .word_wrap(false)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .link_at(|offset| link_span(TEXT, offset))
                 .on_link_click(Msg::Link)
                 .context_menu_items(move |info, _point| {
@@ -206,7 +206,7 @@ fn right_click_places_the_caret_and_keeps_a_selection_under_the_pointer() {
         .chars()
         .count();
     let end = start + "and another".chars().count();
-    h.ui()[memo].select(start, end);
+    h.ui()[memo].set_selection(start, end);
     let inside = point_on(&mut h, text, "another", 0);
     h.right_click(inside);
     let _ = h.render();

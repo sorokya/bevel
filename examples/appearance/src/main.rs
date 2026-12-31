@@ -40,8 +40,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             ThemeChoice::Classic => Theme::classic(),
-            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 }
@@ -410,9 +410,9 @@ fn pretty_name(name: &str) -> String {
 fn elements_for(theme: ThemeChoice) -> Vec<Element> {
     match theme {
         ThemeChoice::Classic => classic_elements(),
-        ThemeChoice::Xp => role_elements(&Theme::xp().expect("the embedded XP theme loads")),
+        ThemeChoice::Xp => role_elements(&Theme::try_xp().expect("the embedded XP theme loads")),
         ThemeChoice::Vista => {
-            role_elements(&Theme::vista().expect("the embedded Vista theme loads"))
+            role_elements(&Theme::try_vista().expect("the embedded Vista theme loads"))
         }
     }
 }
@@ -463,15 +463,15 @@ impl Appearance {
     fn refresh_ron(&self, ui: &mut Ui<Msg>) {
         let ron = self.scheme.to_ron();
         ui[self.ron].set_text(ron);
-        ui[self.ron].select(0, 0);
+        ui[self.ron].set_selection(0, 0);
     }
 
     fn refresh_items(&mut self, ui: &mut Ui<Msg>) {
         let labels: Vec<String> = self.elements.iter().map(|e| e.label.clone()).collect();
         ui[self.item_box].set_items(labels.clone());
-        ui[self.item_box].select(Some(self.element));
+        ui[self.item_box].set_selected(Some(self.element));
         ui[self.item_list].set_items(labels);
-        ui[self.item_list].select(Some(self.element));
+        ui[self.item_list].set_selected(Some(self.element));
     }
 
     fn refresh_element_fields(&self, ui: &mut Ui<Msg>) {
@@ -524,7 +524,7 @@ impl Appearance {
             .scheme_names
             .iter()
             .position(|name| name == &self.scheme.name);
-        ui[self.scheme_box].select(selected);
+        ui[self.scheme_box].set_selected(selected);
     }
 
     fn set_theme(&mut self, ui: &mut Ui<Msg>, choice: ThemeChoice) -> String {
@@ -567,14 +567,14 @@ impl Appearance {
             return "No element selected.".to_owned();
         };
         self.element = index;
-        ui[self.item_box].select(Some(index));
-        ui[self.item_list].select(Some(index));
+        ui[self.item_box].set_selected(Some(index));
+        ui[self.item_list].set_selected(Some(index));
         self.refresh_element_fields(ui);
         format!("Element: {}", self.elements[index].label)
     }
 
     fn edit_color(&mut self, ui: &mut Ui<Msg>, slot: usize, text: &str) {
-        let Some(color) = Color::from_hex(text.trim()) else {
+        let Ok(color) = Color::from_hex(text.trim()) else {
             ui[self.status].set_text(1, format!("Color {}: {text:?} is not #rrggbb", slot + 1));
             return;
         };
@@ -709,23 +709,23 @@ impl Application for Appearance {
                     ToolButton::check("Classic")
                         .grouped(true)
                         .down(theme == ThemeChoice::Classic)
-                        .on_click(|| Msg::Theme(ThemeChoice::Classic)),
+                        .on_click(Msg::Theme(ThemeChoice::Classic)),
                 )
                 .button(
                     ToolButton::check("XP")
                         .grouped(true)
                         .down(theme == ThemeChoice::Xp)
-                        .on_click(|| Msg::Theme(ThemeChoice::Xp)),
+                        .on_click(Msg::Theme(ThemeChoice::Xp)),
                 )
                 .button(
                     ToolButton::check("Vista")
                         .grouped(true)
                         .down(theme == ThemeChoice::Vista)
-                        .on_click(|| Msg::Theme(ThemeChoice::Vista)),
+                        .on_click(Msg::Theme(ThemeChoice::Vista)),
                 )
                 .button(ToolButton::divider())
-                .button(ToolButton::new("Load").on_click(|| Msg::Load))
-                .button(ToolButton::new("Save").on_click(|| Msg::Save)),
+                .button(ToolButton::new("Load").on_click(Msg::Load))
+                .button(ToolButton::new("Save").on_click(Msg::Save)),
         );
 
         // Left: the sample form, built from ordinary bevel widgets.
@@ -757,7 +757,7 @@ impl Application for Appearance {
             general,
             ComboBox::new()
                 .items(["Document", "Picture", "Application"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(64, 42, 150, 21),
         );
         form.add_to(general, CheckBox::new("&Bold").bounds(12, 74, 140, 17));
@@ -794,7 +794,7 @@ impl Application for Appearance {
                     "Fourth item",
                     "Fifth item",
                 ])
-                .selected(1)
+                .with_selected(1)
                 .bounds(12, 146, 296, 120),
         );
         form.add_to(
@@ -814,8 +814,8 @@ impl Application for Appearance {
         form.add_to(
             details,
             ProgressBar::horizontal()
-                .range(0, 100)
-                .position(62)
+                .with_range(0, 100)
+                .with_position(62)
                 .bounds(78, 176, 230, 18),
         );
 
@@ -855,8 +855,8 @@ impl Application for Appearance {
             theme_box,
             ComboBox::new()
                 .items(scheme_names.clone())
-                .selected(0)
-                .hint("Classic, XP and Vista each offer light and dark schemes.")
+                .with_selected(0)
+                .with_hint("Classic, XP and Vista each offer light and dark schemes.")
                 .bounds(64, 37, 264, 21)
                 .on_change(Msg::Scheme),
         );
@@ -867,7 +867,7 @@ impl Application for Appearance {
             item_box,
             ComboBox::new()
                 .items(labels.clone())
-                .selected(0)
+                .with_selected(0)
                 .bounds(64, 16, 264, 21)
                 .on_change(Msg::Element),
         );
@@ -875,7 +875,7 @@ impl Application for Appearance {
             item_box,
             ListBox::new()
                 .items(labels)
-                .selected(0)
+                .with_selected(0)
                 .bounds(12, 44, 316, 84)
                 .on_change(Msg::Element),
         );
@@ -1179,7 +1179,7 @@ mod tests {
     }
 
     #[test]
-    fn editing_a_colour_updates_the_scheme_and_ron() {
+    fn editing_a_color_updates_the_scheme_and_ron() {
         let mut h = harness();
         h.send(Msg::Element(Some(0)));
         h.send(Msg::ColorText(0, "#123456".to_owned()));
@@ -1195,7 +1195,7 @@ mod tests {
     }
 
     #[test]
-    fn palette_sets_the_first_colour() {
+    fn palette_sets_the_first_color() {
         let mut h = harness();
         // Color 1 of "Active Title Bar" is the first element.
         h.send(Msg::Palette(Color::rgb(0xff0000)));

@@ -55,13 +55,13 @@ fn band(id: &'static str, title: &'static str, images: &ImageList) -> ToolBar<Ms
         .band(id, title)
         .band_row(0)
         .flat(true)
-        .images(images.clone())
-        .button(ToolButton::new("A").image(0).on_click(|| Msg::Clicked("A")))
-        .button(ToolButton::new("B").image(1).on_click(|| Msg::Clicked("B")))
-        .button(ToolButton::new("C").image(2).on_click(|| Msg::Clicked("C")))
-        .button(ToolButton::new("D").image(3).on_click(|| Msg::Clicked("D")));
+        .with_images(images.clone())
+        .button(ToolButton::new("A").image(0).on_click(Msg::Clicked("A")))
+        .button(ToolButton::new("B").image(1).on_click(Msg::Clicked("B")))
+        .button(ToolButton::new("C").image(2).on_click(Msg::Clicked("C")))
+        .button(ToolButton::new("D").image(3).on_click(Msg::Clicked("D")));
     if id == "three" {
-        bar = bar.button(ToolButton::new("E").image(0).on_click(|| Msg::Clicked("E")));
+        bar = bar.button(ToolButton::new("E").image(0).on_click(Msg::Clicked("E")));
     }
     bar
 }
@@ -79,15 +79,15 @@ impl Application for Bands {
             ToolBand::new()
                 .align(Align::Top)
                 .images(images.clone())
-                .on_layout_change(|| Msg::Changed)
-                .on_customize(|| Msg::Customize)
+                .on_layout_change(Msg::Changed)
+                .on_customize(Msg::Customize)
                 .command(
                     ToolBandCommand::new("command-a", "Command A", "Edit").image(1),
-                    || ToolButton::new("Added").on_click(|| Msg::Clicked("Added")),
+                    || ToolButton::new("Added").on_click(Msg::Clicked("Added")),
                 )
                 .command(
                     ToolBandCommand::new("command-b", "Command B", "View").image(2),
-                    || ToolButton::new("Other").on_click(|| Msg::Clicked("Other")),
+                    || ToolButton::new("Other").on_click(Msg::Clicked("Other")),
                 ),
         );
         let one = form.add_to(host, band("one", "One", &images));
@@ -133,53 +133,53 @@ impl Application for Narrow {
             ToolBand::new()
                 .align(Align::Top)
                 .images(images.clone())
-                .on_layout_change(|| Msg::Changed),
+                .on_layout_change(Msg::Changed),
         );
         let bar = form.add_to(
             host,
             ToolBar::new()
                 .band("narrow", "Narrow")
                 .flat(true)
-                .images(images)
+                .with_images(images)
                 .button(
                     ToolButton::new("One")
                         .image(0)
-                        .on_click(|| Msg::Clicked("One")),
+                        .on_click(Msg::Clicked("One")),
                 )
                 .button(
                     ToolButton::new("Two")
                         .image(1)
-                        .on_click(|| Msg::Clicked("Two")),
+                        .on_click(Msg::Clicked("Two")),
                 )
                 .button(
                     ToolButton::new("Three")
                         .image(2)
-                        .on_click(|| Msg::Clicked("Three")),
+                        .on_click(Msg::Clicked("Three")),
                 )
                 .button(
                     ToolButton::new("Four")
                         .image(3)
-                        .on_click(|| Msg::Clicked("Four")),
+                        .on_click(Msg::Clicked("Four")),
                 )
                 .button(
                     ToolButton::new("Five")
                         .image(0)
-                        .on_click(|| Msg::Clicked("Five")),
+                        .on_click(Msg::Clicked("Five")),
                 )
                 .button(
                     ToolButton::new("Six")
                         .image(1)
-                        .on_click(|| Msg::Clicked("Six")),
+                        .on_click(Msg::Clicked("Six")),
                 )
                 .button(
                     ToolButton::new("Seven")
                         .image(2)
-                        .on_click(|| Msg::Clicked("Seven")),
+                        .on_click(Msg::Clicked("Seven")),
                 )
                 .button(
                     ToolButton::new("Eight")
                         .image(3)
-                        .on_click(|| Msg::Clicked("Eight")),
+                        .on_click(Msg::Clicked("Eight")),
                 ),
         );
         Self { host, bar }
@@ -327,7 +327,10 @@ fn a_band_layout_round_trips_and_reset_restores_the_first_arrangement() {
     let host = h.app().host;
     let before = h.ui().tool_band_layout(host).expect("a layout");
     let text = before.save();
-    assert_eq!(bevel::ToolBandLayout::load(&text), Ok(before.clone()));
+    assert_eq!(
+        bevel::ToolBandLayout::load(&text).expect("the RON loads"),
+        before
+    );
     let mut moved = before.clone();
     moved.bands[0].row = 3;
     moved.bands[0].offset = 12;
@@ -360,10 +363,10 @@ fn customize_can_add_a_command_to_a_band() {
     let before = h.ui()[one].button_count();
     h.ui().customize_tool_band(form, host, Msg::Customized);
     let dialog = h.widgets::<ToolBandCustomize<Msg>>()[0];
-    h.ui()[dialog].set_tab(1);
-    h.ui()[dialog].select_category(0);
-    h.ui()[dialog].select_command(0);
-    h.ui()[dialog].select_band(0);
+    h.ui()[dialog].set_selected_index(1);
+    h.ui()[dialog].set_selected_category(0);
+    h.ui()[dialog].set_selected_command(0);
+    h.ui()[dialog].set_selected_band(0);
     h.ui()[dialog].add_selected_command();
     // Give the new modal form its initial focus/layout.
     h.pointer_move(Point::new(5, 5));
@@ -374,7 +377,7 @@ fn customize_can_add_a_command_to_a_band() {
     )));
     assert_eq!(h.ui()[one].button_count(), before + 1);
     assert_eq!(
-        h.ui()[one].band_title(),
+        h.ui()[one].band_caption(),
         Some("One"),
         "the dialog closes and the app applies the result"
     );
@@ -433,7 +436,7 @@ fn snapshot_chevron_popup_classic() {
 #[test]
 fn snapshot_chevron_popup_xp() {
     let mut h = narrow();
-    let theme = bevel::Theme::xp().expect("the XP theme loads");
+    let theme = bevel::Theme::try_xp().expect("the XP theme loads");
     h.ui().set_theme(theme);
     let bar = h.app().bar;
     let rect = h.widget_rect(bar).expect("the band is laid out");
@@ -461,8 +464,8 @@ fn snapshot_customize_toolbars_and_commands() {
     h.ui().customize_tool_band(form, host, Msg::Customized);
     h.assert_snapshot("tool_band_customize_toolbars");
     let dialog = h.widgets::<ToolBandCustomize<Msg>>()[0];
-    h.ui()[dialog].set_tab(1);
-    h.ui()[dialog].select_category(0);
-    h.ui()[dialog].select_command(0);
+    h.ui()[dialog].set_selected_index(1);
+    h.ui()[dialog].set_selected_category(0);
+    h.ui()[dialog].set_selected_command(0);
     h.assert_snapshot("tool_band_customize_commands");
 }

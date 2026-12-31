@@ -139,13 +139,13 @@ impl<M: 'static> TrackBar<M> {
     common_widget_methods!();
 
     /// The range of positions, `min` to `max` inclusive.
-    pub fn range(mut self, min: i32, max: i32) -> Self {
+    pub fn with_range(mut self, min: i32, max: i32) -> Self {
         self.set_range(min, max);
         self
     }
 
     /// Starts the thumb at `position`.
-    pub fn position(mut self, position: i32) -> Self {
+    pub fn with_position(mut self, position: i32) -> Self {
         self.set_position(position);
         self
     }
@@ -205,7 +205,7 @@ impl<M: 'static> TrackBar<M> {
     }
 
     /// The thumb's current position.
-    pub fn get_position(&self) -> i32 {
+    pub fn position(&self) -> i32 {
         self.position
     }
 
@@ -222,7 +222,7 @@ impl<M: 'static> TrackBar<M> {
     }
 
     /// The smallest and largest positions.
-    pub fn get_range(&self) -> (i32, i32) {
+    pub fn range(&self) -> (i32, i32) {
         (self.min, self.max)
     }
 
@@ -809,7 +809,9 @@ mod tests {
     use super::*;
 
     fn bar(width: i32, min: i32, max: i32) -> TrackBar<()> {
-        let mut bar = TrackBar::horizontal().wide_channel(false).range(min, max);
+        let mut bar = TrackBar::horizontal()
+            .wide_channel(false)
+            .with_range(min, max);
         bar.base.bounds = Rect::new(0, 0, width, 29);
         bar
     }
@@ -853,8 +855,8 @@ mod tests {
     fn compact_bar_fits_a_panel_row_and_double_click_resets() {
         let bar: TrackBar<()> = TrackBar::horizontal()
             .compact()
-            .range(10, 100)
-            .position(35)
+            .with_range(10, 100)
+            .with_position(35)
             .default_position(35);
         assert_eq!(bar.thumb_length(), 12);
         assert_eq!(bar.channel_inset(), 5);

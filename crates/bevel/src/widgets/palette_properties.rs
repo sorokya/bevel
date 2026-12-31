@@ -26,13 +26,14 @@ const MARGIN: i32 = 10;
 
 /// What the dialog tells its app.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PalettePropertiesEvent {
     /// The user changed the arrangement; apply it live.
     Changed(PaletteLayout),
     /// OK: the arrangement stands.
     Applied(PaletteLayout),
     /// Cancel: restore the arrangement the dialog opened with.
-    Cancelled,
+    Canceled,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -210,17 +211,17 @@ impl<M: 'static> PaletteProperties<M> {
     }
 
     /// The selected page's index in `pages`.
-    pub fn selected_page(&self) -> usize {
+    pub fn selected_index(&self) -> usize {
         self.page
     }
 
     /// The selected component's index on the selected page, if any.
-    pub fn selected_component(&self) -> Option<usize> {
+    pub fn selected(&self) -> Option<usize> {
         self.component
     }
 
     /// Selects `page` if it exists and clears the component selection and rename buffer.
-    pub fn select_page(&mut self, page: usize) {
+    pub fn set_selected_index(&mut self, page: usize) {
         if page < self.layout.pages.len() {
             self.page = page;
             self.component = None;
@@ -229,7 +230,11 @@ impl<M: 'static> PaletteProperties<M> {
     }
 
     /// Selects `component` if it exists on the selected page.
-    pub fn select_component(&mut self, component: usize) {
+    pub fn set_selected(&mut self, component: Option<usize>) {
+        let Some(component) = component else {
+            self.component = None;
+            return;
+        };
         if self
             .layout
             .pages
@@ -426,7 +431,7 @@ impl<M: 'static> PaletteProperties<M> {
             cx.emit(message(if ok {
                 PalettePropertiesEvent::Applied(self.layout.clone())
             } else {
-                PalettePropertiesEvent::Cancelled
+                PalettePropertiesEvent::Canceled
             }));
         }
         cx.notify = Some(Notify::ModalResult(if ok {
@@ -438,8 +443,8 @@ impl<M: 'static> PaletteProperties<M> {
 
     fn act(&mut self, hit: Hit, cx: &mut EventCx<'_, M>) {
         match hit {
-            Hit::Page(index) => self.select_page(index),
-            Hit::Component(index) => self.select_component(index),
+            Hit::Page(index) => self.set_selected_index(index),
+            Hit::Component(index) => self.set_selected(Some(index)),
             Hit::Add => {
                 self.add_page();
                 self.changed(cx);
@@ -799,7 +804,7 @@ impl<M: 'static> WidgetImpl<M> for PaletteProperties<M> {
                 };
                 self.pressed = Some(hit);
                 if let Hit::Component(index) = hit {
-                    self.select_component(index);
+                    self.set_selected(Some(index));
                     self.drag = Drag::Component {
                         page: self.page,
                         index,
@@ -983,31 +988,31 @@ mod tests {
     #[test]
     fn pages_add_delete_rename_and_move() {
         let mut dialog = PaletteProperties::<u8>::new(layout());
-        assert_eq!(dialog.selected_page(), 0);
+        assert_eq!(dialog.selected_index(), 0);
         assert!(dialog.rename_page("Std"));
         assert_eq!(dialog.layout().pages[0].caption, "Std");
         assert!(dialog.move_page(1));
-        assert_eq!(dialog.selected_page(), 1);
+        assert_eq!(dialog.selected_index(), 1);
         assert_eq!(dialog.layout().pages[1].caption, "Std");
         let added = dialog.add_page();
         assert_eq!(added, 2);
         assert!(dialog.delete_page());
         assert_eq!(dialog.layout().pages.len(), 2);
-        dialog.select_page(0);
+        dialog.set_selected_index(0);
         assert!(!dialog.delete_page() || dialog.layout().pages.len() == 1);
     }
 
     #[test]
     fn components_toggle_reorder_and_move_between_pages() {
         let mut dialog = PaletteProperties::<u8>::new(layout());
-        dialog.select_component(0);
+        dialog.set_selected(Some(0));
         assert!(dialog.toggle_component());
         assert!(!dialog.layout().pages[0].components[0].visible);
         assert!(dialog.move_component(1));
-        assert_eq!(dialog.selected_component(), Some(1));
+        assert_eq!(dialog.selected(), Some(1));
         assert_eq!(dialog.layout().pages[0].components[0].name, "Label");
         assert!(dialog.move_component_to(1, 0));
-        assert_eq!(dialog.selected_page(), 1);
+        assert_eq!(dialog.selected_index(), 1);
         assert_eq!(dialog.layout().pages[1].components[0].name, "Button");
     }
 

@@ -474,16 +474,16 @@ impl DataModel {
             .indicator(true)
             .header(true)
             .row_select(true)
-            .row_height(18)
+            .with_row_height(18)
             .on_select(|row, _| Msg::DataGridSelect(row))
             .on_edit(Msg::DataCellEdited);
         grid.set_columns(columns.iter().map(|column| {
             GridColumn::new(column.label.clone())
-                .width(column.width)
-                .alignment(text_alignment(column.align))
+                .with_width(column.width)
+                .with_alignment(text_alignment(column.align))
         }));
         grid.set_cells(self.cells());
-        grid.select(self.selection());
+        grid.set_selected(self.selection());
         grid
     }
 
@@ -515,7 +515,7 @@ impl DataModel {
             .button_faces(true)
             .transparent(true)
             .button_size(24, 25)
-            .images(images.clone());
+            .with_images(images.clone());
         for (index, (caption, image)) in NAV_BUTTONS.iter().enumerate() {
             let message = index as u8;
             bar = bar.button(
@@ -523,7 +523,7 @@ impl DataModel {
                     .image(*image)
                     .hint(*caption)
                     .enabled(self.nav_enabled(index))
-                    .on_click(move || Msg::DataNav(message)),
+                    .on_click_with(move || Msg::DataNav(message)),
             );
         }
         bar
@@ -604,7 +604,7 @@ impl DataModel {
         };
         ui[editor.list].set_items(items);
         if let Some(index) = editor.selected {
-            ui[editor.list].select(Some(index));
+            ui[editor.list].set_selected(Some(index));
         }
     }
 
@@ -615,11 +615,11 @@ impl DataModel {
         };
         ui[running.grid].set_columns(self.columns().iter().map(|column| {
             GridColumn::new(column.label.clone())
-                .width(column.width)
-                .alignment(text_alignment(column.align))
+                .with_width(column.width)
+                .with_alignment(text_alignment(column.align))
         }));
         ui[running.grid].set_cells(self.cells());
-        ui[running.grid].select(self.selection());
+        ui[running.grid].set_selected(self.selection());
         for index in 0..NAV_BUTTONS.len() {
             ui[running.nav].set_button_enabled(index, self.nav_enabled(index));
         }
@@ -1063,7 +1063,7 @@ pub fn show_fields_editor(
     let mut bar = ToolBar::new()
         .flat(true)
         .button_size(22, 22)
-        .images(images.clone())
+        .with_images(images.clone())
         .bounds(0, 0, 0, 24)
         .align(Align::Top);
     for (index, (caption, image)) in [
@@ -1080,21 +1080,21 @@ pub fn show_fields_editor(
             ToolButton::new(*caption)
                 .image(*image)
                 .hint(*caption)
-                .on_click(move || Msg::FieldNav(index)),
+                .on_click_with(move || Msg::FieldNav(index)),
         );
     }
     let nav = ui.add(body, bar);
     let mut list = ListView::new()
-        .style(ListViewStyle::Report)
+        .with_style(ListViewStyle::Report)
         .row_select(true)
         .hide_selection(false)
         .bounds(0, 24, 0, 0)
         .align(Align::Client)
         .on_change(Msg::FieldSelected);
     for column in [
-        Column::new("FieldName").width(110),
-        Column::new("DisplayLabel").width(90),
-        Column::new("Width").width(50),
+        Column::new("FieldName").with_width(110),
+        Column::new("DisplayLabel").with_width(90),
+        Column::new("Width").with_width(50),
     ] {
         list = list.column(column);
     }
@@ -1127,11 +1127,11 @@ pub fn show_add_fields(ui: &mut Ui<Msg>, owner: FormId, data: &DataModel) -> Add
     let items: Vec<ListItem> = candidates.iter().map(ListItem::new).collect();
     let list = form.add(
         ListView::new()
-            .style(ListViewStyle::List)
+            .with_style(ListViewStyle::List)
             .multi_select(true)
             .row_select(true)
             .show_header(false)
-            .column(Column::new("Field").width(268))
+            .column(Column::new("Field").with_width(268))
             .items(items)
             .bounds(10, 26, 280, 176)
             .on_change(|_| Msg::Status("Add Fields")),
@@ -1150,9 +1150,9 @@ pub fn show_add_fields(ui: &mut Ui<Msg>, owner: FormId, data: &DataModel) -> Add
     );
     let form = form.id();
     // CB5 starts every available field selected, so OK adds them all.
-    ui[list].select(Some(0));
+    ui[list].set_selected(Some(0));
     for row in 0..candidates.len() {
-        ui[list].set_row_selected(row, true);
+        ui[list].set_selected_row(row, true);
     }
     ui.focus(list);
     AddFieldsDialog {
@@ -1183,7 +1183,7 @@ pub fn show_runtime(
             .indicator(true)
             .header(true)
             .row_select(true)
-            .row_height(18)
+            .with_row_height(18)
             .on_select(|row, _| Msg::DataGridSelect(row))
             .on_edit(Msg::DataCellEdited)
             .bounds(12, 12, 416, 220),
@@ -1235,7 +1235,7 @@ pub fn data_module_items(images: &ImageList) -> Vec<bevel::DesignItem<Msg>> {
         let mut item =
             bevel::DesignItem::component(index as u32 + 1, Rect::new(x, y, 32, 32), name);
         if let Some(image) = images.get(glyph) {
-            item = item.glyph(image.clone());
+            item = item.image(image.clone());
         }
         item
     })

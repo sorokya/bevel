@@ -355,7 +355,7 @@ impl<M: 'static> TreeView<M> {
     }
 
     /// Sets the image list the nodes' image indices address.
-    pub fn images(mut self, images: ImageList) -> Self {
+    pub fn with_images(mut self, images: ImageList) -> Self {
         self.images = Some(images);
         self
     }
@@ -369,7 +369,7 @@ impl<M: 'static> TreeView<M> {
     }
 
     /// The tree's image list, if one is set.
-    pub fn image_list(&self) -> Option<&ImageList> {
+    pub fn images(&self) -> Option<&ImageList> {
         self.images.as_ref()
     }
 
@@ -400,6 +400,7 @@ impl<M: 'static> TreeView<M> {
 
     /// Sends `message(node)` when the user single-clicks a node's label (including the
     /// first press of a double-click, before [`on_activate`](Self::on_activate)).
+    #[doc(alias = "OnClick")]
     pub fn on_click(mut self, message: impl Fn(NodeId) -> M + 'static) -> Self {
         self.on_click = Some(Box::new(message));
         self
@@ -776,12 +777,12 @@ impl<M: 'static> TreeView<M> {
     }
 
     /// The selected node.
-    pub fn selection(&self) -> Option<NodeId> {
+    pub fn selected(&self) -> Option<NodeId> {
         self.selected
     }
 
     /// Every selected node in visible row order (the primary selection included).
-    pub fn selected_nodes(&self) -> Vec<NodeId> {
+    pub fn selected_rows(&self) -> Vec<NodeId> {
         let mut nodes: Vec<(usize, NodeId)> = self
             .selected_all
             .iter()
@@ -799,7 +800,7 @@ impl<M: 'static> TreeView<M> {
 
     /// Selects several nodes (expanding their ancestors and scrolling to the first),
     /// without sending a message. Returns the primary node.
-    pub fn select_many(&mut self, ids: impl IntoIterator<Item = NodeId>) -> Option<NodeId> {
+    pub fn set_selected_rows(&mut self, ids: impl IntoIterator<Item = NodeId>) -> Option<NodeId> {
         let mut nodes: Vec<NodeId> = Vec::new();
         for id in ids {
             if self.nodes.contains_key(id) && !nodes.contains(&id) {
@@ -826,7 +827,7 @@ impl<M: 'static> TreeView<M> {
 
     /// Selects a node (expanding its ancestors and scrolling to it), without sending a
     /// message.
-    pub fn select(&mut self, id: Option<NodeId>) {
+    pub fn set_selected(&mut self, id: Option<NodeId>) {
         let id = id.filter(|id| self.nodes.contains_key(*id));
         if let Some(id) = id {
             let mut parent = self.nodes[id].parent;
@@ -2120,9 +2121,9 @@ mod tests {
         assert_eq!(tree.visible_nodes(), [a, kids[0], kids[1], b]);
         assert!(tree.rows[1].continues & 1 != 0, "a's line goes on to b");
         assert!(tree.rows[1].more && !tree.rows[2].more);
-        tree.select(Some(kids[1]));
+        tree.set_selected(Some(kids[1]));
         tree.collapse(a);
-        assert_eq!(tree.selection(), Some(a), "the selection moves up");
+        assert_eq!(tree.selected(), Some(a), "the selection moves up");
         assert!(tree.set_children(a, []).is_empty());
         assert!(!tree.nodes[a].has_children(), "no children, no button");
         tree.remove(a);

@@ -155,7 +155,7 @@ impl CommandWindow {
         let mut memo = Memo::new("> ")
             .align(Align::Client)
             .word_wrap(false)
-            .scroll_bars(ScrollBars::Vertical)
+            .with_scroll_bars(ScrollBars::Vertical)
             .want_tab(false)
             .completion_style(CompletionStyle::IntelliSense)
             .completion_rows(8)
@@ -291,7 +291,7 @@ impl CommandWindow {
         let action = self.run(&input, debugger);
         self.refresh(ui);
         ui.focus(self.memo);
-        ui[self.panel].set_title(self.mode.caption());
+        ui[self.panel].set_caption(self.mode.caption());
         action
     }
 

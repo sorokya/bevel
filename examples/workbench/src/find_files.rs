@@ -156,7 +156,7 @@ impl FindFilesDialog {
         let what = form.add(
             ComboBox::new()
                 .items(state.history.clone())
-                .selected(0)
+                .with_selected(0)
                 .bounds(86, 10, 372, 21),
         );
         labels.push(form.add(Label::new("&Look in:").bounds(10, 42, 72, 14)));
@@ -168,7 +168,7 @@ impl FindFilesDialog {
                     LookIn::EntireSolution.name(),
                     LookIn::CurrentDocument.name(),
                 ])
-                .selected(match state.look_in {
+                .with_selected(match state.look_in {
                     LookIn::CurrentProject => 0,
                     LookIn::EntireSolution => 1,
                     LookIn::CurrentDocument => 2,
@@ -196,7 +196,7 @@ impl FindFilesDialog {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Regular expressions", "Wildcards"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(74, 126, 156, 21),
         );
         let subfolders = form.add(
@@ -247,7 +247,7 @@ impl FindFilesDialog {
         }
         if !state.file_types.is_empty() {
             ui[file_types].set_text(state.file_types.clone());
-            ui[file_types].select(None);
+            ui[file_types].set_selected(None);
         }
         ui.focus(what);
         Self {
@@ -273,7 +273,7 @@ impl FindFilesDialog {
 
     /// Reads the dialog's fields just before Find closes it.
     pub fn request(&self, ui: &Ui<Msg>) -> FindFilesRequest {
-        let look_in = match ui[self.look_in].selection().unwrap_or(0) {
+        let look_in = match ui[self.look_in].selected().unwrap_or(0) {
             1 => LookIn::EntireSolution,
             2 => LookIn::CurrentDocument,
             _ => LookIn::CurrentProject,

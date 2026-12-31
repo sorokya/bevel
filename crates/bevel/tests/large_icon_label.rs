@@ -23,8 +23,8 @@ impl Application for LargeIcons {
         images.push(icon());
         let list = ui.form().size(220, 180).add(
             ListView::new()
-                .style(ListViewStyle::LargeIcon)
-                .images(images)
+                .with_style(ListViewStyle::LargeIcon)
+                .with_images(images)
                 .row_select(true)
                 .hide_selection(false)
                 .items([
@@ -33,7 +33,7 @@ impl Application for LargeIcons {
                 ])
                 .bounds(4, 4, 160, 100),
         );
-        ui[list].select(Some(0));
+        ui[list].set_selected(Some(0));
         LargeIcons { list }
     }
 
@@ -60,7 +60,7 @@ fn selected_large_icon_caption_stays_inside_its_cell() {
         ListItem::new("A very very long selected caption that used to cover its neighbor").image(0),
         ListItem::new("Neighbor").image(0),
     ]);
-    h.ui()[list].select(Some(0));
+    h.ui()[list].set_selected(Some(0));
     let after = h.render();
     let current = region(after.width, &after.pixels);
     assert_eq!(
@@ -81,9 +81,9 @@ impl Application for LargeCellIcons {
         images.push(icon());
         let list = ui.form().size(180, 140).add(
             ListView::new()
-                .style(ListViewStyle::LargeIcon)
+                .with_style(ListViewStyle::LargeIcon)
                 .large_cell_size(96, 88)
-                .images(images)
+                .with_images(images)
                 .items([ListItem::new("Change Password").image(0)])
                 .bounds(4, 4, 140, 110),
         );

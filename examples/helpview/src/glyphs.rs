@@ -27,7 +27,7 @@ const CLEAR: Color = Color::new(0, 0, 0, 0);
 const INK: Color = Color::rgb(0x202020);
 const WHITE: Color = Color::rgb(0xffffff);
 const PAPER: Color = Color::rgb(0xfcfcf4);
-const GREY: Color = Color::rgb(0x808080);
+const GRAY: Color = Color::rgb(0x808080);
 const SILVER: Color = Color::rgb(0xc0c0c0);
 const BLUE: Color = Color::rgb(0x0000a0);
 const LIGHT_BLUE: Color = Color::rgb(0x80a0e0);
@@ -128,7 +128,7 @@ pub fn tree_images() -> ImageList {
 /// A panel split with an arrow pointing into the left side: Hide / Show.
 fn hide() -> Glyph {
     let mut g = Glyph::new();
-    g.frame(2, 3, 12, 11, GREY);
+    g.frame(2, 3, 12, 11, GRAY);
     g.fill(3, 4, 4, 9, LIGHT_BLUE);
     g.fill(8, 4, 5, 9, SILVER);
     g.fill(5, 7, 3, 1, BLUE);
@@ -241,8 +241,8 @@ fn print() -> Glyph {
     // Paper entering the top.
     g.fill(5, 1, 7, 5, WHITE);
     g.frame(5, 1, 7, 5, INK);
-    g.fill(7, 2, 3, 1, GREY);
-    g.fill(7, 4, 3, 1, GREY);
+    g.fill(7, 2, 3, 1, GRAY);
+    g.fill(7, 4, 3, 1, GRAY);
     // Body.
     g.fill(2, 6, 12, 6, SILVER);
     g.frame(2, 6, 12, 6, INK);
@@ -250,7 +250,7 @@ fn print() -> Glyph {
     // Paper coming out.
     g.fill(4, 11, 8, 4, WHITE);
     g.frame(4, 11, 8, 4, INK);
-    g.fill(6, 13, 4, 1, GREY);
+    g.fill(6, 13, 4, 1, GRAY);
     g
 }
 
@@ -258,7 +258,7 @@ fn print() -> Glyph {
 fn options() -> Glyph {
     let mut g = Glyph::new();
     for (y, knob) in [(4, 6), (8, 10), (12, 4)] {
-        g.fill(2, y, 12, 1, GREY);
+        g.fill(2, y, 12, 1, GRAY);
         g.fill(knob - 1, y - 2, 3, 5, SILVER);
         g.frame(knob - 1, y - 2, 3, 5, INK);
     }
@@ -286,10 +286,10 @@ fn book(open: bool) -> Glyph {
         g.fill(2, 13, 5, 1, INK);
         g.fill(9, 13, 5, 1, INK);
         // A couple of text lines on each page.
-        g.fill(4, 6, 3, 1, GREY);
-        g.fill(4, 8, 3, 1, GREY);
-        g.fill(9, 6, 3, 1, GREY);
-        g.fill(9, 8, 3, 1, GREY);
+        g.fill(4, 6, 3, 1, GRAY);
+        g.fill(4, 8, 3, 1, GRAY);
+        g.fill(9, 6, 3, 1, GRAY);
+        g.fill(9, 8, 3, 1, GRAY);
     } else {
         g.fill(3, 2, 9, 12, BLUE);
         g.frame(3, 2, 9, 12, INK);
@@ -311,11 +311,11 @@ fn page() -> Glyph {
     g.fill(9, 2, 3, 1, SILVER);
     g.fill(10, 3, 2, 1, SILVER);
     g.fill(11, 4, 1, 1, SILVER);
-    g.set(9, 3, GREY);
-    g.set(10, 4, GREY);
+    g.set(9, 3, GRAY);
+    g.set(10, 4, GRAY);
     // Text lines.
     for y in [5, 7, 9, 11] {
-        g.fill(6, y, 4, 1, GREY);
+        g.fill(6, y, 4, 1, GRAY);
     }
     g
 }

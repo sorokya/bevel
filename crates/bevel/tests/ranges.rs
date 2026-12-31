@@ -31,7 +31,7 @@ impl Application for App {
         let vcl = form.add(
             TrackBar::horizontal()
                 .bounds(8, 8, 150, 45)
-                .position(3)
+                .with_position(3)
                 .on_change(Msg::Changed),
         );
         // Control Panel's Keyboard dialog: 4 positions, the 4-pixel groove.
@@ -39,80 +39,84 @@ impl Application for App {
             TrackBar::horizontal()
                 .bounds(166, 8, 201, 29)
                 .wide_channel(false)
-                .range(0, 3)
-                .position(3)
+                .with_range(0, 3)
+                .with_position(3)
                 .on_change(Msg::Changed),
         );
         form.add(
             TrackBar::horizontal()
                 .bounds(166, 44, 201, 29)
                 .wide_channel(false)
-                .range(0, 31)
-                .position(12),
+                .with_range(0, 31)
+                .with_position(12),
         );
         form.add(
             TrackBar::horizontal()
                 .bounds(8, 60, 150, 45)
                 .tick_marks(TickMarks::Both)
                 .wide_channel(false)
-                .position(5),
+                .with_position(5),
         );
         form.add(
             TrackBar::horizontal()
                 .bounds(8, 110, 150, 45)
                 .tick_marks(TickMarks::TopLeft)
-                .position(10),
+                .with_position(10),
         );
         form.add(
             TrackBar::horizontal()
                 .bounds(166, 80, 201, 29)
                 .tick_marks(TickMarks::None)
                 .wide_channel(false)
-                .position(7),
+                .with_position(7),
         );
         form.add(
             TrackBar::horizontal()
                 .bounds(166, 116, 201, 29)
                 .wide_channel(false)
-                .range(0, 3)
-                .position(1)
+                .with_range(0, 3)
+                .with_position(1)
                 .enabled(false),
         );
-        form.add(TrackBar::vertical().bounds(376, 8, 45, 150).position(4));
+        form.add(
+            TrackBar::vertical()
+                .bounds(376, 8, 45, 150)
+                .with_position(4),
+        );
         form.add(
             TrackBar::vertical()
                 .bounds(424, 8, 36, 150)
                 .tick_marks(TickMarks::Both)
                 .wide_channel(false)
-                .range(0, 5)
-                .position(2),
+                .with_range(0, 5)
+                .with_position(2),
         );
         form.add(Label::new("Copying files...").bounds(8, 166, 200, 13));
         let progress = form.add(
             ProgressBar::horizontal()
                 .bounds(8, 184, 150, 16)
-                .position(42),
+                .with_position(42),
         );
         form.add(
             ProgressBar::horizontal()
                 .bounds(166, 184, 201, 16)
-                .position(100),
+                .with_position(100),
         );
         form.add(
             ProgressBar::horizontal()
                 .bounds(8, 208, 150, 18)
-                .position(10)
+                .with_position(10)
                 .smooth(true),
         );
         form.add(
             ProgressBar::horizontal()
                 .bounds(166, 208, 201, 13)
-                .position(63),
+                .with_position(63),
         );
         form.add(
             ProgressBar::vertical()
                 .bounds(376, 166, 16, 100)
-                .position(55),
+                .with_position(55),
         );
         Self {
             log: Vec::new(),
@@ -159,7 +163,7 @@ fn keys_move_the_thumb() {
         (Key::Up, 0),
     ] {
         h.press_key(key, Modifiers::NONE);
-        assert_eq!(h.ui()[vcl].get_position(), position, "after {key:?}");
+        assert_eq!(h.ui()[vcl].position(), position, "after {key:?}");
     }
     // A message for every change, none for keys that change nothing.
     assert_eq!(
@@ -176,14 +180,14 @@ fn dragging_the_thumb() {
     // The thumb at 3 is 182..193 across; grab its middle and drag to the second tick.
     let from = rect.origin() + Point::new(187, 12);
     h.drag(from, rect.origin() + Point::new(71, 12));
-    assert_eq!(h.ui()[thin].get_position(), 1);
+    assert_eq!(h.ui()[thin].position(), 1);
     assert!(h.has_focus(thin));
     // Dragging past the end stops there.
     h.drag(
         rect.origin() + Point::new(71, 12),
         rect.origin() + Point::new(-100, 40),
     );
-    assert_eq!(h.ui()[thin].get_position(), 0);
+    assert_eq!(h.ui()[thin].position(), 0);
     assert_eq!(h.app().log, [Msg::Changed(1), Msg::Changed(0)]);
 }
 
@@ -195,18 +199,18 @@ fn holding_the_groove_pages_to_the_pointer() {
     // Thumb at 3; press near position 9 on the groove.
     h.pointer_move(rect.origin() + Point::new(124, 10));
     h.pointer_down();
-    assert_eq!(h.ui()[vcl].get_position(), 5);
+    assert_eq!(h.ui()[vcl].position(), 5);
     h.run_timers();
-    assert_eq!(h.ui()[vcl].get_position(), 7);
+    assert_eq!(h.ui()[vcl].position(), 7);
     h.run_timers();
-    assert_eq!(h.ui()[vcl].get_position(), 9);
+    assert_eq!(h.ui()[vcl].position(), 9);
     // The thumb is under the pointer now: it stays.
     h.run_timers();
-    assert_eq!(h.ui()[vcl].get_position(), 9);
+    assert_eq!(h.ui()[vcl].position(), 9);
     h.pointer_up();
     // Below the thumb's reach is not the groove.
     h.click(rect.origin() + Point::new(20, 30));
-    assert_eq!(h.ui()[vcl].get_position(), 9);
+    assert_eq!(h.ui()[vcl].position(), 9);
 }
 
 #[test]
@@ -214,10 +218,10 @@ fn progress_steps() {
     let mut h = harness();
     let progress = h.app().progress;
     let bar = &mut h.ui()[progress];
-    assert_eq!(bar.get_range(), (0, 100));
+    assert_eq!(bar.range(), (0, 100));
     bar.set_position(95);
     bar.step_it();
-    assert_eq!(bar.get_position(), 4);
+    assert_eq!(bar.position(), 4);
     bar.set_position(250);
-    assert_eq!(bar.get_position(), 100);
+    assert_eq!(bar.position(), 100);
 }

@@ -93,36 +93,36 @@ impl ServerExplorer {
             bevel::ToolBar::new()
                 .flat(true)
                 .align(Align::Top)
-                .images(images.clone())
+                .with_images(images.clone())
                 .button(
                     bevel::ToolButton::new("Refresh")
                         .image(crate::icon::LINK)
                         .hint("Refresh")
-                        .on_click(|| Msg::Server(Event::Refresh)),
+                        .on_click(Msg::Server(Event::Refresh)),
                 )
                 .button(
                     bevel::ToolButton::new("Stop Refresh")
                         .image(crate::icon::CANCEL_BUILD)
                         .hint("Stop Refresh")
-                        .on_click(|| Msg::Server(Event::StopRefresh)),
+                        .on_click(Msg::Server(Event::StopRefresh)),
                 )
                 .button(
                     bevel::ToolButton::new("Connect to Database")
                         .image(crate::icon::REFERENCE)
                         .hint("Connect to Database")
-                        .on_click(|| Msg::Server(Event::ConnectDatabase)),
+                        .on_click(Msg::Server(Event::ConnectDatabase)),
                 )
                 .button(
                     bevel::ToolButton::new("Connect to Server")
                         .image(crate::icon::SERVER)
                         .hint("Connect to Server")
-                        .on_click(|| Msg::Server(Event::ConnectServer)),
+                        .on_click(Msg::Server(Event::ConnectServer)),
                 ),
         );
         let tree = form.add_to(
             body,
             TreeView::new()
-                .images(images)
+                .with_images(images)
                 .align(Align::Client)
                 .on_change(|node| Msg::Server(Event::Select(node)))
                 .on_activate(|_| Msg::Server(Event::Activate)),
@@ -320,7 +320,7 @@ impl ServerExplorer {
         self.connections.push(connection);
         self.populate(ui);
         if let Some(node) = ui[self.tree].find(&format!("conn:{}", self.connections.len() - 1)) {
-            ui[self.tree].select(Some(node));
+            ui[self.tree].set_selected(Some(node));
         }
     }
 
@@ -529,7 +529,7 @@ impl DataLinkDialog {
             ComboBox::new()
                 .style(ComboStyle::DropDown)
                 .items(["BEVEL-DEV", "BEVEL-SRV1", "BEVEL-SRV2"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(10, 26, 260, 21),
         );
         let refresh = form.add_to(
@@ -604,7 +604,7 @@ impl DataLinkDialog {
             ComboBox::new()
                 .style(ComboStyle::DropDown)
                 .items(["BevelApp1", "BevelOrders", "BevelInventory"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(28, 214, 240, 21),
         );
         let attach_radio = form.add_to(
@@ -638,8 +638,8 @@ impl DataLinkDialog {
             advanced_sheet,
             ListView::new()
                 .row_select(true)
-                .column(Column::new("Property").width(180))
-                .column(Column::new("Value").width(180))
+                .column(Column::new("Property").with_width(180))
+                .column(Column::new("Value").with_width(180))
                 .items([
                     bevel::ListItem::new("Network library").subitem("DBMSSOCN"),
                     bevel::ListItem::new("Connect timeout").subitem("15"),
@@ -653,8 +653,8 @@ impl DataLinkDialog {
             all_sheet,
             ListView::new()
                 .row_select(true)
-                .column(Column::new("Property").width(180))
-                .column(Column::new("Value").width(180))
+                .column(Column::new("Property").with_width(180))
+                .column(Column::new("Value").with_width(180))
                 .items([
                     bevel::ListItem::new("Data Source").subitem("BEVEL-DEV"),
                     bevel::ListItem::new("Initial Catalog").subitem("BevelApp1"),
@@ -664,7 +664,7 @@ impl DataLinkDialog {
                 .bounds(10, 10, 370, 320),
         );
         // A fresh Data Link dialog opens on Connection, where the server and database are.
-        form.ui()[pages].set_active_page(1);
+        form.ui()[pages].set_selected_index(1);
         form.ui()[user].set_enabled(false);
         form.ui()[password].set_enabled(false);
         form.ui()[blank_password].set_enabled(false);
@@ -846,12 +846,12 @@ impl DataLinkDialog {
     pub fn handle(&mut self, action: DataLinkAction, ui: &mut Ui<Msg>) {
         match action {
             DataLinkAction::Tab(page) => {
-                ui[self.pages].set_active_page(page);
+                ui[self.pages].set_selected_index(page);
             }
             DataLinkAction::Provider(row) => {
                 if let Some(row) = row {
                     self.provider = row.min(PROVIDERS.len() - 1);
-                    ui[self.providers].select(Some(self.provider));
+                    ui[self.providers].set_selected(Some(self.provider));
                 }
             }
             DataLinkAction::Auth(windows) => {
@@ -897,7 +897,7 @@ pub fn grid_columns(table: &Table) -> Vec<GridColumn> {
     table
         .columns
         .iter()
-        .map(|column| GridColumn::new(column.clone()).width(140).read_only())
+        .map(|column| GridColumn::new(column.clone()).with_width(140).read_only())
         .collect()
 }
 

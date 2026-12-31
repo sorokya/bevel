@@ -44,8 +44,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             ThemeChoice::Classic => Theme::classic(),
-            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 }
@@ -253,7 +253,7 @@ fn main_menu() -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&New Record")
-                        .shortcut(Shortcut::key(Key::Insert))
+                        .with_shortcut(Shortcut::key(Key::Insert))
                         .on_click(Msg::Nav(Nav::Insert)),
                 )
                 .item(MenuItem::new("&Post Record").on_click(Msg::Nav(Nav::Post)))
@@ -268,7 +268,7 @@ fn main_menu() -> Menu<Msg> {
                 .item(MenuItem::new("&Refresh").on_click(Msg::Nav(Nav::Refresh)))
                 .item(
                     MenuItem::new("&Find...")
-                        .shortcut(Shortcut::ctrl('f'))
+                        .with_shortcut(Shortcut::ctrl('f'))
                         .on_click(Msg::ShowFind),
                 )
                 .item(MenuItem::new("&Clear Filter").on_click(Msg::ClearFilter)),
@@ -523,14 +523,14 @@ impl Application for DataDesk {
         let theme = initial_theme();
         ui.set_theme(theme.build());
         let images = nav_images();
-        let mut nav_bar = ToolBar::new().images(images).flat(true);
+        let mut nav_bar = ToolBar::new().with_images(images).flat(true);
         for nav in Nav::ALL {
             let index = nav as usize;
             nav_bar = nav_bar.button(
                 ToolButton::new(nav.caption())
                     .image(index)
                     .hint(nav.caption())
-                    .on_click(move || Msg::Nav(nav)),
+                    .on_click_with(move || Msg::Nav(nav)),
             );
         }
         let mut form = ui
@@ -607,7 +607,7 @@ impl Application for DataDesk {
             Memo::new(SQL_START)
                 .align(Align::Client)
                 .want_return(true)
-                .scroll_bars(bevel::ScrollBars::Both)
+                .with_scroll_bars(bevel::ScrollBars::Both)
                 .highlighter(sql_highlighter),
         );
 
@@ -718,7 +718,7 @@ impl Application for DataDesk {
             }
             Msg::Theme(choice) => self.apply_theme(ui, choice),
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Data Desk\nA browser for the demo catalog.\n\nAll names and numbers are made up.",
                     "About Data Desk",
@@ -801,9 +801,9 @@ impl DataDesk {
         grid.set_insert_row(self.inserted);
         grid.set_sort_indicator(self.order);
         if self.view.is_empty() {
-            grid.select(None);
+            grid.set_selected(None);
         } else {
-            grid.select(Some((row, col.min(grid.cols().saturating_sub(1)))));
+            grid.set_selected(Some((row, col.min(grid.cols().saturating_sub(1)))));
         }
         self.sync(ui);
     }
@@ -832,7 +832,7 @@ impl DataDesk {
                         .is_some_and(|node_key| node_key == key)
                 })
         });
-        ui[self.tree].select(node);
+        ui[self.tree].set_selected(node);
         self.refresh(ui, 0);
     }
 
@@ -932,7 +932,7 @@ impl DataDesk {
         }
         let row = row.min(self.view.len() - 1);
         let col = col.min(ui[self.grid].cols().saturating_sub(1));
-        ui[self.grid].select(Some((row, col)));
+        ui[self.grid].set_selected(Some((row, col)));
         self.sync(ui);
     }
 
@@ -1000,7 +1000,7 @@ impl DataDesk {
     /// has no match.
     fn find_request(&mut self, ui: &mut Ui<Msg>, request: FindRequest) {
         let Some((row, col, wrapped)) = self.find_cell(ui, &request) else {
-            ui.message_box(
+            ui.message_dialog(
                 self.main,
                 &format!("Cannot find \"{}\"", request.what),
                 "Find",
@@ -1010,7 +1010,7 @@ impl DataDesk {
             );
             return;
         };
-        ui[self.grid].select(Some((row, col)));
+        ui[self.grid].set_selected(Some((row, col)));
         ui.focus(self.grid);
         self.message = if wrapped {
             "Find: search wrapped".to_owned()
@@ -1109,7 +1109,7 @@ impl DataDesk {
         };
         self.message = summary;
         self.refresh(ui, 0);
-        ui[self.pages].set_active_page(0);
+        ui[self.pages].set_selected_index(0);
     }
 
     /// Updates the field inspector, the status bar and the navigator's enabled buttons.
@@ -1209,8 +1209,8 @@ impl DataDesk {
 /// The grid's columns for a table: widths, alignment, and the editors a DB grid would use.
 fn grid_column(table: Table, field: &Field) -> GridColumn {
     let mut column = GridColumn::new(field.caption)
-        .width(field.width)
-        .alignment(field.align);
+        .with_width(field.width)
+        .with_alignment(field.align);
     if field.check {
         return column.check();
     }

@@ -386,7 +386,7 @@ fn opening_a_point_flips_above_near_the_bottom_and_programmatic_close_is_silent(
 
     // Setters are silent too.
     h.ui()[pick].set_rows(image_rows());
-    h.ui()[pick].select(Some(2));
+    h.ui()[pick].set_selected(Some(2));
     h.ui()[pick].set_filter("pot");
     assert_eq!(h.ui()[pick].selected(), Some(2));
     assert_eq!(h.ui()[pick].filter(), "pot");
@@ -644,8 +644,8 @@ fn snapshots_in_classic() {
 #[test]
 fn snapshots_in_xp_and_vista() {
     for (name, theme) in [
-        ("xp", Some(Theme::xp().expect("the XP theme"))),
-        ("vista", Some(Theme::vista().expect("the Vista theme"))),
+        ("xp", Some(Theme::try_xp().expect("the XP theme"))),
+        ("vista", Some(Theme::try_vista().expect("the Vista theme"))),
     ] {
         snapshot_pick_list(name, theme.clone());
         snapshot_images_and_links(name, theme);
@@ -679,7 +679,7 @@ fn popup_fits_matching_rows_and_shows_empty_row() {
         no_rows.height,
         filtered.height
     );
-    assert_eq!(h.ui()[pick].empty_text_text(), "No matches");
+    assert_eq!(h.ui()[pick].empty_text(), "No matches");
     h.ui()[pick].set_rows(Vec::new());
     h.ui().update_pick_list(pick);
     let _ = h.render();

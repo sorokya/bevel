@@ -25,13 +25,19 @@ impl Color {
 
 impl Color {
     /// Parses `"#rrggbb"` or `"#rrggbbaa"`.
-    pub fn from_hex(text: &str) -> Option<Self> {
-        let hex = text.strip_prefix('#')?;
+    pub fn from_hex(text: &str) -> Result<Self, crate::Error> {
+        let invalid = || {
+            crate::Error::new(
+                crate::ErrorKind::Color,
+                format!("invalid color {text:?}, expected \"#rrggbb\" or \"#rrggbbaa\""),
+            )
+        };
+        let hex = text.strip_prefix('#').ok_or_else(invalid)?;
         if !matches!(hex.len(), 6 | 8) || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return None;
+            return Err(invalid());
         }
-        let value = u32::from_str_radix(hex, 16).ok()?;
-        Some(if hex.len() == 6 {
+        let value = u32::from_str_radix(hex, 16).map_err(|_| invalid())?;
+        Ok(if hex.len() == 6 {
             Self::rgb(value)
         } else {
             Self::new(
@@ -117,7 +123,7 @@ impl serde::Serialize for Color {
 impl<'de> serde::Deserialize<'de> for Color {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = <std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
-        Color::from_hex(&text).ok_or_else(|| {
+        Color::from_hex(&text).map_err(|_| {
             serde::de::Error::custom(format!(
                 "invalid color {text:?}, expected \"#rrggbb\" or \"#rrggbbaa\""
             ))
@@ -207,10 +213,10 @@ mod tests {
         for text in ["#0a246a", "#ffffe1", "#11223344"] {
             assert_eq!(Color::from_hex(text).unwrap().to_hex(), text);
         }
-        assert_eq!(Color::from_hex("#C0C0C0"), Some(Color::rgb(0xc0c0c0)));
-        assert_eq!(Color::from_hex("c0c0c0"), None);
-        assert_eq!(Color::from_hex("#c0c0c"), None);
-        assert_eq!(Color::from_hex("#+0c0c0"), None);
+        assert_eq!(Color::from_hex("#C0C0C0").ok(), Some(Color::rgb(0xc0c0c0)));
+        assert!(Color::from_hex("c0c0c0").is_err());
+        assert!(Color::from_hex("#c0c0c").is_err());
+        assert!(Color::from_hex("#+0c0c0").is_err());
     }
 
     #[test]

@@ -46,9 +46,9 @@ fn builtin_schemes() -> Vec<(String, Scheme)> {
     };
     push(Theme::classic());
     #[cfg(feature = "theme-xp")]
-    push(Theme::xp().expect("the embedded XP theme loads"));
+    push(Theme::try_xp().expect("the embedded XP theme loads"));
     #[cfg(feature = "theme-vista")]
-    push(Theme::vista().expect("the embedded Vista theme loads"));
+    push(Theme::try_vista().expect("the embedded Vista theme loads"));
     schemes
 }
 
@@ -130,7 +130,7 @@ fn built_in_schemes_meet_the_contrast_bar_or_are_known_light_exceptions() {
 }
 
 #[test]
-fn dark_schemes_have_fitting_link_error_gray_and_info_colours() {
+fn dark_schemes_have_fitting_link_error_gray_and_info_colors() {
     for (_theme, scheme) in builtin_schemes() {
         if !scheme.is_dark() {
             continue;

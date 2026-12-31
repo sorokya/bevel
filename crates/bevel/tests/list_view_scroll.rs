@@ -20,7 +20,7 @@ impl Application for App {
         let mut form = ui.form().caption("List").size(360, 260);
         let list = form.add(
             ListView::new()
-                .column(Column::new("Name").width(200))
+                .column(Column::new("Name").with_width(200))
                 .items((0..80).map(|i| ListItem::new(format!("Row {i}"))))
                 .on_scroll(|row| row)
                 .bounds(8, 8, 240, 180),
@@ -66,8 +66,8 @@ impl Application for IconApp {
         let first = images.push(black);
         let list = form.add(
             ListView::new()
-                .style(ListViewStyle::LargeIcon)
-                .images(images)
+                .with_style(ListViewStyle::LargeIcon)
+                .with_images(images)
                 .items((0..12).map(|i| ListItem::new(format!("Item {i}")).image(first)))
                 .bounds(8, 8, 240, 260),
         );
@@ -85,7 +85,7 @@ fn set_image_replaces_a_slot_in_place() {
     let white = Image::from_rgba(16, 16, [255, 255, 255, 255].repeat(256)).expect("white");
     assert!(h.ui()[list].set_image(0, white.clone()));
     assert_eq!(
-        h.ui()[list].image_list().and_then(|images| images.get(0)),
+        h.ui()[list].images().and_then(|images| images.get(0)),
         Some(&white)
     );
     assert_eq!(h.ui()[list].len(), 12);

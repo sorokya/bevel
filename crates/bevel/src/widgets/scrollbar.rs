@@ -71,7 +71,7 @@ impl<M: 'static> ScrollBar<M> {
     }
 
     /// Starts the thumb at `position`.
-    pub fn position(mut self, position: i32) -> Self {
+    pub fn with_position(mut self, position: i32) -> Self {
         self.scroll.set_pos(position);
         self
     }
@@ -95,7 +95,7 @@ impl<M: 'static> ScrollBar<M> {
     }
 
     /// The thumb's current position.
-    pub fn get_position(&self) -> i32 {
+    pub fn position(&self) -> i32 {
         self.scroll.pos()
     }
 

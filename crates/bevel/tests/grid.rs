@@ -32,12 +32,12 @@ struct GridApp {
 
 fn columns() -> Vec<GridColumn> {
     vec![
-        GridColumn::new("Name").width(90),
+        GridColumn::new("Name").with_width(90),
         GridColumn::new("Size")
-            .width(60)
-            .alignment(Alignment::Right),
-        GridColumn::new("Kind").width(80),
-        GridColumn::new("Done").width(50).check(),
+            .with_width(60)
+            .with_alignment(Alignment::Right),
+        GridColumn::new("Kind").with_width(80),
+        GridColumn::new("Done").with_width(50).check(),
     ]
 }
 
@@ -62,7 +62,7 @@ impl Application for GridApp {
         let mut form = ui.form().caption("Grid").position(4, 4).size(450, 330);
         let mut grid = Grid::new()
             .bounds(8, 8, 240, 164)
-            .row_height(24)
+            .with_row_height(24)
             .on_select(Msg::Select)
             .on_edit(Msg::Edit)
             .on_header_click(Msg::Header)
@@ -95,7 +95,7 @@ impl Application for GridApp {
         for column in columns() {
             big = big.column(column);
         }
-        big.select(Some((0, 0)));
+        big.set_selected(Some((0, 0)));
         let big = form.add(big);
         GridApp {
             log: Vec::new(),
@@ -126,9 +126,9 @@ fn scroll_grid(
         .caption("Grid scroll test")
         .position(0, 0)
         .size(width + 16, height + 16);
-    let mut grid = Grid::new().bounds(8, 8, width, height).row_height(24);
+    let mut grid = Grid::new().bounds(8, 8, width, height).with_row_height(24);
     for (caption, column_width) in columns {
-        grid = grid.column(GridColumn::new(*caption).width(*column_width));
+        grid = grid.column(GridColumn::new(*caption).with_width(*column_width));
     }
     grid.set_cells((0..2).map(|row| {
         columns
@@ -275,7 +275,7 @@ fn grid_hit_test_and_cell_context_menu() {
 
     // Shift+F10 / Menu key use the caret cell.
     h.focus_widget(grid);
-    h.ui()[grid].select(Some((1, 2)));
+    h.ui()[grid].set_selected(Some((1, 2)));
     h.render();
     h.press_key(Key::F(10), Modifiers::SHIFT);
     let last = h.app().log.last().cloned().expect("a context message");
@@ -305,7 +305,7 @@ fn the_header_clicks_and_resizes() {
         Point::new(r.x + 2 + 22 + 90, r.y + 10),
         Point::new(r.x + 2 + 22 + 120, r.y + 10),
     );
-    assert_eq!(h.ui()[grid].columns()[0].get_width(), 120);
+    assert_eq!(h.ui()[grid].columns()[0].width(), 120);
     assert!(h.app().log.contains(&Msg::Resized(0, 120)));
 }
 
@@ -333,7 +333,7 @@ fn rows_resize_by_dragging_the_fixed_column() {
     let x = r.x + 2 + 10;
     let y = r.y + 2 + 24 + 48;
     h.drag(Point::new(x, y), Point::new(x, y + 10));
-    assert_eq!(h.ui()[grid].get_row_height(1), 34);
+    assert_eq!(h.ui()[grid].row_height(1), 34);
     assert!(h.app().log.is_empty(), "a row drag sends no message");
 }
 
@@ -359,7 +359,7 @@ fn selecting_a_grid_cell_scrolls_it_into_view_immediately() {
     let font = h.ui().font().cloned();
     let metrics = h.ui().theme_metrics();
     let log_before = h.app().log.len();
-    h.ui()[big].select(Some((99_000, 3)));
+    h.ui()[big].set_selected(Some((99_000, 3)));
     assert_eq!(h.ui()[big].caret(), Some((99_000, 3)));
     let local = Point::new(2 + 22 + 10, 2 + 24 + 12);
     let top = h.ui()[big]
@@ -391,9 +391,9 @@ fn grid_select_keeps_horizontal_offset_zero_for_a_partial_last_column() {
     h.render();
     let font = h.ui().font().cloned();
     let metrics = h.ui().theme_metrics();
-    h.ui()[grid].select(Some((0, 0)));
+    h.ui()[grid].set_selected(Some((0, 0)));
     assert_eq!(h.ui()[grid].horizontal_offset(), 0);
-    h.ui()[grid].select(Some((1, 1)));
+    h.ui()[grid].set_selected(Some((1, 1)));
     assert_eq!(
         h.ui()[grid].horizontal_offset(),
         0,
@@ -422,7 +422,7 @@ fn grid_select_scrolls_a_left_cell_back_into_view() {
     h.render();
     let font = h.ui().font().cloned();
     let metrics = h.ui().theme_metrics();
-    h.ui()[grid].select(Some((0, 3)));
+    h.ui()[grid].set_selected(Some((0, 3)));
     assert_eq!(
         h.ui()[grid].horizontal_offset(),
         56,
@@ -434,7 +434,7 @@ fn grid_select_scrolls_a_left_cell_back_into_view() {
         Some((0, 1)),
         "column A is left of the viewport"
     );
-    h.ui()[grid].select(Some((0, 0)));
+    h.ui()[grid].set_selected(Some((0, 0)));
     assert_eq!(h.ui()[grid].horizontal_offset(), 0);
     assert_eq!(
         h.ui()[grid].hit_test(local, font.as_ref(), &metrics),
@@ -451,7 +451,7 @@ fn grid_select_aligns_a_wide_cell_at_its_left_edge() {
     // Partially visible wide cell: leave the offset alone.
     let (partial_form, partial) = scroll_grid(&mut h, 240, 200, &[("A", 100), ("Wide", 300)]);
     h.render();
-    h.ui()[partial].select(Some((0, 1)));
+    h.ui()[partial].set_selected(Some((0, 1)));
     assert_eq!(
         h.ui()[partial].horizontal_offset(),
         0,
@@ -465,7 +465,7 @@ fn grid_select_aligns_a_wide_cell_at_its_left_edge() {
     h.render();
     let font = h.ui().font().cloned();
     let metrics = h.ui().theme_metrics();
-    h.ui()[grid].select(Some((0, 1)));
+    h.ui()[grid].set_selected(Some((0, 1)));
     assert_eq!(
         h.ui()[grid].horizontal_offset(),
         250,
@@ -493,7 +493,7 @@ fn programmatic_changes_are_silent() {
         grid.set_row_height(0, 30);
         grid.set_sort_indicator(Some((1, false)));
         grid.set_insert_row(Some(1));
-        grid.select(Some((1, 1)));
+        grid.set_selected(Some((1, 1)));
     }
     h.render();
     assert!(h.app().log.is_empty());
@@ -512,7 +512,7 @@ fn header_continues_over_the_scrollbar_without_an_empty_stub() {
     let mut grid = Grid::new()
         .bounds(8, 8, 200, 100)
         .indicator(false)
-        .column(GridColumn::new("Name").width(60));
+        .column(GridColumn::new("Name").with_width(60));
     grid.set_cells((0..20).map(|row| vec![format!("Row {row}")]));
     let grid = form.add(grid);
     let image = h.render();
@@ -547,13 +547,13 @@ fn renders_in_every_theme() {
     #[cfg(feature = "theme-xp")]
     {
         h.ui()
-            .set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            .set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
         h.assert_snapshot("grid_xp");
     }
     #[cfg(feature = "theme-vista")]
     {
         h.ui()
-            .set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            .set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
         h.assert_snapshot("grid_vista");
     }
 }
@@ -625,7 +625,7 @@ enum EditorMsg {
     AppEdit(usize, usize, Rect),
     AppEditText(usize, usize, Rect, String),
     Picked(usize),
-    Cancelled,
+    Canceled,
     Reset,
 }
 
@@ -649,20 +649,20 @@ impl Application for EditorApp {
             .size(520, 230);
         let mut grid = Grid::new()
             .bounds(8, 8, 484, 180)
-            .row_height(24)
+            .with_row_height(24)
             .row_select(true)
             .on_select(EditorMsg::Select)
             .on_edit(EditorMsg::Edit)
             .on_app_edit(EditorMsg::AppEdit)
             .on_app_edit_text(EditorMsg::AppEditText);
         let columns = [
-            GridColumn::new("Name").width(140),
-            GridColumn::new("Kind").width(110).app_edit(),
+            GridColumn::new("Name").with_width(140),
+            GridColumn::new("Kind").with_width(110).app_edit(),
             GridColumn::new("Size")
-                .width(55)
-                .alignment(Alignment::Right),
-            GridColumn::new("Done").width(45).check(),
-            GridColumn::new("Type").width(90).combo(["One", "Two"]),
+                .with_width(55)
+                .with_alignment(Alignment::Right),
+            GridColumn::new("Done").with_width(45).check(),
+            GridColumn::new("Type").with_width(90).combo(["One", "Two"]),
         ];
         for column in columns {
             grid = grid.column(column);
@@ -683,7 +683,7 @@ impl Application for EditorApp {
                 .visible_rows(4)
                 .width(220)
                 .on_pick(EditorMsg::Picked)
-                .on_cancel(EditorMsg::Cancelled),
+                .on_cancel(EditorMsg::Canceled),
         );
         let form = form.id();
         let colors = [
@@ -731,7 +731,7 @@ impl Application for EditorApp {
             }
             EditorMsg::Select(..)
             | EditorMsg::Edit(..)
-            | EditorMsg::Cancelled
+            | EditorMsg::Canceled
             | EditorMsg::Reset => {}
         }
     }
@@ -772,7 +772,7 @@ fn reset_editor(h: &mut Harness<EditorApp>, cell: (usize, usize)) {
     let grid = h.app().grid;
     h.send(EditorMsg::Reset);
     h.focus_widget(grid);
-    h.ui()[grid].select(Some(cell));
+    h.ui()[grid].set_selected(Some(cell));
     h.render();
 }
 
@@ -844,7 +844,7 @@ fn built_in_editors_still_work_in_other_columns() {
     h.focus_widget(grid);
 
     // The text column keeps its embedded editor.
-    h.ui()[grid].select(Some((0, 2)));
+    h.ui()[grid].set_selected(Some((0, 2)));
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.ui()[grid].editing(), Some((0, 2)));
     h.type_text("42");
@@ -854,13 +854,13 @@ fn built_in_editors_still_work_in_other_columns() {
     assert!(h.app().log.contains(&EditorMsg::Edit(0, 2, "42".into())));
 
     // The check column toggles.
-    h.ui()[grid].select(Some((0, 3)));
+    h.ui()[grid].set_selected(Some((0, 3)));
     h.press_key(Key::Space, Modifiers::NONE);
     assert_eq!(h.ui()[grid].cell(0, 3), "False");
     assert!(h.app().log.contains(&EditorMsg::Edit(0, 3, "False".into())));
 
     // The combo column still opens its menu list on Alt+Down.
-    h.ui()[grid].select(Some((0, 4)));
+    h.ui()[grid].set_selected(Some((0, 4)));
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.ui()[grid].editing(), Some((0, 4)));
     h.press_key(Key::Down, Modifiers::ALT);
@@ -874,7 +874,7 @@ fn app_editor_pick_list_picks_a_value_into_the_cell() {
     let grid = h.app().grid;
     let pick = h.app().pick;
     h.focus_widget(grid);
-    h.ui()[grid].select(Some((1, 1)));
+    h.ui()[grid].set_selected(Some((1, 1)));
     h.press_key(Key::F(2), Modifiers::NONE);
     assert!(h.ui()[pick].is_open());
     assert!(matches!(
@@ -895,19 +895,19 @@ fn grid_images_and_app_editor_render_in_every_theme() {
     let mut h = editor_harness();
     let grid = h.app().grid;
     h.focus_widget(grid);
-    h.ui()[grid].select(Some((1, 1)));
+    h.ui()[grid].set_selected(Some((1, 1)));
     h.ui().set_scheme(Scheme::windows_classic());
     h.assert_snapshot("grid_images_classic");
     #[cfg(feature = "theme-xp")]
     {
         h.ui()
-            .set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            .set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
         h.assert_snapshot("grid_images_xp");
     }
     #[cfg(feature = "theme-vista")]
     {
         h.ui()
-            .set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            .set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
         h.assert_snapshot("grid_images_vista");
     }
 }

@@ -169,34 +169,34 @@ impl CpuWindow {
             .window_background(true)
             .word_wrap(false)
             .mark_margin(18)
-            .scroll_bars(ScrollBars::Both)
-            .tab_stops(8);
+            .with_scroll_bars(ScrollBars::Both)
+            .with_tab_stops(8);
         let registers = Memo::new("")
             .align(Align::Left)
             .bounds(0, 0, 200, 0)
             .read_only(true)
             .window_background(true)
             .word_wrap(false)
-            .scroll_bars(ScrollBars::Vertical);
+            .with_scroll_bars(ScrollBars::Vertical);
         let flags = Memo::new("")
             .align(Align::Client)
             .read_only(true)
             .window_background(true)
             .word_wrap(false)
-            .scroll_bars(ScrollBars::Vertical);
+            .with_scroll_bars(ScrollBars::Vertical);
         let memory = Memo::new("")
             .align(Align::Left)
             .bounds(0, 0, 540, 0)
             .read_only(true)
             .window_background(true)
             .word_wrap(false)
-            .scroll_bars(ScrollBars::Both);
+            .with_scroll_bars(ScrollBars::Both);
         let stack = Memo::new("")
             .align(Align::Client)
             .read_only(true)
             .window_background(true)
             .word_wrap(false)
-            .scroll_bars(ScrollBars::Both);
+            .with_scroll_bars(ScrollBars::Both);
 
         let register_paint = paint.clone();
         let registers = registers.highlighter(move |line, spans| {
@@ -388,7 +388,7 @@ impl CpuWindow {
         } else if ui[self.disassembly].selection() != (start, end) {
             // CB5 draws a non-breakpoint current instruction as a selected row: navy with
             // white text, plus the green arrow in the gutter.
-            ui[self.disassembly].select(start, end);
+            ui[self.disassembly].set_selection(start, end);
         }
     }
 
@@ -696,7 +696,7 @@ impl CpuWindow {
         let text = ui[self.disassembly].text().to_owned();
         let start = line_start(&text, line);
         let end = line_end(&text, line);
-        ui[self.disassembly].select(start, end);
+        ui[self.disassembly].set_selection(start, end);
     }
 }
 

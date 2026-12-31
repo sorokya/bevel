@@ -10,7 +10,7 @@
 //! ```
 //!
 //! The `not(any(feature = "theme-xp", feature = "theme-vista"))` test below only compiles in
-//! a Classic-only build. Its presence is the proof that `Theme::xp`/`Theme::vista` and the
+//! a Classic-only build. Its presence is the proof that `Theme::try_xp`/`Theme::try_vista` and the
 //! embedded data are absent: the build would not compile if a constructor or `include_theme!`
 //! were unconditional.
 
@@ -21,7 +21,7 @@ use bevel::Theme;
 #[cfg(feature = "theme-xp")]
 #[test]
 fn xp_theme_has_an_atlas_parts_and_all_three_schemes() {
-    let theme = Theme::xp().expect("the embedded XP theme loads");
+    let theme = Theme::try_xp().expect("the embedded XP theme loads");
     assert_eq!(theme.name(), "XP Luna");
     assert_eq!(theme.schemes().count(), 4);
     assert_eq!(theme.default_scheme().name, "Luna Blue");
@@ -51,11 +51,11 @@ fn time_xp_theme_load() {
     let mut best = Duration::MAX;
     for _ in 0..5 {
         let start = Instant::now();
-        let theme = Theme::xp().expect("the embedded XP theme loads");
+        let theme = Theme::try_xp().expect("the embedded XP theme loads");
         best = best.min(start.elapsed());
         std::hint::black_box(theme);
     }
-    println!("Theme::xp() load, best of 5: {best:?}");
+    println!("Theme::try_xp() load, best of 5: {best:?}");
 }
 
 #[cfg(not(any(feature = "theme-xp", feature = "theme-vista")))]
@@ -72,7 +72,7 @@ fn classic_only_build_has_no_data_theme() {
 #[cfg(feature = "theme-vista")]
 #[test]
 fn vista_theme_has_aero_basic_aero_dark_and_the_vista_parts() {
-    let theme = Theme::vista().expect("the embedded Vista theme loads");
+    let theme = Theme::try_vista().expect("the embedded Vista theme loads");
     assert_eq!(theme.name(), "Vista Aero Basic");
     assert_eq!(theme.schemes().count(), 2);
     assert_eq!(theme.default_scheme().name, "Aero Basic");
@@ -111,8 +111,8 @@ const VISTA_FALLBACKS: &[&str] = &[
 #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
 #[test]
 fn every_xp_part_has_a_vista_counterpart() {
-    let xp = Theme::xp().expect("the embedded XP theme loads");
-    let vista = Theme::vista().expect("the embedded Vista theme loads");
+    let xp = Theme::try_xp().expect("the embedded XP theme loads");
+    let vista = Theme::try_vista().expect("the embedded Vista theme loads");
     let mut missing = Vec::new();
     for part in xp.parts() {
         let name = part.name();

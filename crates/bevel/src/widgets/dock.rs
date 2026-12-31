@@ -31,7 +31,7 @@ use crate::{
     },
 };
 
-/// Which edge of the dock host a panel docks to. `Centre` makes it a document; `Tabbed`
+/// Which edge of the dock host a panel docks to. `Center` makes it a document; `Tabbed`
 /// joins the target panel's group; `Float` makes it a floating tool window.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DockSide {
@@ -45,7 +45,8 @@ pub enum DockSide {
     /// The bottom tool zone.
     Bottom,
     /// The central document area.
-    Centre,
+    #[serde(rename = "Centre")]
+    Center,
     /// Join the target panel's tabbed group.
     Tabbed,
     /// Float as its own tool window.
@@ -410,19 +411,20 @@ impl DockPanel {
     }
 
     /// Marks the document modified. The host shows the host's [`DirtyMarker`] style in the
-    /// tab; an app usually also calls [`Ui::set_panel_dirty`](crate::Ui::set_panel_dirty).
+    /// tab; an app usually also calls [`Ui::set_dirty`](crate::Ui::set_dirty).
     pub fn dirty(mut self, dirty: bool) -> Self {
         self.dirty = dirty;
         self
     }
 
     /// The panel's caption or tab text.
-    pub fn title(&self) -> &str {
+    #[doc(alias = "title")]
+    pub fn caption(&self) -> &str {
         &self.title
     }
 
     /// Sets the tooltip shown when the pointer rests on the panel's tab or caption.
-    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+    pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
         self.hint = hint.into();
         self
     }
@@ -433,7 +435,7 @@ impl DockPanel {
     }
 
     /// The panel's optional tab/caption tooltip.
-    pub fn hint_text(&self) -> &str {
+    pub fn hint(&self) -> &str {
         &self.hint
     }
 
@@ -462,11 +464,12 @@ impl DockPanel {
     }
 
     /// Sets the caption or tab text, silently. The host's tab, tool caption, auto-hide
-    /// label and floating window title follow on the next UI sync; [`Ui::set_panel_title`]
+    /// label and floating window title follow on the next UI sync; [`Ui::set_panel_caption`]
     /// updates them immediately.
     ///
-    /// [`Ui::set_panel_title`]: crate::Ui::set_panel_title
-    pub fn set_title(&mut self, title: impl Into<String>) {
+    /// [`Ui::set_panel_caption`]: crate::Ui::set_panel_caption
+    #[doc(alias = "title")]
+    pub fn set_caption(&mut self, title: impl Into<String>) {
         let title = title.into();
         if self.title != title {
             self.title = title;
@@ -573,7 +576,7 @@ fn paint_close_glyph(cx: &mut PaintCx<'_>, rect: Rect, color: Color) {
 
 /// A sideways pushpin: pointing down when pinned, left when unpinned (VS2002's pin).
 fn paint_pin_glyph(cx: &mut PaintCx<'_>, rect: Rect, color: Color, pinned: bool) {
-    let centre = Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    let center = Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2);
     let mut pixel = |x: i32, y: i32, width: i32, height: i32| {
         let r = Rect::new(x, y, width, height);
         if rect.contains(Point::new(x, y)) {
@@ -582,16 +585,16 @@ fn paint_pin_glyph(cx: &mut PaintCx<'_>, rect: Rect, color: Color, pinned: bool)
     };
     if pinned {
         // Head at the top, a short body and a needle pointing down.
-        pixel(centre.x - 3, centre.y - 5, 7, 2);
-        pixel(centre.x - 1, centre.y - 3, 3, 4);
-        pixel(centre.x - 2, centre.y, 5, 1);
-        pixel(centre.x, centre.y + 1, 1, 4);
+        pixel(center.x - 3, center.y - 5, 7, 2);
+        pixel(center.x - 1, center.y - 3, 3, 4);
+        pixel(center.x - 2, center.y, 5, 1);
+        pixel(center.x, center.y + 1, 1, 4);
     } else {
         // Head at the right, a short body and a needle pointing left.
-        pixel(centre.x + 2, centre.y - 3, 2, 7);
-        pixel(centre.x - 1, centre.y - 1, 4, 3);
-        pixel(centre.x - 1, centre.y - 2, 1, 5);
-        pixel(centre.x - 5, centre.y, 4, 1);
+        pixel(center.x + 2, center.y - 3, 2, 7);
+        pixel(center.x - 1, center.y - 1, 4, 3);
+        pixel(center.x - 1, center.y - 2, 1, 5);
+        pixel(center.x - 5, center.y, 4, 1);
     }
 }
 
@@ -847,7 +850,7 @@ struct Geometry {
     splitters: [Rect; 4],
     /// The auto-hide tab strip on each edge, if that edge has auto-hidden panes.
     auto_strips: [Rect; 4],
-    centre: Rect,
+    center: Rect,
     /// The left and right side-by-side document groups.
     doc_groups: [DocGroupGeometry; 2],
     /// The splitter between the two document groups when split.
@@ -1258,8 +1261,10 @@ impl DockLayout {
     }
 
     /// Reads a layout written by [`save`](Self::save). Errors name the problem.
-    pub fn load(text: &str) -> Result<Self, String> {
-        ron::from_str(text).map_err(|error| format!("dock layout: {error}"))
+    pub fn load(text: &str) -> Result<Self, crate::Error> {
+        ron::from_str(text).map_err(|error| {
+            crate::Error::new(crate::ErrorKind::Layout, format!("dock layout: {error}"))
+        })
     }
 }
 
@@ -1469,9 +1474,18 @@ impl<M: 'static> DockHost<M> {
         self
     }
 
-    /// Sends a message when a user action changed the arrangement (drop, splitter, close,
+    /// Sends `message` when a user action changed the arrangement (drop, splitter, close,
     /// pin), for the app to persist.
-    pub fn on_layout_changed(mut self, message: impl Fn() -> M + 'static) -> Self {
+    pub fn on_layout_changed(mut self, message: M) -> Self
+    where
+        M: Clone + 'static,
+    {
+        self.on_layout_changed = Some(Box::new(move || message.clone()));
+        self
+    }
+
+    /// Sends the message `message()` computes when a user action changed the arrangement.
+    pub fn on_layout_changed_with(mut self, message: impl Fn() -> M + 'static) -> Self {
         self.on_layout_changed = Some(Box::new(message));
         self
     }
@@ -1500,7 +1514,7 @@ impl<M: 'static> DockHost<M> {
 
     /// How modified documents are marked: no marker (C++Builder 5) or a " *" suffix
     /// (VS2002). Off by default; Bevel Workbench turns the star on.
-    pub fn dirty_marker(mut self, marker: DirtyMarker) -> Self {
+    pub fn with_dirty_marker(mut self, marker: DirtyMarker) -> Self {
         self.dirty_marker = marker;
         self
     }
@@ -1527,7 +1541,7 @@ impl<M: 'static> DockHost<M> {
     }
 
     /// The host's dirty marker style.
-    pub fn dirty_marker_style(&self) -> DirtyMarker {
+    pub fn dirty_marker(&self) -> DirtyMarker {
         self.dirty_marker
     }
 
@@ -1648,7 +1662,7 @@ impl<M: 'static> DockHost<M> {
 
     /// Updates a panel's title in the host's entries (its tool caption, tabs, auto-hide
     /// label and document captions all read it). Silent.
-    pub(crate) fn set_panel_title(&mut self, panel: WidgetId, title: String) {
+    pub(crate) fn set_panel_caption(&mut self, panel: WidgetId, title: String) {
         if let Some(entry) = self.entry_mut(panel) {
             entry.title = title;
         }
@@ -1745,7 +1759,7 @@ impl<M: 'static> DockHost<M> {
             tab_pinned,
             badge,
         } = spec;
-        let document = document || side == DockSide::Centre;
+        let document = document || side == DockSide::Center;
         self.doc_cycle = None;
         let tab_pinned = tab_pinned && document;
         let preview = preview && !tab_pinned;
@@ -1762,8 +1776,8 @@ impl<M: 'static> DockHost<M> {
             id,
             panel_id,
             title,
-            side: if document { DockSide::Centre } else { side },
-            return_side: if document { DockSide::Centre } else { side },
+            side: if document { DockSide::Center } else { side },
+            return_side: if document { DockSide::Center } else { side },
             document,
             closed: false,
             closable,
@@ -1820,7 +1834,7 @@ impl<M: 'static> DockHost<M> {
         let Some(saved) = self.take_pending_panel(panel) else {
             return;
         };
-        let document = saved.document || saved.side == DockSide::Centre;
+        let document = saved.document || saved.side == DockSide::Center;
         self.remove_from_groups(panel);
         let mapped_group = saved.side.zone().and_then(|zone| {
             self.pending_group_map[zone]
@@ -1842,8 +1856,8 @@ impl<M: 'static> DockHost<M> {
             };
             entry.closed = saved.closed;
             entry.document = true;
-            entry.side = DockSide::Centre;
-            entry.return_side = DockSide::Centre;
+            entry.side = DockSide::Center;
+            entry.return_side = DockSide::Center;
             entry.return_group = group_index;
             entry.auto_hidden = false;
             entry.floating = None;
@@ -2018,7 +2032,7 @@ impl<M: 'static> DockHost<M> {
                 if let Some(entry) = self.entry(*id) {
                     panels.push(DockPanelLayout {
                         id: entry.panel_id.clone(),
-                        side: DockSide::Centre,
+                        side: DockSide::Center,
                         document: true,
                         closed: false,
                         active: group.active == Some(*id),
@@ -2038,7 +2052,7 @@ impl<M: 'static> DockHost<M> {
         if !self.state.doc_groups[1].docs.is_empty() || has_pending_secondary {
             for group in 0..2 {
                 groups.push(DockGroupLayout {
-                    side: DockSide::Centre,
+                    side: DockSide::Center,
                     group: group as u32,
                     weight: self.state.doc_groups[group].weight.max(1),
                     active: self.state.active_doc_group == group,
@@ -2155,7 +2169,7 @@ impl<M: 'static> DockHost<M> {
                 pending_panels.push(saved.clone());
                 continue;
             };
-            let document = saved.document || saved.side == DockSide::Centre;
+            let document = saved.document || saved.side == DockSide::Center;
             if !document && (saved.side == DockSide::Float || saved.floating.is_some()) {
                 // A floating tool window: it lives in its own form, not in a zone.
                 let entry = &mut self.state.entries[index];
@@ -2228,7 +2242,7 @@ impl<M: 'static> DockHost<M> {
             self.sort_group_pinned(group);
         }
         for saved in &layout.groups {
-            if saved.side == DockSide::Centre {
+            if saved.side == DockSide::Center {
                 let group = saved.group as usize;
                 if group < 2 {
                     self.state.doc_groups[group].weight = saved.weight.max(1);
@@ -2290,7 +2304,7 @@ impl<M: 'static> DockHost<M> {
                 pending_panels.push(saved.clone());
                 continue;
             };
-            let document = saved.document || saved.side == DockSide::Centre;
+            let document = saved.document || saved.side == DockSide::Center;
             let entry = &mut self.state.entries[index];
             entry.closed = true;
             entry.document = document;
@@ -2477,7 +2491,7 @@ impl<M: 'static> DockHost<M> {
                 }
                 None => self.place(panel, entry.return_side, entry.document),
             },
-            DockSide::Centre => self.place(panel, DockSide::Centre, true),
+            DockSide::Center => self.place(panel, DockSide::Center, true),
             DockSide::Float => {}
             side => self.place(panel, side, false),
         }
@@ -2747,7 +2761,7 @@ impl<M: 'static> DockHost<M> {
     }
 
     /// The display title the host draws for a panel (without the dirty marker).
-    pub fn panel_title(&self, panel: &str) -> Option<&str> {
+    pub fn panel_caption(&self, panel: &str) -> Option<&str> {
         self.state
             .entries
             .iter()
@@ -3251,7 +3265,7 @@ impl<M: 'static> DockHost<M> {
             .and_then(|entry| entry.badge.as_ref())
     }
 
-    /// Marks a document modified (silent). [`Ui::set_panel_dirty`](crate::Ui::set_panel_dirty)
+    /// Marks a document modified (silent). [`Ui::set_dirty`](crate::Ui::set_dirty)
     /// also updates the panel widget.
     pub(crate) fn set_panel_dirty(&mut self, panel: WidgetId, dirty: bool) {
         if let Some(entry) = self.entry_mut(panel) {
@@ -3738,8 +3752,8 @@ impl<M: 'static> DockHost<M> {
             for (order, id) in self.state.doc_groups[group].docs.iter().enumerate() {
                 if let Some(entry) = self.state.entries.iter_mut().find(|entry| entry.id == *id) {
                     entry.order = order as u32;
-                    entry.side = DockSide::Centre;
-                    entry.return_side = DockSide::Centre;
+                    entry.side = DockSide::Center;
+                    entry.return_side = DockSide::Center;
                     entry.return_group = group;
                     entry.document = true;
                 }
@@ -3802,7 +3816,7 @@ impl<M: 'static> DockHost<M> {
             };
             if let Some(entry) = self.entry_mut(panel) {
                 entry.return_group = group;
-                entry.return_side = DockSide::Centre;
+                entry.return_side = DockSide::Center;
             }
             self.state.doc_groups[group].docs.retain(|id| *id != panel);
             if was_group_active {
@@ -3886,8 +3900,8 @@ impl<M: 'static> DockHost<M> {
         if let Some(entry) = self.entry_mut(panel) {
             entry.closed = false;
             entry.document = true;
-            entry.side = DockSide::Centre;
-            entry.return_side = DockSide::Centre;
+            entry.side = DockSide::Center;
+            entry.return_side = DockSide::Center;
             entry.return_group = target;
             entry.auto_hidden = false;
             entry.floating = None;
@@ -4209,7 +4223,7 @@ impl<M: 'static> DockHost<M> {
             }
             geometry.groups[zone] = group_geometry;
         }
-        geometry.centre = rem;
+        geometry.center = rem;
         if self.state.doc_count() == 0 {
             geometry.doc_groups[0] = DocGroupGeometry {
                 rect: rem,
@@ -4766,7 +4780,7 @@ impl<M: 'static> DockHost<M> {
             }
         }
         // Outside the host: no target (the pane floats where it was released).
-        if !geometry.centre.contains(point) {
+        if !geometry.center.contains(point) {
             return None;
         }
         // A split document area: each side-by-side group takes document drops.
@@ -4786,20 +4800,20 @@ impl<M: 'static> DockHost<M> {
             return None;
         }
         // The document area: its middle makes a document tab, its edges dock to an edge zone.
-        let centre = Rect::new(
-            geometry.centre.x + geometry.centre.width / 4,
-            geometry.centre.y + geometry.centre.height / 4,
-            (geometry.centre.width / 2).max(1),
-            (geometry.centre.height / 2).max(1),
+        let center = Rect::new(
+            geometry.center.x + geometry.center.width / 4,
+            geometry.center.y + geometry.center.height / 4,
+            (geometry.center.width / 2).max(1),
+            (geometry.center.height / 2).max(1),
         );
-        if centre.contains(point) {
+        if center.contains(point) {
             return Some((DockDrop::DocumentGroup(0), geometry.doc_groups[0].content));
         }
-        let side = if point.x < centre.x {
+        let side = if point.x < center.x {
             DockSide::Left
-        } else if point.x >= centre.right() {
+        } else if point.x >= center.right() {
             DockSide::Right
-        } else if point.y < centre.y {
+        } else if point.y < center.y {
             DockSide::Top
         } else {
             DockSide::Bottom
@@ -4808,28 +4822,28 @@ impl<M: 'static> DockHost<M> {
             Some(zone) if self.members(zone) > 0 => geometry.zones[zone],
             Some(zone) => match zone {
                 0 => Rect::new(
-                    geometry.centre.x,
-                    geometry.centre.y,
-                    geometry.centre.width / 4,
-                    geometry.centre.height,
+                    geometry.center.x,
+                    geometry.center.y,
+                    geometry.center.width / 4,
+                    geometry.center.height,
                 ),
                 1 => Rect::new(
-                    geometry.centre.right() - geometry.centre.width / 4,
-                    geometry.centre.y,
-                    geometry.centre.width / 4,
-                    geometry.centre.height,
+                    geometry.center.right() - geometry.center.width / 4,
+                    geometry.center.y,
+                    geometry.center.width / 4,
+                    geometry.center.height,
                 ),
                 2 => Rect::new(
-                    geometry.centre.x,
-                    geometry.centre.y,
-                    geometry.centre.width,
-                    geometry.centre.height / 4,
+                    geometry.center.x,
+                    geometry.center.y,
+                    geometry.center.width,
+                    geometry.center.height / 4,
                 ),
                 _ => Rect::new(
-                    geometry.centre.x,
-                    geometry.centre.bottom() - geometry.centre.height / 4,
-                    geometry.centre.width,
-                    geometry.centre.height / 4,
+                    geometry.center.x,
+                    geometry.center.bottom() - geometry.center.height / 4,
+                    geometry.center.width,
+                    geometry.center.height / 4,
                 ),
             },
             None => geometry.doc_groups[0].content,
@@ -5575,7 +5589,7 @@ fn initial_layout(state: &DockState, active_group: Option<GroupId>) -> DockLayou
             if let Some(entry) = state.entries.iter().find(|entry| entry.id == *id) {
                 panels.push(DockPanelLayout {
                     id: entry.panel_id.clone(),
-                    side: DockSide::Centre,
+                    side: DockSide::Center,
                     document: true,
                     closed: false,
                     active: group.active == Some(*id),
@@ -5591,7 +5605,7 @@ fn initial_layout(state: &DockState, active_group: Option<GroupId>) -> DockLayou
     if !state.doc_groups[1].docs.is_empty() {
         for group in 0..2 {
             groups.push(DockGroupLayout {
-                side: DockSide::Centre,
+                side: DockSide::Center,
                 group: group as u32,
                 weight: state.doc_groups[group].weight.max(1),
                 active: state.active_doc_group == group,
@@ -5822,7 +5836,7 @@ impl<M: 'static> WidgetImpl<M> for DockHost<M> {
         let geometry = self.geometry(rect.size(), &self.metrics);
         if self.state.doc_count() == 0 {
             cx.list()
-                .fill_rect(geometry.centre.translate(offset), scheme.app_workspace);
+                .fill_rect(geometry.center.translate(offset), scheme.app_workspace);
         }
         for (zone, splitter) in geometry.splitters.iter().enumerate() {
             if splitter.is_empty() {
@@ -6919,7 +6933,7 @@ mod tests {
             groups: Vec::new(),
         };
         let text = layout.save();
-        assert_eq!(DockLayout::load(&text), Ok(layout));
+        assert_eq!(DockLayout::load(&text).expect("the RON loads"), layout);
     }
 
     #[test]
@@ -6928,7 +6942,8 @@ mod tests {
             "(panels: [], sizes: (left: 1, right: 2, top: 3, bottom: 4, extra: 5))",
         )
         .unwrap_err();
-        assert!(error.contains("dock layout"));
+        assert!(error.to_string().contains("dock layout"));
+        assert_eq!(error.kind(), crate::ErrorKind::Layout);
     }
 
     #[test]

@@ -691,7 +691,7 @@ mod tests {
 
         fn init(ui: &mut Ui<()>) -> Self {
             ui.set_theme(theme());
-            let mut form = ui.form().caption("Parts").position(4, 4).size(100, 100);
+            let mut form = ui.form().caption("").position(4, 4).size(100, 100);
             form.add(PartView::new(Rect::new(10, 10, 70, 60)));
             Parts
         }
@@ -730,7 +730,7 @@ mod tests {
 
     #[test]
     fn nine_slice_parts_render_at_two_times() {
-        let mut harness = Harness::<Parts>::with_scale(100, 100, 2).expect("a GPU adapter");
+        let mut harness = Harness::<Parts>::scaled(100, 100, 2).expect("a GPU adapter");
         let image = harness.render();
         let view = harness
             .find::<PartView>("")
@@ -941,7 +941,7 @@ mod xp_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            let theme = Theme::xp().expect("the embedded XP theme loads");
+            let theme = Theme::try_xp().expect("the embedded XP theme loads");
             let items = sheet_items(&theme);
             ui.set_theme(theme);
             let mut form = ui
@@ -962,7 +962,7 @@ mod xp_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "Window.Caption.Active", Rect::new(0, 0, 600, 30)),
@@ -1000,7 +1000,7 @@ mod xp_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![add(
                 origin,
@@ -1025,7 +1025,7 @@ mod xp_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(
@@ -1062,7 +1062,7 @@ mod xp_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "Window.Frame.Resizable", Rect::new(0, 0, 600, 404)),
@@ -1101,7 +1101,7 @@ mod xp_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(
@@ -1148,7 +1148,7 @@ mod xp_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "Tab.TabItemFirst.Normal", Rect::new(0, 0, 24, 21)),
@@ -1176,7 +1176,7 @@ mod xp_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "ComboBox.Field.Normal", Rect::new(0, 0, 120, 22)),
@@ -1216,7 +1216,7 @@ mod xp_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             let origin = Point::new(8, 40);
             let mut items = vec![add(
                 origin,
@@ -1248,7 +1248,7 @@ mod xp_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "Menu.Bar.Normal", Rect::new(0, 0, 300, 19)),
@@ -1274,7 +1274,7 @@ mod xp_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "Header.Item.Normal", Rect::new(0, 0, 80, 18)),
@@ -1301,7 +1301,7 @@ mod xp_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+            ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "TreeView.Field.Normal", Rect::new(0, 0, 200, 56)),
@@ -1340,7 +1340,7 @@ mod xp_review {
         static SCHEMES: OnceLock<Vec<crate::theme::classic::Scheme>> = OnceLock::new();
         SCHEMES
             .get_or_init(|| {
-                Theme::xp()
+                Theme::try_xp()
                     .expect("the embedded XP theme loads")
                     .schemes()
                     .cloned()
@@ -1366,13 +1366,13 @@ mod xp_review {
         }
 
         // A 2× sheet for the default scheme proves the nearest-neighbor path.
-        let mut harness = Harness::<SheetApp>::with_scale(960, 600, 2).expect("a GPU adapter");
+        let mut harness = Harness::<SheetApp>::scaled(960, 600, 2).expect("a GPU adapter");
         save(&mut harness, "xp-blue-sheet-2x");
 
         let mut harness = Harness::<CaptionApp>::new(620, 120).expect("a GPU adapter");
         save(&mut harness, "xp-blue-caption-mock");
 
-        let mut harness = Harness::<CaptionApp>::with_scale(620, 120, 2).expect("a GPU adapter");
+        let mut harness = Harness::<CaptionApp>::scaled(620, 120, 2).expect("a GPU adapter");
         save(&mut harness, "xp-blue-caption-mock-2x");
 
         let mut harness = Harness::<InactiveCaptionApp>::new(620, 120).expect("a GPU adapter");
@@ -1419,7 +1419,7 @@ mod xp_fidelity {
     use crate::{
         app::{Application, Ui},
         frame::BorderStyle,
-        platform::headless::Image as Rendered,
+        platform::headless::Screenshot as Rendered,
         testing::Harness,
         widget::{Accessible, Base, Role, Widget, sealed::WidgetImpl},
     };
@@ -1497,7 +1497,7 @@ mod xp_fidelity {
         type Message = ();
         fn init(ui: &mut Ui<()>) -> Self {
             use_xp_fonts(ui);
-            ui.set_theme(Theme::xp().expect("XP theme"));
+            ui.set_theme(Theme::try_xp().expect("XP theme"));
             let scheme = themed_scheme(ui.theme().expect("theme"));
             ui.set_scheme(scheme);
             let menu = crate::Menu::new()
@@ -1539,7 +1539,7 @@ mod xp_fidelity {
         type Message = ();
         fn init(ui: &mut Ui<()>) -> Self {
             use_xp_fonts(ui);
-            ui.set_theme(Theme::xp().expect("XP theme"));
+            ui.set_theme(Theme::try_xp().expect("XP theme"));
             let scheme = themed_scheme(ui.theme().expect("theme"));
             ui.set_scheme(scheme);
             ui.form()
@@ -1563,7 +1563,7 @@ mod xp_fidelity {
         type Message = ();
         fn init(ui: &mut Ui<()>) -> Self {
             use_xp_fonts(ui);
-            ui.set_theme(Theme::xp().expect("XP theme"));
+            ui.set_theme(Theme::try_xp().expect("XP theme"));
             let scheme = themed_scheme(ui.theme().expect("theme"));
             ui.set_scheme(scheme);
             let mut form = ui
@@ -1618,7 +1618,7 @@ mod xp_fidelity {
     impl Application for ControlSheet {
         type Message = ();
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::xp().expect("XP theme"));
+            ui.set_theme(Theme::try_xp().expect("XP theme"));
             let scheme = themed_scheme(ui.theme().expect("theme"));
             ui.set_scheme(scheme);
             let o = Point::new(0, 0);
@@ -2181,7 +2181,7 @@ mod vista_fidelity {
     use crate::{
         app::{Application, Ui},
         frame::BorderStyle,
-        platform::headless::Image as Rendered,
+        platform::headless::Screenshot as Rendered,
         testing::Harness,
         widget::{Accessible, Base, Role, Widget, sealed::WidgetImpl},
     };
@@ -2262,7 +2262,7 @@ mod vista_fidelity {
         type Message = ();
         fn init(ui: &mut Ui<()>) -> Self {
             use_vista_font(ui);
-            ui.set_theme(Theme::vista().expect("Vista theme"));
+            ui.set_theme(Theme::try_vista().expect("Vista theme"));
             let scheme = themed_scheme(ui.theme().expect("theme"), 0xe8);
             ui.set_scheme(scheme);
             ui.form().caption("").position(0, 0).size(744, 530).id();
@@ -2278,7 +2278,7 @@ mod vista_fidelity {
         type Message = ();
         fn init(ui: &mut Ui<()>) -> Self {
             use_vista_font(ui);
-            ui.set_theme(Theme::vista().expect("Vista theme"));
+            ui.set_theme(Theme::try_vista().expect("Vista theme"));
             let scheme = themed_scheme(ui.theme().expect("theme"), 0xf0);
             ui.set_scheme(scheme);
             ui.form()
@@ -2305,7 +2305,7 @@ mod vista_fidelity {
     impl Application for ButtonSheet {
         type Message = ();
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("Vista theme"));
+            ui.set_theme(Theme::try_vista().expect("Vista theme"));
             let scheme = themed_scheme(ui.theme().expect("theme"), 0xf0);
             ui.set_scheme(scheme);
             let o = Point::new(0, 0);
@@ -2326,7 +2326,7 @@ mod vista_fidelity {
     impl Application for CheckSheet {
         type Message = ();
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("Vista theme"));
+            ui.set_theme(Theme::try_vista().expect("Vista theme"));
             let scheme = themed_scheme(ui.theme().expect("theme"), 0xff);
             ui.set_scheme(scheme);
             let items = vec![add(
@@ -2347,7 +2347,7 @@ mod vista_fidelity {
     impl Application for ScrollSheet {
         type Message = ();
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("Vista theme"));
+            ui.set_theme(Theme::try_vista().expect("Vista theme"));
             let scheme = themed_scheme(ui.theme().expect("theme"), 0xfc);
             ui.set_scheme(scheme);
             let o = Point::new(0, 0);
@@ -2370,7 +2370,7 @@ mod vista_fidelity {
     impl Application for ExplorerParts {
         type Message = ();
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("Vista theme"));
+            ui.set_theme(Theme::try_vista().expect("Vista theme"));
             let scheme = themed_scheme(ui.theme().expect("theme"), 0xfc);
             ui.set_scheme(scheme);
             let o = Point::new(0, 0);
@@ -2895,7 +2895,7 @@ mod vista_review {
     use super::*;
     use crate::{
         app::{Application, Ui},
-        platform::headless::Image as Rendered,
+        platform::headless::Screenshot as Rendered,
         testing::Harness,
         widget::{Accessible, Base, Role, Widget, sealed::WidgetImpl},
     };
@@ -2990,7 +2990,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            let theme = Theme::vista().expect("the embedded Vista theme loads");
+            let theme = Theme::try_vista().expect("the embedded Vista theme loads");
             let items = sheet_items(&theme);
             ui.set_theme(theme);
             let mut form = ui
@@ -3011,7 +3011,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "Window.Caption.Active", Rect::new(0, 0, 600, 28)),
@@ -3049,7 +3049,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![add(
                 origin,
@@ -3074,7 +3074,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(
@@ -3106,7 +3106,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "Window.Frame.Resizable", Rect::new(0, 0, 600, 404)),
@@ -3145,7 +3145,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "Button.PushButton.Normal", Rect::new(0, 0, 48, 21)),
@@ -3189,7 +3189,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(
@@ -3231,7 +3231,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(
@@ -3278,7 +3278,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "Tab.TabItemFirst.Normal", Rect::new(0, 0, 24, 19)),
@@ -3306,7 +3306,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "ComboBox.Field.Normal", Rect::new(0, 0, 120, 22)),
@@ -3346,7 +3346,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let mut items = vec![add(
                 origin,
@@ -3378,7 +3378,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "Menu.Bar.Normal", Rect::new(0, 0, 300, 19)),
@@ -3404,7 +3404,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "Header.Item.Normal", Rect::new(0, 0, 80, 22)),
@@ -3431,7 +3431,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let origin = Point::new(8, 40);
             let items = vec![
                 add(origin, "TreeView.Field.Normal", Rect::new(0, 0, 200, 60)),
@@ -3457,7 +3457,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let o = Point::new(8, 50);
             let items = vec![
                 Item {
@@ -3500,7 +3500,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let o = Point::new(8, 50);
             let items = vec![
                 Item {
@@ -3530,7 +3530,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let o = Point::new(8, 50);
             let items = vec![Item {
                 name: "Button.CheckBox.CheckedNormal".to_owned(),
@@ -3554,7 +3554,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let o = Point::new(8, 50);
             let items = vec![
                 Item {
@@ -3596,7 +3596,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let o = Point::new(8, 50);
             let items = vec![
                 Item {
@@ -3626,7 +3626,7 @@ mod vista_review {
         type Message = ();
 
         fn init(ui: &mut Ui<()>) -> Self {
-            ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+            ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
             let o = Point::new(8, 50);
             let items = vec![Item {
                 name: "Window.CloseButtonSingle.Normal".to_owned(),
@@ -3811,18 +3811,18 @@ mod vista_review {
     #[test]
     fn vista_atlas_review_writes_sheets_and_mocks() {
         let dir = review_dir();
-        let theme = Theme::vista().expect("the embedded Vista theme loads");
+        let theme = Theme::try_vista().expect("the embedded Vista theme loads");
         let scheme = theme.default_scheme().clone();
         let mut harness = Harness::<SheetApp>::new(1280, 600).expect("a GPU adapter");
         harness.ui().set_scheme(scheme);
         save(&mut harness, "vista-aero-basic-sheet-1x");
 
-        let mut harness = Harness::<SheetApp>::with_scale(1280, 600, 2).expect("a GPU adapter");
+        let mut harness = Harness::<SheetApp>::scaled(1280, 600, 2).expect("a GPU adapter");
         save(&mut harness, "vista-aero-basic-sheet-2x");
 
         let mut harness = Harness::<CaptionApp>::new(620, 120).expect("a GPU adapter");
         save(&mut harness, "vista-caption-mock");
-        let mut harness = Harness::<CaptionApp>::with_scale(620, 120, 2).expect("a GPU adapter");
+        let mut harness = Harness::<CaptionApp>::scaled(620, 120, 2).expect("a GPU adapter");
         save(&mut harness, "vista-caption-mock-2x");
         let mut harness = Harness::<InactiveCaptionApp>::new(620, 120).expect("a GPU adapter");
         save(&mut harness, "vista-inactive-caption-mock");

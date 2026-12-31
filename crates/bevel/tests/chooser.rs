@@ -81,12 +81,12 @@ impl Application for Sheet {
         form.add(
             ListBox::new()
                 .items((0..30).map(|i| format!("Row {i}")))
-                .selected(2)
+                .with_selected(2)
                 .bounds(8, 86, 150, 80),
         );
         form.add(
             Memo::new("Memo text\nwith two lines")
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .bounds(168, 8, 160, 58),
         );
         form.add(MonthCalendar::new().bounds(168, 74, 162, 146));
@@ -167,7 +167,7 @@ fn classic_light_dark_light_matches_a_fresh_start() {
 #[cfg(feature = "theme-xp")]
 #[test]
 fn xp_light_dark_light_matches_a_fresh_start() {
-    let theme = Theme::xp().expect("the XP theme");
+    let theme = Theme::try_xp().expect("the XP theme");
     let mut baseline = loaded_with(theme.clone());
     let mut h = loaded_with(theme.clone());
     let light = h.render();
@@ -212,7 +212,7 @@ fn xp_light_dark_light_matches_a_fresh_start() {
 #[cfg(feature = "theme-vista")]
 #[test]
 fn vista_light_dark_light_matches_a_fresh_start() {
-    let theme = Theme::vista().expect("the Vista theme");
+    let theme = Theme::try_vista().expect("the Vista theme");
     let mut baseline = loaded_with(theme.clone());
     let mut h = loaded_with(theme.clone());
     let light = h.render();

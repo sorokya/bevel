@@ -40,11 +40,15 @@ fn app_menu() -> Menu<()> {
         .submenu(
             "&File",
             Menu::new()
-                .item(MenuItem::new("&New").image(0).shortcut(Shortcut::ctrl('n')))
+                .item(
+                    MenuItem::new("&New")
+                        .image(0)
+                        .with_shortcut(Shortcut::ctrl('n')),
+                )
                 .item(
                     MenuItem::new("&Open...")
                         .image(1)
-                        .shortcut(Shortcut::ctrl('o')),
+                        .with_shortcut(Shortcut::ctrl('o')),
                 )
                 .item(MenuItem::new("&Print...").image(2).enabled(false))
                 .separator()
@@ -70,7 +74,7 @@ fn app_menu() -> Menu<()> {
                     MenuItem::new("&Build Solution")
                         .image(3)
                         .default(true)
-                        .shortcut(Shortcut::new(
+                        .with_shortcut(Shortcut::new(
                             Key::Char('b'),
                             Modifiers {
                                 ctrl: true,
@@ -82,13 +86,13 @@ fn app_menu() -> Menu<()> {
                 .item(
                     MenuItem::new("&Start")
                         .image(3)
-                        .shortcut(Shortcut::key(Key::F(5))),
+                        .with_shortcut(Shortcut::key(Key::F(5))),
                 )
                 .separator()
                 .item(
                     MenuItem::new("&Find...")
                         .image(2)
-                        .shortcut(Shortcut::ctrl('f')),
+                        .with_shortcut(Shortcut::ctrl('f')),
                 ),
         )
 }
@@ -138,7 +142,7 @@ impl Application for XpFlatMenu {
             ))
             .expect("the caption strike is valid"),
         );
-        ui.set_theme(Theme::xp().expect("the embedded XP theme loads"));
+        ui.set_theme(Theme::try_xp().expect("the embedded XP theme loads"));
         ui.set_command_bar_style(CommandBarStyle::Flat);
         ui.set_menu_images(menu_images());
         let mut form = ui
@@ -184,7 +188,7 @@ impl Application for VistaFlatMenu {
             ))
             .expect("the caption strike is valid"),
         );
-        ui.set_theme(Theme::vista().expect("the embedded Vista theme loads"));
+        ui.set_theme(Theme::try_vista().expect("the embedded Vista theme loads"));
         ui.set_command_bar_style(CommandBarStyle::Flat);
         ui.set_menu_images(menu_images());
         let mut form = ui
@@ -272,7 +276,7 @@ fn flat_menu_shadow_starts_below_the_popup_top() {
 
 #[test]
 fn flat_menu_shadow_starts_below_the_popup_top_at_two_times() {
-    let mut h = Harness::<FlatMenu>::with_scale(360, 260, 2).expect("a GPU adapter");
+    let mut h = Harness::<FlatMenu>::scaled(360, 260, 2).expect("a GPU adapter");
     assert_shadow_starts_below_the_top(&mut h);
 }
 
@@ -286,7 +290,7 @@ fn luna_flat_menu_shadow_starts_below_the_popup_top() {
 #[cfg(feature = "theme-xp")]
 #[test]
 fn every_luna_scheme_has_the_same_shadow_offset() {
-    let theme = Theme::xp().expect("the embedded XP theme loads");
+    let theme = Theme::try_xp().expect("the embedded XP theme loads");
     for name in ["Luna Blue", "Luna Olive Green", "Luna Silver"] {
         let mut h = Harness::<XpFlatMenu>::new(360, 260).expect("a GPU adapter");
         h.ui()
@@ -306,7 +310,7 @@ fn flat_menu_checks_disabled_items_and_radios() {
 
 #[test]
 fn flat_menu_is_drawn_at_two_times() {
-    let mut h = Harness::<FlatMenu>::with_scale(360, 260, 2).expect("a GPU adapter");
+    let mut h = Harness::<FlatMenu>::scaled(360, 260, 2).expect("a GPU adapter");
     h.press_key(Key::Alt, Modifiers::NONE);
     h.press_key(Key::Down, Modifiers::NONE);
     h.assert_snapshot("flat_menu_file_2x");
@@ -324,7 +328,7 @@ fn flat_menu_follows_luna() {
 #[cfg(feature = "theme-xp")]
 #[test]
 fn flat_menu_follows_the_other_luna_schemes() {
-    let theme = Theme::xp().expect("the embedded XP theme loads");
+    let theme = Theme::try_xp().expect("the embedded XP theme loads");
     let mut h = Harness::<XpFlatMenu>::new(360, 260).expect("a GPU adapter");
     h.press_key(Key::Alt, Modifiers::NONE);
     h.press_key(Key::Down, Modifiers::NONE);
@@ -375,24 +379,24 @@ impl Application for FlatToolBar {
         let bar = form.add(
             bevel::ToolBar::new()
                 .flat(true)
-                .images(images)
-                .button(bevel::ToolButton::new("New").image(0).on_click(|| ()))
-                .button(bevel::ToolButton::new("Open").image(1).on_click(|| ()))
+                .with_images(images)
+                .button(bevel::ToolButton::new("New").image(0).on_click(()))
+                .button(bevel::ToolButton::new("Open").image(1).on_click(()))
                 .button(bevel::ToolButton::separator())
                 .button(
                     bevel::ToolButton::check("Cut")
                         .image(2)
                         .down(true)
-                        .on_click(|| ()),
+                        .on_click(()),
                 )
-                .button(bevel::ToolButton::check("Copy").image(3).on_click(|| ()))
+                .button(bevel::ToolButton::check("Copy").image(3).on_click(()))
                 .button(
                     bevel::ToolButton::new("Paste")
                         .image(0)
                         .enabled(false)
-                        .on_click(|| ()),
+                        .on_click(()),
                 )
-                .button(bevel::ToolButton::new("Find").image(2).on_click(|| ())),
+                .button(bevel::ToolButton::new("Find").image(2).on_click(())),
         );
         FlatToolBar { bar }
     }

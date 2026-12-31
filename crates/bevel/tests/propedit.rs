@@ -52,7 +52,7 @@ impl bevel::Application for SpinApp {
                 .range(0, 10)
                 .step(2)
                 .page(5)
-                .value(5)
+                .with_value(5)
                 .bounds(20, 20, 121, 21)
                 .on_change(Msg::Spin),
         );
@@ -131,7 +131,7 @@ fn spin_typed_values_clamp_on_enter() {
     h.press_key(Key::Enter, Modifiers::NONE);
     h.render();
     assert_eq!(h.app().log.last(), Some(&Msg::Spin(10)));
-    assert_eq!(h.ui()[spin].get_value(), 10);
+    assert_eq!(h.ui()[spin].value(), 10);
     h.assert_snapshot("propedit_spin_edit_classic");
 }
 
@@ -296,7 +296,7 @@ fn color_dialog_picks_a_basic_swatch() {
 }
 
 #[test]
-fn color_dialog_defines_and_adds_a_custom_colour() {
+fn color_dialog_defines_and_adds_a_custom_color() {
     let mut h = color_app();
     let rect = color_dialog_rect(&h);
     // Define Custom Colors >> reveals the spectrum.
@@ -322,7 +322,7 @@ fn color_dialog_defines_and_adds_a_custom_colour() {
 }
 
 #[test]
-fn colour_spectrum_adjacent_columns_stay_continuous() {
+fn color_spectrum_adjacent_columns_stay_continuous() {
     let mut h = color_app();
     let rect = color_dialog_rect(&h);
     h.click(Point::new(rect.x + 8 + 71, rect.y + 184 + 10));
@@ -502,18 +502,18 @@ fn defaults_mark_changed_rows_bold() {
 }
 
 #[test]
-fn colour_and_font_rows_activate_their_dialogs() {
+fn color_and_font_rows_activate_their_dialogs() {
     let mut h = grid_harness();
     let grid = h.app().grid;
     // Ctrl+Enter is Command+Enter on macOS, like the other editing shortcuts.
     let command = command_modifiers();
     h.ui()[grid].set_sort(PropertySort::Category);
-    h.ui()[grid].select(TINT);
+    h.ui()[grid].set_selected(TINT);
     h.render();
     h.press_key(Key::Enter, command);
     h.render();
     assert_eq!(h.app().log.last(), Some(&Msg::Activate(TINT)));
-    h.ui()[grid].select(FONT_ROW);
+    h.ui()[grid].set_selected(FONT_ROW);
     h.press_key(Key::Enter, command);
     h.render();
     assert_eq!(h.app().log.last(), Some(&Msg::Activate(FONT_ROW)));
@@ -524,7 +524,7 @@ fn spin_rows_step_while_editing() {
     let mut h = grid_harness();
     let grid = h.app().grid;
     h.ui()[grid].set_sort(PropertySort::Category);
-    h.ui()[grid].select(SPIN_ROW);
+    h.ui()[grid].set_selected(SPIN_ROW);
     h.render();
     h.press_key(Key::Enter, Modifiers::NONE);
     h.render();
@@ -564,9 +564,9 @@ fn register_theme_fonts<M: Send + 'static>(ui: &mut Ui<M>) {
 fn themed_dialogs(ui: &mut Ui<Msg>, vista: bool) {
     register_theme_fonts(ui);
     ui.set_theme(if vista {
-        Theme::vista().expect("Vista loads")
+        Theme::try_vista().expect("Vista loads")
     } else {
-        Theme::xp().expect("XP loads")
+        Theme::try_xp().expect("XP loads")
     });
     let families = ui.font_families();
     let mut form = ui
@@ -577,7 +577,7 @@ fn themed_dialogs(ui: &mut Ui<Msg>, vista: bool) {
     form.add(
         SpinEdit::new()
             .range(0, 10)
-            .value(4)
+            .with_value(4)
             .bounds(12, 12, 121, 21),
     );
     let family = families

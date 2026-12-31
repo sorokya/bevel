@@ -21,7 +21,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use bevel::testing::{Harness, Image};
+use bevel::testing::{Harness, Screenshot};
 use bevel::{
     Align, Alignment, Anchors, Application, Bevel, BorderStyle, Button, Canvas, CheckBox, Color,
     Column, ComboBox, ComboStyle, Drawing, EdgeStyle, Edit, Font, FormId, GroupBox, Key, Label,
@@ -86,7 +86,7 @@ fn reference_dir(kind: &str) -> Option<PathBuf> {
 }
 
 /// Loads an RGB or RGBA PNG and flattens transparency over `background`.
-fn load_reference(path: &Path, background: [u8; 3]) -> Option<Image> {
+fn load_reference(path: &Path, background: [u8; 3]) -> Option<Screenshot> {
     let decoder = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path).ok()?));
     let mut reader = decoder.read_info().ok()?;
     let mut bytes = vec![0; reader.output_buffer_size()?];
@@ -115,14 +115,14 @@ fn load_reference(path: &Path, background: [u8; 3]) -> Option<Image> {
         }
         _ => return None,
     }
-    Some(Image {
+    Some(Screenshot {
         width: info.width,
         height: info.height,
         pixels,
     })
 }
 
-fn crop(image: &Image, rect: Rect) -> Image {
+fn crop(image: &Screenshot, rect: Rect) -> Screenshot {
     let x0 = rect.x.max(0) as u32;
     let y0 = rect.y.max(0) as u32;
     let x1 = (rect.right().max(0) as u32).min(image.width);
@@ -134,14 +134,14 @@ fn crop(image: &Image, rect: Rect) -> Image {
         let start = ((y * image.width + x0) * 4) as usize;
         pixels.extend_from_slice(&image.pixels[start..start + (width * 4) as usize]);
     }
-    Image {
+    Screenshot {
         width,
         height,
         pixels,
     }
 }
 
-fn paste(canvas: &mut [u8], canvas_width: u32, image: &Image, ox: u32, oy: u32) {
+fn paste(canvas: &mut [u8], canvas_width: u32, image: &Screenshot, ox: u32, oy: u32) {
     for y in 0..image.height {
         for x in 0..image.width {
             let source = ((y * image.width + x) * 4) as usize;
@@ -151,7 +151,7 @@ fn paste(canvas: &mut [u8], canvas_width: u32, image: &Image, ox: u32, oy: u32) 
     }
 }
 
-fn zoom(image: &Image, factor: u32) -> Image {
+fn zoom(image: &Screenshot, factor: u32) -> Screenshot {
     let width = image.width * factor;
     let height = image.height * factor;
     let mut pixels = vec![0u8; (width * height * 4) as usize];
@@ -162,7 +162,7 @@ fn zoom(image: &Image, factor: u32) -> Image {
             pixels[target..target + 4].copy_from_slice(&image.pixels[source..source + 4]);
         }
     }
-    Image {
+    Screenshot {
         width,
         height,
         pixels,
@@ -211,7 +211,7 @@ impl Application for LabelStrip {
     fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
 }
 
-fn label_strip(width: u32, left: &str, right: &str, right_x: i32) -> Image {
+fn label_strip(width: u32, left: &str, right: &str, right_x: i32) -> Screenshot {
     *STRIP_LABELS.lock().expect("label lock") =
         vec![(4, left.to_owned()), (right_x.max(4), right.to_owned())];
     let mut harness = Harness::<LabelStrip>::new(width.max(20) + 6, 29 + STRIP_HEIGHT as u32 + 3)
@@ -230,12 +230,12 @@ fn label_strip(width: u32, left: &str, right: &str, right_x: i32) -> Image {
 
 /// reference | bevel, separated by `gap`, with a small label row above.
 fn side_by_side(
-    reference: &Image,
-    bevel_image: &Image,
+    reference: &Screenshot,
+    bevel_image: &Screenshot,
     gap: u32,
     left: &str,
     right: &str,
-) -> Image {
+) -> Screenshot {
     let width = reference.width + gap + bevel_image.width;
     let height = STRIP_HEIGHT as u32 + reference.height.max(bevel_image.height);
     let mut pixels = vec![0xffu8; (width * height * 4) as usize];
@@ -249,14 +249,14 @@ fn side_by_side(
         reference.width + gap,
         STRIP_HEIGHT as u32,
     );
-    Image {
+    Screenshot {
         width,
         height,
         pixels,
     }
 }
 
-fn write_pair(name: &str, reference: &Image, bevel_image: &Image) {
+fn write_pair(name: &str, reference: &Screenshot, bevel_image: &Screenshot) {
     let dir = review_dir().join(format!("{name}-blink"));
     std::fs::create_dir_all(&dir).expect("create blink directory");
     reference
@@ -269,8 +269,8 @@ fn write_pair(name: &str, reference: &Image, bevel_image: &Image) {
 
 fn write_comparisons(
     name: &str,
-    reference: &Image,
-    bevel_image: &Image,
+    reference: &Screenshot,
+    bevel_image: &Screenshot,
     reference_title: &str,
     zoom_rect: Rect,
 ) {
@@ -328,7 +328,7 @@ fn setup_xp(ui: &mut Ui<()>) {
         "bevel Caption Sans",
         Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),
     );
-    ui.set_theme(bevel::Theme::xp().expect("the embedded XP theme loads"));
+    ui.set_theme(bevel::Theme::try_xp().expect("the embedded XP theme loads"));
     set_scheme(ui, 0xffffff, None);
 }
 
@@ -342,7 +342,7 @@ fn setup_vista(ui: &mut Ui<()>, desktop: u32, face: u32) {
         "bevel Vista UI Sans",
         Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
     );
-    ui.set_theme(bevel::Theme::vista().expect("the embedded Vista theme loads"));
+    ui.set_theme(bevel::Theme::try_vista().expect("the embedded Vista theme loads"));
     set_scheme(ui, desktop, Some(face));
 }
 
@@ -408,8 +408,8 @@ impl Application for XpMouse {
         form.add(Label::new("Slow").bounds(79, 219, 35, 17));
         form.add(
             TrackBar::<()>::horizontal()
-                .range(0, 10)
-                .position(6)
+                .with_range(0, 10)
+                .with_position(6)
                 .frequency(1)
                 .wide_channel(false)
                 .tick_marks(TickMarks::BottomRight)
@@ -490,7 +490,7 @@ impl Application for XpDisplayThemes {
         let combo = form.add(
             ComboBox::<()>::new()
                 .items(["Windows XP"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(21, 97, 192, 21),
         );
         form.ui().focus(combo);
@@ -756,19 +756,19 @@ fn wordpad_body(form: &mut bevel::FormBuilder<'_, ()>, classic: bool) {
     form.add(
         ComboBox::<()>::new()
             .items(["Arial"])
-            .selected(0)
+            .with_selected(0)
             .bounds(10, combo_y, 180, 21),
     );
     form.add(
         ComboBox::<()>::new()
             .items(["10"])
-            .selected(0)
+            .with_selected(0)
             .bounds(198, combo_y, 54, 21),
     );
     form.add(
         ComboBox::<()>::new()
             .items(["Western"])
-            .selected(0)
+            .with_selected(0)
             .bounds(260, combo_y, 120, 21),
     );
 
@@ -868,7 +868,7 @@ fn wordpad_body(form: &mut bevel::FormBuilder<'_, ()>, classic: bool) {
         form.add(
             ScrollBar::<()>::vertical()
                 .range(0, 60)
-                .position(0)
+                .with_position(0)
                 .bounds(580, 81, 12, 250),
         );
     }
@@ -948,7 +948,7 @@ impl Application for VistaExplorer {
         form.add(
             ComboBox::<()>::new()
                 .items(["Computer"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(135, 4, 340, 21),
         );
         form.add(Edit::new("Search").bounds(500, 4, 224, 21));
@@ -1013,11 +1013,11 @@ impl Application for VistaExplorer {
         // rows are blank and the text is drawn as Labels at the measured positions.
         form.add(
             ListView::<()>::new()
-                .column(Column::new("Name").width(92))
-                .column(Column::new("Type").width(72))
-                .column(Column::new("Total Size").width(78))
-                .column(Column::new("Free Space").width(86))
-                .column(Column::new("").width(200))
+                .column(Column::new("Name").with_width(92))
+                .column(Column::new("Type").with_width(72))
+                .column(Column::new("Total Size").with_width(78))
+                .column(Column::new("Free Space").with_width(86))
+                .column(Column::new("").with_width(200))
                 .items((0..12).map(|_| ListItem::new("")))
                 .bounds(159, 59, 569, 381),
         );
@@ -1276,7 +1276,7 @@ fn xp_theme(ui: &mut Ui<()>) {
         "bevel Caption Sans",
         Font::from_bytes(CAPTION_FONT).expect("the XP caption strike is valid"),
     );
-    ui.set_theme(bevel::Theme::xp().expect("the embedded XP theme loads"));
+    ui.set_theme(bevel::Theme::try_xp().expect("the embedded XP theme loads"));
 }
 
 fn setup_xp_vm(ui: &mut Ui<()>, scheme_name: &str, desktop: u32) {
@@ -1318,7 +1318,7 @@ fn setup_vista_vm(ui: &mut Ui<()>, desktop: u32) {
         "bevel Vista UI Sans",
         Font::from_bytes(VISTA_UI_FONT).expect("the Vista UI strike is valid"),
     );
-    ui.set_theme(bevel::Theme::vista().expect("the embedded Vista theme loads"));
+    ui.set_theme(bevel::Theme::try_vista().expect("the embedded Vista theme loads"));
     let mut scheme = ui
         .theme()
         .expect("the theme was set first")
@@ -1578,28 +1578,28 @@ fn vm_notepad_menu() -> Menu<()> {
         .submenu(
             "&File",
             Menu::new()
-                .item(MenuItem::new("&New").shortcut(Shortcut::ctrl('N')))
-                .item(MenuItem::new("&Open...").shortcut(Shortcut::ctrl('O')))
-                .item(MenuItem::new("&Save").shortcut(Shortcut::ctrl('S')))
+                .item(MenuItem::new("&New").with_shortcut(Shortcut::ctrl('N')))
+                .item(MenuItem::new("&Open...").with_shortcut(Shortcut::ctrl('O')))
+                .item(MenuItem::new("&Save").with_shortcut(Shortcut::ctrl('S')))
                 .item(MenuItem::new("Save &As..."))
                 .separator()
                 .item(MenuItem::new("Page Set&up..."))
-                .item(MenuItem::new("&Print...").shortcut(Shortcut::ctrl('P')))
+                .item(MenuItem::new("&Print...").with_shortcut(Shortcut::ctrl('P')))
                 .separator()
                 .item(MenuItem::new("E&xit")),
         )
         .submenu(
             "&Edit",
             Menu::new()
-                .item(MenuItem::new("&Undo").shortcut(Shortcut::ctrl('Z')))
+                .item(MenuItem::new("&Undo").with_shortcut(Shortcut::ctrl('Z')))
                 .separator()
-                .item(MenuItem::new("Cu&t").shortcut(Shortcut::ctrl('X')))
-                .item(MenuItem::new("&Copy").shortcut(Shortcut::ctrl('C')))
-                .item(MenuItem::new("&Paste").shortcut(Shortcut::ctrl('V')))
-                .item(MenuItem::new("De&lete").shortcut(Shortcut::key(Key::Delete)))
+                .item(MenuItem::new("Cu&t").with_shortcut(Shortcut::ctrl('X')))
+                .item(MenuItem::new("&Copy").with_shortcut(Shortcut::ctrl('C')))
+                .item(MenuItem::new("&Paste").with_shortcut(Shortcut::ctrl('V')))
+                .item(MenuItem::new("De&lete").with_shortcut(Shortcut::key(Key::Delete)))
                 .separator()
-                .item(MenuItem::new("Select &All").shortcut(Shortcut::ctrl('A')))
-                .item(MenuItem::new("Time/&Date").shortcut(Shortcut::key(Key::F(5)))),
+                .item(MenuItem::new("Select &All").with_shortcut(Shortcut::ctrl('A')))
+                .item(MenuItem::new("Time/&Date").with_shortcut(Shortcut::key(Key::F(5)))),
         )
         .submenu(
             "F&ormat",
@@ -1659,7 +1659,7 @@ fn add_notepad_edit(
             .font_size(10)
             .line_pitch(13)
             .word_wrap(false)
-            .scroll_bars(ScrollBars::Both)
+            .with_scroll_bars(ScrollBars::Both)
             .bounds(0, 0, width + 17, height + 17),
     );
 }
@@ -1851,8 +1851,8 @@ fn mouse_buttons_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons) {
     form.add(Label::new("Slow").bounds(78, 222, 35, 17));
     form.add(
         TrackBar::<()>::horizontal()
-            .range(0, 10)
-            .position(6)
+            .with_range(0, 10)
+            .with_position(6)
             .frequency(1)
             .wide_channel(false)
             .tick_marks(TickMarks::BottomRight)
@@ -1988,7 +1988,7 @@ fn pointer_options_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons)
             ])
             .bounds(6, 7, 386, 380),
     );
-    form.ui()[tabs].set_tab_index(2);
+    form.ui()[tabs].set_selected_index(2);
 
     form.add(GroupBox::new("Motion").bounds(21, 40, 357, 98));
     let mut pointer = Canvas::new().bounds(30, 60, 52, 40);
@@ -2009,8 +2009,8 @@ fn pointer_options_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons)
     form.add(Label::new("Slow").bounds(76, 88, 35, 17));
     form.add(
         TrackBar::<()>::horizontal()
-            .range(0, 10)
-            .position(5)
+            .with_range(0, 10)
+            .with_position(5)
             .frequency(1)
             .wide_channel(false)
             .tick_marks(TickMarks::BottomRight)
@@ -2051,8 +2051,8 @@ fn pointer_options_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons)
     form.add(Label::new("Short").bounds(76, 261, 35, 17).enabled(false));
     form.add(
         TrackBar::<()>::horizontal()
-            .range(0, 10)
-            .position(10)
+            .with_range(0, 10)
+            .with_position(10)
             .frequency(2)
             .wide_channel(false)
             .tick_marks(TickMarks::BottomRight)
@@ -2254,7 +2254,7 @@ fn appearance_body(
             ])
             .bounds(6, 7, 386, 380),
     );
-    form.ui()[tabs].set_tab_index(3);
+    form.ui()[tabs].set_selected_index(3);
     let mut sample = Canvas::new().bounds(23, 39, 354, 189);
     sample.draw(preview);
     form.add(sample);
@@ -2264,7 +2264,7 @@ fn appearance_body(
         ComboBox::<()>::new()
             .style(ComboStyle::DropDownList)
             .items([style])
-            .selected(0)
+            .with_selected(0)
             .bounds(21, 258, 197, 21),
     );
     form.ui().focus(style_combo);
@@ -2273,7 +2273,7 @@ fn appearance_body(
         ComboBox::<()>::new()
             .style(ComboStyle::DropDownList)
             .items([scheme])
-            .selected(0)
+            .with_selected(0)
             .bounds(21, 304, 197, 21),
     );
     form.add(Label::new("Font size:").bounds(21, 327, 100, 17));
@@ -2281,7 +2281,7 @@ fn appearance_body(
         ComboBox::<()>::new()
             .style(ComboStyle::DropDownList)
             .items(["Normal"])
-            .selected(0)
+            .with_selected(0)
             .bounds(21, 351, 197, 21),
     );
     let (effects, advanced) = match buttons {
@@ -2668,7 +2668,7 @@ fn date_time_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons, pose:
         ComboBox::<()>::new()
             .style(ComboStyle::DropDownList)
             .items(["December"])
-            .selected(0)
+            .with_selected(0)
             .bounds(27, 57, 75, 21),
     );
     // The real spin widget: its 63 px field plus the 16 px up-down buddy match the
@@ -2677,7 +2677,7 @@ fn date_time_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons, pose:
     form.add(
         SpinEdit::<()>::new()
             .range(0, 9999)
-            .value(2026)
+            .with_value(2026)
             .bounds(112, 57, 79, 21),
     );
     let mut calendar = Canvas::new().bounds(28, 82, 159, 128);
@@ -2777,7 +2777,7 @@ fn run_body(form: &mut bevel::FormBuilder<'_, ()>, buttons: Buttons) {
     form.add(
         ComboBox::<()>::new()
             .items(["notepad"])
-            .selected(0)
+            .with_selected(0)
             .bounds(54, 60, 275, 21),
     );
     let [ok, cancel, browse] = buttons.run_row();
@@ -2912,8 +2912,8 @@ impl Application for VistaMouseButtonsVm {
         form.add(Label::new("Slow").bounds(79, 219, 35, 17));
         form.add(
             TrackBar::<()>::horizontal()
-                .range(0, 10)
-                .position(6)
+                .with_range(0, 10)
+                .with_position(6)
                 .frequency(1)
                 .wide_channel(false)
                 .tick_marks(TickMarks::BottomRight)
@@ -2992,8 +2992,8 @@ impl Application for VistaPointerOptionsVm {
         form.add(Label::new("Slow").bounds(77, 87, 35, 17));
         form.add(
             TrackBar::<()>::horizontal()
-                .range(0, 10)
-                .position(6)
+                .with_range(0, 10)
+                .with_position(6)
                 .frequency(1)
                 .wide_channel(false)
                 .tick_marks(TickMarks::BottomRight)
@@ -3032,8 +3032,8 @@ impl Application for VistaPointerOptionsVm {
         form.add(Label::new("Short").bounds(73, 260, 35, 17).enabled(false));
         form.add(
             TrackBar::<()>::horizontal()
-                .range(0, 10)
-                .position(10)
+                .with_range(0, 10)
+                .with_position(10)
                 .frequency(1)
                 .wide_channel(false)
                 .tick_marks(TickMarks::BottomRight)
@@ -3171,7 +3171,7 @@ impl Application for VistaAppearanceVm {
         let schemes = form.add(
             ListBox::<()>::new()
                 .items(VISTA_SCHEMES)
-                .selected(0)
+                .with_selected(0)
                 .bounds(21, 274, 197, 95),
         );
         form.ui().focus(schemes);
@@ -3234,7 +3234,7 @@ impl Application for XpExplorerVm {
             ComboBox::<()>::new()
                 .style(ComboStyle::DropDownList)
                 .items(["My Computer"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(56, 1, 686, 21)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT),
         );
@@ -3259,11 +3259,11 @@ impl Application for XpExplorerVm {
         form.add(Splitter::new().bounds(200, 62, 3, 482));
         form.add(
             ListView::<()>::new()
-                .column(Column::new("Name").width(120))
-                .column(Column::new("Type").width(190))
-                .column(Column::new("Total Size").width(84))
-                .column(Column::new("Free Space").width(72))
-                .column(Column::new("Comments").width(100))
+                .column(Column::new("Name").with_width(120))
+                .column(Column::new("Type").with_width(190))
+                .column(Column::new("Total Size").with_width(84))
+                .column(Column::new("Free Space").with_width(72))
+                .column(Column::new("Comments").with_width(100))
                 .items([
                     ListItem::new("Shared Documents").subitem("File Folder"),
                     ListItem::new("John's Documents").subitem("File Folder"),
@@ -3305,7 +3305,7 @@ impl Application for XpExplorerVm {
             let id = ui[tree].add_root(node);
             let computer = ui[tree].key(id) == Some("computer");
             if computer {
-                ui[tree].select(Some(id));
+                ui[tree].set_selected(Some(id));
                 ui[tree].expand(id);
             }
         }
@@ -3334,7 +3334,7 @@ impl Application for VistaComputerVm {
         form.add(
             ComboBox::<()>::new()
                 .items(["Computer"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(62, 1, 290, 18),
         );
         form.add(Edit::new("Search").bounds(430, 1, 122, 18));
@@ -3386,11 +3386,11 @@ impl Application for VistaComputerVm {
 
         form.add(
             ListView::<()>::new()
-                .column(Column::new("Name").width(92))
-                .column(Column::new("Type").width(72))
-                .column(Column::new("Total Size").width(78))
-                .column(Column::new("Free Space").width(86))
-                .column(Column::new("").width(216))
+                .column(Column::new("Name").with_width(92))
+                .column(Column::new("Type").with_width(72))
+                .column(Column::new("Total Size").with_width(78))
+                .column(Column::new("Free Space").with_width(86))
+                .column(Column::new("").with_width(216))
                 .items([
                     ListItem::new("Local Disk (C:)")
                         .subitem("Local Disk")
@@ -3413,9 +3413,9 @@ impl Application for VistaComputerVm {
         );
         form.add(
             ProgressBar::horizontal()
-                .style(ProgressStyle::Capacity)
-                .range(0, 399)
-                .position(273)
+                .with_style(ProgressStyle::Capacity)
+                .with_range(0, 399)
+                .with_position(273)
                 .bounds(221, 132, 157, 13),
         );
 
@@ -3586,7 +3586,7 @@ impl Application for VistaRunVm {
         form.add(
             ComboBox::<()>::new()
                 .items(["notepad"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(63, 69, 320, 23),
         );
         let mut shield = Canvas::new().bounds(64, 96, 20, 20);
@@ -3823,12 +3823,12 @@ impl Application for ClassicRegeditVm {
             let _ = form.ui()[tree].add_child(root, TreeNode::new(key).has_children(true));
         }
         form.ui()[tree].expand(root);
-        form.ui()[tree].select(Some(root));
+        form.ui()[tree].set_selected(Some(root));
         form.add(
             ListView::<()>::new()
-                .column(Column::new("Name").width(120))
-                .column(Column::new("Type").width(120))
-                .column(Column::new("Data").width(132))
+                .column(Column::new("Name").with_width(120))
+                .column(Column::new("Type").with_width(120))
+                .column(Column::new("Data").with_width(132))
                 .items([ListItem::new("(Default)")
                     .subitem("REG_SZ")
                     .subitem("(value not set)")])
@@ -3859,7 +3859,7 @@ struct VmRow {
     deltas: String,
 }
 
-fn mean_abs_error(reference: &Image, ours: &Image) -> (f64, usize) {
+fn mean_abs_error(reference: &Screenshot, ours: &Screenshot) -> (f64, usize) {
     let mut sum = 0u64;
     let mut pixels = 0u64;
     let mut differing = 0usize;
@@ -3882,7 +3882,7 @@ fn mean_abs_error(reference: &Image, ours: &Image) -> (f64, usize) {
     (sum as f64 / (pixels.max(1) as f64 * 3.0), differing)
 }
 
-fn render_on_desktop<A: Application>(after: impl FnOnce(&mut Harness<A>)) -> Image {
+fn render_on_desktop<A: Application>(after: impl FnOnce(&mut Harness<A>)) -> Screenshot {
     let mut harness =
         Harness::<A>::new(VM_WIDTH, VM_HEIGHT).expect("a GPU adapter for the VM desktop");
     after(&mut harness);
@@ -4131,7 +4131,7 @@ macro_rules! open_dialog_vm {
                     .size(800, 600)
                     .id();
                 let options = bevel::FileDialogOptions::new()
-                    .title("Open")
+                    .caption("Open")
                     .initial_dir("/Documents")
                     .view(bevel::FileView::List)
                     .filters([
@@ -4792,7 +4792,7 @@ fn write_vm_summary(rows: &[VmRow]) {
 // The review itself
 // ---------------------------------------------------------------------------
 
-fn render<A: Application>(width: u32, height: u32) -> Image {
+fn render<A: Application>(width: u32, height: u32) -> Screenshot {
     let mut harness = Harness::<A>::new(width, height).expect("a GPU adapter");
     harness.render()
 }

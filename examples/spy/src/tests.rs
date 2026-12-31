@@ -262,12 +262,12 @@ fn find_button(h: &Harness<Spy>) -> bevel::Handle<bevel::Button<Msg>> {
 }
 
 #[test]
-fn messages_log_uses_the_window_colour_and_scrolls_both_ways() {
+fn messages_log_uses_the_window_color_and_scrolls_both_ways() {
     let mut h = harness();
     h.send(Msg::Activate(ChildKind::Messages));
     let memo = h.app().log_handle().expect("the log memo");
-    assert_eq!(h.ui()[memo].scroll_bars_value(), ScrollBars::Both);
-    assert!(!h.ui()[memo].word_wrap_on());
+    assert_eq!(h.ui()[memo].scroll_bars(), ScrollBars::Both);
+    assert!(!h.ui()[memo].has_word_wrap());
     assert!(h.ui()[memo].has_window_background());
 
     // The empty text area is the scheme's window color in every theme.
@@ -361,10 +361,10 @@ fn properties_tabs_show_styles_children_and_process() {
     let props = h.app().properties.as_ref().expect("the property dialog");
     let pages = props.pages;
     assert_eq!(h.ui()[pages].page_count(), PROPERTY_TABS.len());
-    assert_eq!(h.ui()[pages].active_page(), 0);
+    assert_eq!(h.ui()[pages].selected_index(), 0);
 
     h.send(Msg::PropertiesTab(1));
-    assert_eq!(h.ui()[pages].active_page(), 1);
+    assert_eq!(h.ui()[pages].selected_index(), 1);
     let styles = h.app().properties.as_ref().expect("properties").styles;
     let style_rows: Vec<String> = (0..h.ui()[styles].len())
         .map(|row| h.ui()[styles].text(row))
@@ -483,7 +483,7 @@ fn message_filter_and_clear() {
     let line = h.app().log.last().expect("a line").format(false);
     assert!(line.contains("WM_"));
     h.send(Msg::OptionsOutput(OutputOption::LineNumbers, true));
-    assert!(h.ui()[memo].line_numbers_on());
+    assert!(h.ui()[memo].has_line_numbers());
 
     h.send(Msg::ClearLog);
     assert!(h.app().log.is_empty());

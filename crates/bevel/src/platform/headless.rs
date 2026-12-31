@@ -9,7 +9,7 @@ use super::{
     form_client, hit_test, layouts, widget_at,
 };
 use crate::{
-    Error,
+    Error, ErrorKind,
     app::{Application, FormId, Ui},
     geometry::{Point, Rect, Size},
     image::Image as Picture,
@@ -56,7 +56,7 @@ pub struct Harness<A: Application> {
 
 /// Pixels rendered by a [`Harness`]: tightly packed RGBA rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Image {
+pub struct Screenshot {
     /// The image's width in pixels.
     pub width: u32,
     /// The image's height in pixels.
@@ -68,12 +68,12 @@ pub struct Image {
 impl<A: Application> Harness<A> {
     /// Starts the app on a `width × height` logical-pixel desktop at scale 1.
     pub fn new(width: u32, height: u32) -> Result<Self, Error> {
-        Self::with_scale(width, height, 1)
+        Self::scaled(width, height, 1)
     }
 
     /// Starts the app on a `width × height` logical-pixel desktop drawn at a whole-number
     /// `scale` (DESIGN.md §8).
-    pub fn with_scale(width: u32, height: u32, scale: u32) -> Result<Self, Error> {
+    pub fn scaled(width: u32, height: u32, scale: u32) -> Result<Self, Error> {
         let scale = scale.max(1);
         let mut runner = Runner::<A>::new(None, Mode::Headless, Rc::new(RefCell::new(None)));
         let window = WindowId::from_raw(1);
@@ -282,7 +282,7 @@ impl<A: Application> Harness<A> {
     }
 
     /// Fires the timers that are due now, as the event loop does when it wakes for them.
-    pub fn fire_due_timers(&mut self) {
+    pub fn run_due_timers(&mut self) {
         let now = self.runner.ui.now();
         self.runner.ui.fire_timers(now);
         self.settle();
@@ -408,7 +408,7 @@ impl<A: Application> Harness<A> {
     }
 
     /// Sends a pinch gesture event at `point` with an explicit phase (`Started`, `Moved`,
-    /// `Ended` or `Cancelled`).
+    /// `Ended` or `Canceled`).
     pub fn pinch_gesture(&mut self, point: Point, delta: f64, phase: crate::input::GesturePhase) {
         self.pointer_move(point);
         self.runner.zoom(self.window, delta, phase);
@@ -520,7 +520,7 @@ impl<A: Application> Harness<A> {
 
     /// Whether the active form's focused widget blinks a caret: false when the focus is
     /// elsewhere or the window is not active.
-    pub fn caret_blinking(&self) -> bool {
+    pub fn is_caret_blinking(&self) -> bool {
         self.runner.caret_window().is_some()
     }
 
@@ -565,7 +565,7 @@ impl<A: Application> Harness<A> {
                     .map(|item| {
                         (
                             item.caption().to_owned(),
-                            item.shortcut_value().map(|shortcut| shortcut.to_string()),
+                            item.shortcut().map(|shortcut| shortcut.to_string()),
                         )
                     })
                     .collect()
@@ -877,7 +877,7 @@ impl<A: Application> Harness<A> {
     }
 
     /// Whether an in-app drag is under way.
-    pub fn drag_active(&self) -> bool {
+    pub fn is_dragging(&self) -> bool {
         self.runner.ui.drag_active()
     }
 
@@ -990,7 +990,7 @@ impl<A: Application> Harness<A> {
     }
 
     /// Renders the desktop offscreen.
-    pub fn render(&mut self) -> Image {
+    pub fn render(&mut self) -> Screenshot {
         self.settle();
         let clear = self
             .runner
@@ -1005,7 +1005,7 @@ impl<A: Application> Harness<A> {
             (size.width, size.height),
             clear,
         );
-        Image {
+        Screenshot {
             width: size.width,
             height: size.height,
             pixels,
@@ -1028,7 +1028,7 @@ impl<A: Application> Harness<A> {
         let path = dir.join(format!("{name}.png"));
         let new_path = dir.join(format!("{name}.new.png"));
         let update = std::env::var_os("BEVEL_UPDATE_SNAPSHOTS").is_some_and(|v| v != "0");
-        let expected = Image::load_png(&path).ok();
+        let expected = Screenshot::load_png(&path).ok();
         let problem = match &expected {
             None => Some("no snapshot yet".to_owned()),
             Some(expected) => image.difference(expected),
@@ -1063,7 +1063,7 @@ fn snapshot_dir() -> PathBuf {
 /// The largest per-channel difference two renders of the same frame may have.
 const TOLERANCE: u8 = 2;
 
-impl Image {
+impl Screenshot {
     /// The RGBA value at `x`, `y`.
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         let i = ((y * self.width + x) * 4) as usize;
@@ -1071,7 +1071,7 @@ impl Image {
     }
 
     /// `None` if the images match within [`TOLERANCE`], otherwise what differs.
-    fn difference(&self, expected: &Image) -> Option<String> {
+    fn difference(&self, expected: &Screenshot) -> Option<String> {
         if (self.width, self.height) != (expected.width, expected.height) {
             return Some(format!(
                 "size {}×{}, expected {}×{}",
@@ -1103,23 +1103,30 @@ impl Image {
     }
 
     /// Saves the image as an 8-bit RGBA PNG.
-    pub fn save_png(&self, path: &std::path::Path) -> std::io::Result<()> {
-        super::dev::write_png(path, self.width, self.height, &self.pixels)
+    pub fn save_png(&self, path: &std::path::Path) -> Result<(), Error> {
+        super::dev::write_png(path, self.width, self.height, &self.pixels).map_err(|error| {
+            Error::with_source(ErrorKind::Io, "couldn't write the screenshot", error)
+        })
     }
 
-    /// Loads an 8-bit RGBA PNG (as written by [`Image::save_png`]).
-    pub fn load_png(path: &std::path::Path) -> std::io::Result<Image> {
-        let decoder = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path)?));
-        let mut reader = decoder.read_info().map_err(std::io::Error::other)?;
+    /// Loads an 8-bit RGBA PNG (as written by [`Screenshot::save_png`]).
+    pub fn load_png(path: &std::path::Path) -> Result<Screenshot, Error> {
+        let file = std::fs::File::open(path).map_err(|error| {
+            Error::with_source(ErrorKind::Io, "couldn't open the screenshot", error)
+        })?;
+        let decoder = png::Decoder::new(std::io::BufReader::new(file));
+        let mut reader = decoder.read_info().map_err(|error| {
+            Error::with_source(ErrorKind::Image, "invalid screenshot PNG", error)
+        })?;
         let mut pixels = vec![0; reader.output_buffer_size().unwrap_or(0)];
-        let info = reader
-            .next_frame(&mut pixels)
-            .map_err(std::io::Error::other)?;
+        let info = reader.next_frame(&mut pixels).map_err(|error| {
+            Error::with_source(ErrorKind::Image, "invalid screenshot PNG", error)
+        })?;
         if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
-            return Err(std::io::Error::other("not an 8-bit RGBA PNG"));
+            return Err(Error::new(ErrorKind::Image, "not an 8-bit RGBA PNG"));
         }
         pixels.truncate(info.buffer_size());
-        Ok(Image {
+        Ok(Screenshot {
             width: info.width,
             height: info.height,
             pixels,

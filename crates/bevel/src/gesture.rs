@@ -16,6 +16,7 @@ pub const PINCH_ZOOM_STEP: f64 = 0.2;
 
 /// What a scroll or pinch event asks a zoomable view to do.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum ScrollZoomAction {
     /// The event was not a scroll/pinch update, or accumulated less than one step.
     None,
@@ -92,7 +93,7 @@ impl ScrollZoom {
                 }
             }
             MouseKind::Zoom { delta, phase } => match phase {
-                GesturePhase::Started | GesturePhase::Ended | GesturePhase::Cancelled => {
+                GesturePhase::Started | GesturePhase::Ended | GesturePhase::Canceled => {
                     self.pinch_accum = 0.0;
                     ScrollZoomAction::None
                 }

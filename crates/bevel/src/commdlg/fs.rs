@@ -6,6 +6,8 @@
 //! defines; the dialogs only join, split and display them through the trait, so a provider on
 //! Windows may use backslashes while the in-memory one uses slashes.
 
+use crate::{Error, ErrorKind};
+
 /// One entry in a folder, as the dialog lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileEntry {
@@ -125,7 +127,7 @@ pub trait FileSystem {
     fn places(&self) -> Vec<Place>;
 
     /// The folder's entries, unsorted (the dialog sorts them).
-    fn list(&self, dir: &str) -> Result<Vec<FileEntry>, String>;
+    fn list(&self, dir: &str) -> Result<Vec<FileEntry>, Error>;
 
     /// Whether `path` exists.
     fn exists(&self, path: &str) -> bool;
@@ -133,12 +135,12 @@ pub trait FileSystem {
     fn is_dir(&self, path: &str) -> bool;
 
     /// Creates `name` inside `parent` and returns the new path.
-    fn create_dir(&mut self, parent: &str, name: &str) -> Result<String, String>;
+    fn create_dir(&mut self, parent: &str, name: &str) -> Result<String, Error>;
 
     /// Reads a file as text.
-    fn read(&self, path: &str) -> Result<String, String>;
+    fn read(&self, path: &str) -> Result<String, Error>;
     /// Writes a file's text, creating it if needed.
-    fn write(&mut self, path: &str, contents: &str) -> Result<(), String>;
+    fn write(&mut self, path: &str, contents: &str) -> Result<(), Error>;
 
     /// `dir` + `name`, with this provider's separator.
     fn join(&self, dir: &str, name: &str) -> String {
@@ -321,11 +323,11 @@ impl FileSystem for MemoryFileSystem {
         self.places.clone()
     }
 
-    fn list(&self, dir: &str) -> Result<Vec<FileEntry>, String> {
+    fn list(&self, dir: &str) -> Result<Vec<FileEntry>, Error> {
         self.dirs
             .get(dir)
             .cloned()
-            .ok_or_else(|| format!("Cannot find {dir}"))
+            .ok_or_else(|| Error::new(ErrorKind::Io, format!("Cannot find {dir}")))
     }
 
     fn exists(&self, path: &str) -> bool {
@@ -336,16 +338,16 @@ impl FileSystem for MemoryFileSystem {
         self.dirs.contains_key(path)
     }
 
-    fn create_dir(&mut self, parent: &str, name: &str) -> Result<String, String> {
+    fn create_dir(&mut self, parent: &str, name: &str) -> Result<String, Error> {
         if !self.dirs.contains_key(parent) {
-            return Err(format!("Cannot find {parent}"));
+            return Err(Error::new(ErrorKind::Io, format!("Cannot find {parent}")));
         }
         if name.trim().is_empty() {
-            return Err("The folder name is empty".to_owned());
+            return Err(Error::new(ErrorKind::Io, "The folder name is empty"));
         }
         let path = self.join(parent, name);
         if self.exists(&path) {
-            return Err(format!("{name} already exists"));
+            return Err(Error::new(ErrorKind::Io, format!("{name} already exists")));
         }
         self.dirs.insert(path.clone(), Vec::new());
         self.dirs
@@ -355,16 +357,16 @@ impl FileSystem for MemoryFileSystem {
         Ok(path)
     }
 
-    fn read(&self, path: &str) -> Result<String, String> {
+    fn read(&self, path: &str) -> Result<String, Error> {
         self.files
             .get(path)
             .cloned()
-            .ok_or_else(|| format!("Cannot find {path}"))
+            .ok_or_else(|| Error::new(ErrorKind::Io, format!("Cannot find {path}")))
     }
 
-    fn write(&mut self, path: &str, contents: &str) -> Result<(), String> {
+    fn write(&mut self, path: &str, contents: &str) -> Result<(), Error> {
         if self.dirs.contains_key(path) {
-            return Err(format!("{path} is a folder"));
+            return Err(Error::new(ErrorKind::Io, format!("{path} is a folder")));
         }
         self.files.insert(path.to_owned(), contents.to_owned());
         if let Some((parent, name)) = path.rsplit_once('/') {
@@ -440,8 +442,9 @@ impl FileSystem for StdFileSystem {
         self.places.clone()
     }
 
-    fn list(&self, dir: &str) -> Result<Vec<FileEntry>, String> {
-        let read = std::fs::read_dir(dir).map_err(|error| error.to_string())?;
+    fn list(&self, dir: &str) -> Result<Vec<FileEntry>, Error> {
+        let read =
+            std::fs::read_dir(dir).map_err(|error| Error::new(ErrorKind::Io, error.to_string()))?;
         let mut entries = Vec::new();
         for entry in read.flatten() {
             let metadata = entry.metadata().ok();
@@ -475,18 +478,18 @@ impl FileSystem for StdFileSystem {
         std::path::Path::new(path).is_dir()
     }
 
-    fn create_dir(&mut self, parent: &str, name: &str) -> Result<String, String> {
+    fn create_dir(&mut self, parent: &str, name: &str) -> Result<String, Error> {
         let path = std::path::Path::new(parent).join(name);
-        std::fs::create_dir(&path).map_err(|error| error.to_string())?;
+        std::fs::create_dir(&path).map_err(|error| Error::new(ErrorKind::Io, error.to_string()))?;
         Ok(path.to_string_lossy().into_owned())
     }
 
-    fn read(&self, path: &str) -> Result<String, String> {
-        std::fs::read_to_string(path).map_err(|error| error.to_string())
+    fn read(&self, path: &str) -> Result<String, Error> {
+        std::fs::read_to_string(path).map_err(|error| Error::new(ErrorKind::Io, error.to_string()))
     }
 
-    fn write(&mut self, path: &str, contents: &str) -> Result<(), String> {
-        std::fs::write(path, contents).map_err(|error| error.to_string())
+    fn write(&mut self, path: &str, contents: &str) -> Result<(), Error> {
+        std::fs::write(path, contents).map_err(|error| Error::new(ErrorKind::Io, error.to_string()))
     }
 
     fn join(&self, dir: &str, name: &str) -> String {

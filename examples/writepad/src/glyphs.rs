@@ -31,7 +31,7 @@ const CLEAR: Color = Color::new(0, 0, 0, 0);
 const INK: Color = Color::rgb(0x202020);
 const WHITE: Color = Color::rgb(0xffffff);
 const PAPER: Color = Color::rgb(0xfcfcf4);
-const GREY: Color = Color::rgb(0x808080);
+const GRAY: Color = Color::rgb(0x808080);
 const SILVER: Color = Color::rgb(0xc0c0c0);
 const YELLOW: Color = Color::rgb(0xf0c040);
 const SHADE: Color = Color::rgb(0xd8b030);
@@ -128,7 +128,7 @@ fn page() -> Glyph {
     g.fill(3, 1, 10, 14, WHITE);
     g.frame(3, 1, 10, 14, INK);
     g.line(10, 1, 12, 3, INK);
-    g.fill(4, 4, 6, 1, GREY);
+    g.fill(4, 4, 6, 1, GRAY);
     g.fill(4, 6, 8, 1, SILVER);
     g.fill(4, 8, 8, 1, SILVER);
     g.fill(4, 10, 6, 1, SILVER);
@@ -156,7 +156,7 @@ fn save() -> Glyph {
     g.frame(2, 1, 12, 14, INK);
     g.fill(4, 2, 7, 4, SILVER);
     g.frame(4, 2, 7, 4, INK);
-    g.fill(10, 2, 2, 4, GREY);
+    g.fill(10, 2, 2, 4, GRAY);
     g.fill(5, 9, 7, 5, WHITE);
     g.frame(5, 9, 7, 5, INK);
     g.fill(6, 11, 5, 1, SILVER);
@@ -167,7 +167,7 @@ fn print() -> Glyph {
     let mut g = Glyph::new();
     g.fill(4, 1, 8, 6, WHITE);
     g.frame(4, 1, 8, 6, INK);
-    g.fill(3, 4, 10, 1, GREY);
+    g.fill(3, 4, 10, 1, GRAY);
     g.fill(2, 6, 12, 6, SILVER);
     g.frame(2, 6, 12, 6, INK);
     g.fill(4, 7, 4, 1, GREEN);
@@ -194,7 +194,7 @@ fn find() -> Glyph {
         g.frame(left, top, 6, 7, INK);
         g.fill(left + 1, top + 1, 4, 5, WHITE);
         g.fill(left + 1, top + 4, 4, 2, BLUE);
-        g.frame(left + 1, top + 1, 4, 5, GREY);
+        g.frame(left + 1, top + 1, 4, 5, GRAY);
     }
     g.fill(6, 5, 4, 3, INK);
     g.fill(7, 4, 2, 1, INK);
@@ -258,8 +258,8 @@ fn date() -> Glyph {
     g.frame(2, 3, 10, 3, INK);
     g.fill(4, 1, 1, 3, INK);
     g.fill(9, 1, 1, 3, INK);
-    g.fill(4, 8, 2, 2, GREY);
-    g.fill(7, 8, 2, 2, GREY);
+    g.fill(4, 8, 2, 2, GRAY);
+    g.fill(7, 8, 2, 2, GRAY);
     g.fill(4, 11, 2, 1, SILVER);
     g.fill(7, 11, 2, 1, SILVER);
     g.line(10, 9, 14, 12, BLUE);

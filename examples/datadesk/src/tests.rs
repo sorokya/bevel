@@ -39,11 +39,11 @@ fn glyph_pixels(rows: &[&str]) -> Vec<(usize, usize)> {
 /// The colors of the field inspector's text band: field names in window text (black in
 /// Classic/XP, Vista's `#333333` text), values in the CB5 inspector's navy (Vista tints it to
 /// `#333399`), and the two metadata rows in the scheme's gray.
-fn inspector_colours(h: &mut Harness<DataDesk>) -> (usize, usize, usize) {
+fn inspector_colors(h: &mut Harness<DataDesk>) -> (usize, usize, usize) {
     let image = h.render();
     let props = h.app().props;
     let rect = h.widget_rect(props).unwrap();
-    let (mut dark, mut blue, mut grey) = (0, 0, 0);
+    let (mut dark, mut blue, mut gray) = (0, 0, 0);
     for y in rect.y..rect.bottom() {
         for x in rect.x..rect.right() {
             let [r, g, b, _] = image.pixel(x as u32, y as u32);
@@ -53,11 +53,11 @@ fn inspector_colours(h: &mut Harness<DataDesk>) -> (usize, usize, usize) {
             } else if b > 120 && b > r.saturating_add(40) && b > g.saturating_add(40) {
                 blue += 1;
             } else if r.abs_diff(g) <= 12 && g.abs_diff(b) <= 12 && (100..=180).contains(&r) {
-                grey += 1;
+                gray += 1;
             }
         }
     }
-    (dark, blue, grey)
+    (dark, blue, gray)
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn opens_on_the_customers_table() {
     assert_eq!(h.ui()[props].rows()[2].display_text(), "C-1001");
     let tree = h.app().tree;
     assert!(
-        h.ui()[tree].selection().is_some(),
+        h.ui()[tree].selected().is_some(),
         "the tree shows the table"
     );
     h.assert_snapshot("datadesk");
@@ -397,7 +397,7 @@ fn find_selects_matching_cells_and_wraps() {
     );
 
     // From the last cell the search wraps to the first match.
-    h.ui()[grid].select(Some((479, 6)));
+    h.ui()[grid].set_selected(Some((479, 6)));
     h.send(Msg::ShowFind);
     h.press_key(Key::Enter, Modifiers::NONE);
     assert_eq!(h.ui()[grid].caret(), Some((0, 1)));
@@ -423,14 +423,14 @@ fn renders_in_every_theme() {
     let mut h = harness();
     h.send(Msg::Theme(ThemeChoice::Xp));
     h.assert_snapshot("datadesk_xp");
-    let (dark, blue, _) = inspector_colours(&mut h);
+    let (dark, blue, _) = inspector_colors(&mut h);
     assert!(
         dark > 50 && blue > 50,
         "XP inspector: {dark} dark, {blue} navy"
     );
     h.send(Msg::Theme(ThemeChoice::Vista));
     h.assert_snapshot("datadesk_vista");
-    let (dark, blue, _) = inspector_colours(&mut h);
+    let (dark, blue, _) = inspector_colors(&mut h);
     assert!(
         dark > 50 && blue > 50,
         "Vista inspector: {dark} dark, {blue} navy"

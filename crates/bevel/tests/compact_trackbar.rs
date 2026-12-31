@@ -53,8 +53,8 @@ macro_rules! tb_app {
                 let track = form.add(
                     TrackBar::horizontal()
                         .compact()
-                        .range(10, 100)
-                        .position(35)
+                        .with_range(10, 100)
+                        .with_position(35)
                         .bounds(10, 10, 48, 16),
                 );
                 $name { track }
@@ -64,10 +64,10 @@ macro_rules! tb_app {
     };
 }
 
-tb_app!(XpBlue, Theme::xp, None::<&str>);
-tb_app!(XpDark, Theme::xp, Some("Luna Dark"));
-tb_app!(VistaBasic, Theme::vista, None::<&str>);
-tb_app!(VistaDark, Theme::vista, Some("Aero Dark"));
+tb_app!(XpBlue, Theme::try_xp, None::<&str>);
+tb_app!(XpDark, Theme::try_xp, Some("Luna Dark"));
+tb_app!(VistaBasic, Theme::try_vista, None::<&str>);
+tb_app!(VistaDark, Theme::try_vista, Some("Aero Dark"));
 
 fn check_whole_thumb<A: Application<Message = ()>>(
     h: &mut Harness<A>,

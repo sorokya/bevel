@@ -48,7 +48,7 @@ impl Application for GroupedList {
         let mut form = ui.form().caption("Groups").position(4, 4).size(300, 220);
         let list = form.add(
             ListView::new()
-                .style(ListViewStyle::Report)
+                .with_style(ListViewStyle::Report)
                 .row_height(18)
                 .show_header(true)
                 .column(bevel::Column::new("Values"))
@@ -116,16 +116,16 @@ fn check_groups(label: &str, theme: Theme, scheme_name: &str) {
 #[test]
 fn dark_scheme_list_group_headings_meet_contrast() {
     check_groups("Classic Dark", Theme::classic(), "Classic Dark");
-    check_groups("Luna Dark", Theme::xp().expect("XP theme"), "Luna Dark");
+    check_groups("Luna Dark", Theme::try_xp().expect("XP theme"), "Luna Dark");
     check_groups(
         "Aero Dark",
-        Theme::vista().expect("Vista theme"),
+        Theme::try_vista().expect("Vista theme"),
         "Aero Dark",
     );
 }
 
 #[test]
-fn light_scheme_list_group_headings_keep_their_colour() {
+fn light_scheme_list_group_headings_keep_their_color() {
     let scheme: Scheme = Theme::classic().scheme("Windows Standard").unwrap().clone();
     assert_eq!(scheme.highlight, bevel::Color::rgb(0x0a246a));
 }

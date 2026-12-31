@@ -1603,9 +1603,9 @@ mod tests {
         let tl = pixel_at(std::slice::from_ref(&diagonal), &roles, 0, 0);
         let br = pixel_at(std::slice::from_ref(&diagonal), &roles, 3, 3);
         assert!(tl.luminance > br.luminance, "{tl:?} {br:?}");
-        let centre = pixel_at(std::slice::from_ref(&radial), &roles, 2, 2);
+        let center = pixel_at(std::slice::from_ref(&radial), &roles, 2, 2);
         let corner = pixel_at(std::slice::from_ref(&radial), &roles, 0, 0);
-        assert!(centre.luminance > corner.luminance, "{centre:?} {corner:?}");
+        assert!(center.luminance > corner.luminance, "{center:?} {corner:?}");
     }
 
     #[test]

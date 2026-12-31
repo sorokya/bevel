@@ -69,7 +69,7 @@ fn places_a_label_on_the_detail_band_and_moves_and_resizes_it() {
     assert!(after.height > rect.height);
 
     let rect = h.app().comp_rect(detail, before);
-    let centre = page_point(
+    let center = page_point(
         &h,
         Point::new(rect.x + rect.width / 2, rect.y + rect.height / 2),
     );
@@ -77,7 +77,7 @@ fn places_a_label_on_the_detail_band_and_moves_and_resizes_it() {
         &h,
         Point::new(rect.x + rect.width / 2 + 32, rect.y + rect.height / 2),
     );
-    h.drag(centre, moved);
+    h.drag(center, moved);
     let after = &h.app().bands[detail].components[before];
     assert_eq!(after.left, rect.x - h.app().band_rect(detail).x + 32);
     assert_eq!(after.top, rect.y - h.app().band_rect(detail).y);
@@ -252,16 +252,16 @@ fn the_preview_toolbar_button_opens_the_preview_at_the_browser_coordinates() {
         .toolbar_button_rects(h.app().std_toolbar)
         .expect("the standard toolbar is shown");
     let preview = rects[super::tool_button::PREVIEW];
-    let centre = Point::new(
+    let center = Point::new(
         preview.x + preview.width / 2,
         preview.y + preview.height / 2,
     );
     assert_eq!(
-        centre,
+        center,
         Point::new(128, 65),
         "tests/web/reports.spec.ts clicks this point"
     );
-    h.click(centre);
+    h.click(center);
     assert!(h.app().preview.is_some());
     assert_eq!(h.app().pages.len(), 3);
 }

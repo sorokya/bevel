@@ -56,8 +56,8 @@ impl ThemeChoice {
     fn build(self) -> Theme {
         match self {
             ThemeChoice::Classic => Theme::classic(),
-            ThemeChoice::Xp => Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => Theme::try_vista().expect("the embedded Vista theme loads"),
         }
     }
 
@@ -260,54 +260,54 @@ impl Application for Mail {
         // The large-button toolbar: 24×24 glyphs with captions underneath.
         let toolbar = form.add(
             ToolBar::new()
-                .images(toolbar_images)
+                .with_images(toolbar_images)
                 .flat(true)
                 .show_captions(true)
                 .button_size(64, 44)
                 .button(
                     ToolButton::drop_down("Create Mail", create_menu())
                         .image(toolbar_index::CREATE)
-                        .on_click(|| Msg::NewMessage),
+                        .on_click(Msg::NewMessage),
                 )
                 .button(
                     ToolButton::new("Reply")
                         .image(toolbar_index::REPLY)
-                        .on_click(|| Msg::Reply),
+                        .on_click(Msg::Reply),
                 )
                 .button(
                     ToolButton::new("Reply All")
                         .image(toolbar_index::REPLY_ALL)
-                        .on_click(|| Msg::ReplyAll),
+                        .on_click(Msg::ReplyAll),
                 )
                 .button(
                     ToolButton::new("Forward")
                         .image(toolbar_index::FORWARD)
-                        .on_click(|| Msg::Forward),
+                        .on_click(Msg::Forward),
                 )
                 .button(
                     ToolButton::new("Print")
                         .image(toolbar_index::PRINT)
-                        .on_click(|| Msg::Print),
+                        .on_click(Msg::Print),
                 )
                 .button(
                     ToolButton::new("Delete")
                         .image(toolbar_index::DELETE)
-                        .on_click(|| Msg::Delete),
+                        .on_click(Msg::Delete),
                 )
                 .button(
                     ToolButton::drop_down("Send/Recv", send_recv_menu())
                         .image(toolbar_index::SEND_RECV)
-                        .on_click(|| Msg::SendRecv),
+                        .on_click(Msg::SendRecv),
                 )
                 .button(
                     ToolButton::new("Addresses")
                         .image(toolbar_index::ADDRESSES)
-                        .on_click(|| Msg::Addresses),
+                        .on_click(Msg::Addresses),
                 )
                 .button(
                     ToolButton::drop_down("Find", find_menu())
                         .image(toolbar_index::FIND)
-                        .on_click(|| Msg::Find),
+                        .on_click(Msg::Find),
                 ),
         );
 
@@ -329,7 +329,7 @@ impl Application for Mail {
         let tree = form.add_to(
             left,
             TreeView::new()
-                .images(tree_images)
+                .with_images(tree_images)
                 .align(Align::Top)
                 .bounds(0, 0, LEFT_WIDTH, TREE_HEIGHT)
                 .hide_selection(false)
@@ -361,12 +361,12 @@ impl Application for Mail {
         let contacts = form.add_to(
             contacts_pane,
             ListView::new()
-                .images(glyphs::list_images())
+                .with_images(glyphs::list_images())
                 .items(contact_items)
                 .align(Align::Client)
                 .row_select(true)
                 .show_header(false)
-                .column(Column::new("Name").width(190))
+                .column(Column::new("Name").with_width(190))
                 .on_activate(Msg::ContactActivated),
         );
         let _ = contacts;
@@ -393,7 +393,7 @@ impl Application for Mail {
                 .bounds(0, 0, 100, TITLE_HEIGHT),
         );
         let mut list = ListView::new()
-            .images(list_images.clone())
+            .with_images(list_images.clone())
             .align(Align::Client)
             .row_select(true)
             .on_change(Msg::ListSelected)
@@ -408,7 +408,11 @@ impl Application for Mail {
             ("Subject", subject_width, bevel::Alignment::Left),
             ("Received", received_width, bevel::Alignment::Left),
         ] {
-            list = list.column(Column::new(caption).width(width).alignment(alignment));
+            list = list.column(
+                Column::new(caption)
+                    .with_width(width)
+                    .with_alignment(alignment),
+            );
         }
         let list = form.add_to(list_pane, list);
         form.add_to(
@@ -433,7 +437,7 @@ impl Application for Mail {
             Memo::new("")
                 .read_only(true)
                 .word_wrap(true)
-                .scroll_bars(ScrollBars::Vertical)
+                .with_scroll_bars(ScrollBars::Vertical)
                 .align(Align::Client),
         );
 
@@ -514,7 +518,7 @@ impl Application for Mail {
             Msg::ComposePriority(priority) => self.set_priority(ui, priority),
             Msg::ComposeCheck | Msg::ComposeSpelling => {
                 if let Some(compose) = &self.compose {
-                    ui.message_box(
+                    ui.message_dialog(
                         compose.form,
                         "No spelling errors were found in this message.",
                         "Spelling",
@@ -541,7 +545,7 @@ impl Application for Mail {
             Msg::AddressProperties => self.open_address_properties(ui),
             Msg::AddressPropertiesResult(_) => {}
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Mail\n\nAn original three-pane mail and news client built with the \
                      bevel widget library. The sample messages, contacts, folders and glyphs \
@@ -610,7 +614,7 @@ impl Mail {
         ui[tree].expand(news);
         self.refresh_tree(ui);
         if let Some(node) = ui[tree].find(self.folder.key()) {
-            ui[tree].select(Some(node));
+            ui[tree].set_selected(Some(node));
         }
     }
 
@@ -763,7 +767,7 @@ impl Mail {
             .and_then(|id| self.visible.iter().position(|&row| row == id));
         ui[self.list].set_items(items);
         ui[self.list].set_sort_indicator(Some(self.sort));
-        ui[self.list].select(selected);
+        ui[self.list].set_selected(selected);
         if selected.is_none() && self.selected_id.is_some() {
             self.selected_id = None;
         }
@@ -775,13 +779,13 @@ impl Mail {
             if let Some(timer) = self.read_timer.take() {
                 ui.kill_timer(timer);
             }
-            ui[self.list].select(None);
+            ui[self.list].set_selected(None);
             self.update_header(ui, None);
             ui[self.preview].set_text("");
             return;
         };
         self.selected_id = Some(id);
-        ui[self.list].select(Some(row));
+        ui[self.list].set_selected(Some(row));
         self.update_header(ui, Some(id));
         if arm_timer {
             if let Some(timer) = self.read_timer.take() {
@@ -855,7 +859,7 @@ impl Mail {
         } else {
             "Select a message to print."
         };
-        ui.message_box(
+        ui.message_dialog(
             self.main,
             text,
             "Print",
@@ -1004,51 +1008,51 @@ impl Mail {
 
         let toolbar = form.add(
             ToolBar::new()
-                .images(images)
+                .with_images(images)
                 .flat(true)
                 .show_captions(true)
                 .button_size(64, 44)
                 .button(
                     ToolButton::new("Send")
                         .image(compose_toolbar_index::SEND)
-                        .on_click(|| Msg::ComposeSend),
+                        .on_click(Msg::ComposeSend),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Cut")
                         .image(compose_toolbar_index::CUT)
-                        .on_click(|| Msg::ComposeNoOp),
+                        .on_click(Msg::ComposeNoOp),
                 )
                 .button(
                     ToolButton::new("Copy")
                         .image(compose_toolbar_index::COPY)
-                        .on_click(|| Msg::ComposeNoOp),
+                        .on_click(Msg::ComposeNoOp),
                 )
                 .button(
                     ToolButton::new("Paste")
                         .image(compose_toolbar_index::PASTE)
-                        .on_click(|| Msg::ComposeNoOp),
+                        .on_click(Msg::ComposeNoOp),
                 )
                 .button(
                     ToolButton::new("Undo")
                         .image(compose_toolbar_index::UNDO)
-                        .on_click(|| Msg::ComposeNoOp),
+                        .on_click(Msg::ComposeNoOp),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Check")
                         .image(compose_toolbar_index::CHECK)
-                        .on_click(|| Msg::ComposeCheck),
+                        .on_click(Msg::ComposeCheck),
                 )
                 .button(
                     ToolButton::new("Spelling")
                         .image(compose_toolbar_index::SPELLING)
-                        .on_click(|| Msg::ComposeSpelling),
+                        .on_click(Msg::ComposeSpelling),
                 )
                 .button(
                     ToolButton::new("Attach")
                         .image(compose_toolbar_index::ATTACH)
-                        .on_click(|| Msg::ComposeAttach),
+                        .on_click(Msg::ComposeAttach),
                 )
                 .button(
                     ToolButton::drop_down("Priority", priority_menu())
@@ -1097,7 +1101,7 @@ impl Mail {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["bevel UI Sans", "bevel XP Sans", "bevel Caption Sans"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(4, 3, 130, 21)
                 .on_change(|_| Msg::Ignore),
         );
@@ -1106,14 +1110,14 @@ impl Mail {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["8", "9", "10", "11", "12", "14"])
-                .selected(2)
+                .with_selected(2)
                 .bounds(138, 3, 52, 21)
                 .on_change(|_| Msg::Ignore),
         );
         let format = form.add_to(
             format_panel,
             ToolBar::new()
-                .images(glyphs::format_images())
+                .with_images(glyphs::format_images())
                 .flat(true)
                 .align(Align::None)
                 .bounds(198, 3, 400, 22)
@@ -1148,7 +1152,7 @@ impl Mail {
         let body = form.add(
             Memo::new(body)
                 .word_wrap(true)
-                .scroll_bars(ScrollBars::Vertical)
+                .with_scroll_bars(ScrollBars::Vertical)
                 .align(Align::Client),
         );
 
@@ -1241,7 +1245,7 @@ impl Mail {
         if to.is_empty() {
             self.compose = Some(compose);
             if let Some(compose) = &self.compose {
-                ui.message_box(
+                ui.message_dialog(
                     compose.form,
                     "Please specify at least one recipient before sending this message.",
                     "Bevel Mail",
@@ -1482,7 +1486,7 @@ impl Mail {
         form.add(Label::new("&After:").bounds(20, 224, 44, 14));
         let after = form.add(
             DateTimePicker::new(DtpStyle::ShortDate)
-                .date(Some(Date::new(2026, 12, 1)))
+                .with_date(Some(Date::new(2026, 12, 1)))
                 .today(Date::new(2026, 12, 14))
                 .bounds(70, 220, 140, 21)
                 .on_change(|_| Msg::Ignore),
@@ -1490,7 +1494,7 @@ impl Mail {
         form.add(Label::new("&Before:").bounds(222, 224, 48, 14));
         let before = form.add(
             DateTimePicker::new(DtpStyle::ShortDate)
-                .date(Some(Date::new(2026, 12, 31)))
+                .with_date(Some(Date::new(2026, 12, 31)))
                 .today(Date::new(2026, 12, 14))
                 .bounds(274, 220, 140, 21)
                 .on_change(|_| Msg::Ignore),
@@ -1535,13 +1539,13 @@ impl Mail {
             sent_to: ui[find.sent_to].text().to_owned(),
             subject: ui[find.subject].text().to_owned(),
             body: ui[find.body].text().to_owned(),
-            after: ui[find.after].get_date(),
-            before: ui[find.before].get_date(),
+            after: ui[find.after].date(),
+            before: ui[find.before].date(),
         });
         self.rebuild_list(ui);
         self.update_title(ui);
         self.update_status(ui);
-        ui[self.tree].select(None);
+        ui[self.tree].set_selected(None);
         self.selected_id = None;
         self.update_header(ui, None);
         ui[self.preview].set_text("");
@@ -1613,7 +1617,7 @@ impl Mail {
                         page,
                         SpinEdit::new()
                             .range(1, 120)
-                            .value(10)
+                            .with_value(10)
                             .bounds(238, 14, 50, 21),
                     );
                     form.add_to(page, Label::new("minutes").bounds(294, 18, 60, 14));
@@ -1640,7 +1644,7 @@ impl Mail {
                         page,
                         SpinEdit::new()
                             .range(1, 60)
-                            .value(5)
+                            .with_value(5)
                             .bounds(208, 14, 50, 21),
                     );
                     form.add_to(page, Label::new("seconds").bounds(264, 18, 60, 14));
@@ -1712,7 +1716,7 @@ impl Mail {
             ComboBox::new()
                 .style(ComboStyle::DropDownList)
                 .items(["Main Identity"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(134, 6, 200, 21)
                 .on_change(|_| Msg::Ignore),
         );
@@ -1725,12 +1729,12 @@ impl Mail {
         });
         let list = form.add(
             ListView::new()
-                .images(glyphs::list_images())
+                .with_images(glyphs::list_images())
                 .row_select(true)
                 .items(items)
-                .column(Column::new("Name").width(150))
-                .column(Column::new("E-mail Address").width(200))
-                .column(Column::new("Phone").width(110))
+                .column(Column::new("Name").with_width(150))
+                .column(Column::new("E-mail Address").with_width(200))
+                .column(Column::new("Phone").with_width(110))
                 .bounds(10, 34, 500, 238)
                 .on_change(|_| Msg::Ignore)
                 .on_activate(|_| Msg::AddressProperties),
@@ -1769,7 +1773,7 @@ impl Mail {
         let Some(book) = &self.address_book else {
             return;
         };
-        let Some(row) = ui[book.list].selection() else {
+        let Some(row) = ui[book.list].selected() else {
             return;
         };
         let Some(&index) = book.contacts.get(row) else {
@@ -1925,12 +1929,12 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&New Message")
-                        .shortcut(Shortcut::ctrl('n'))
+                        .with_shortcut(Shortcut::ctrl('n'))
                         .on_click(Msg::NewMessage),
                 )
                 .item(
                     MenuItem::new("Send and &Receive")
-                        .shortcut(Shortcut::key(Key::F(5)))
+                        .with_shortcut(Shortcut::key(Key::F(5)))
                         .on_click(Msg::SendRecv),
                 )
                 .separator()
@@ -1941,12 +1945,12 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Find Message...")
-                        .shortcut(Shortcut::ctrl('f'))
+                        .with_shortcut(Shortcut::ctrl('f'))
                         .on_click(Msg::Find),
                 )
                 .item(
                     MenuItem::new("&Delete Message")
-                        .shortcut(Shortcut::ctrl('d'))
+                        .with_shortcut(Shortcut::ctrl('d'))
                         .on_click(Msg::Delete),
                 ),
         )
@@ -1971,12 +1975,12 @@ fn main_menu(theme: ThemeChoice) -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&Reply")
-                        .shortcut(Shortcut::ctrl('r'))
+                        .with_shortcut(Shortcut::ctrl('r'))
                         .on_click(Msg::Reply),
                 )
                 .item(
                     MenuItem::new("Reply to &All")
-                        .shortcut(Shortcut::ctrl('e'))
+                        .with_shortcut(Shortcut::ctrl('e'))
                         .on_click(Msg::ReplyAll),
                 )
                 .item(MenuItem::new("&Forward").on_click(Msg::Forward))

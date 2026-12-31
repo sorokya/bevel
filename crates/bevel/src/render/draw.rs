@@ -682,7 +682,7 @@ mod tests {
     }
 
     #[test]
-    fn nine_slice_slices_corners_edges_and_the_centre() {
+    fn nine_slice_slices_corners_edges_and_the_center() {
         let list = slice(1);
         assert_eq!(list.batches().len(), 1, "one texture, one batch");
         assert_eq!(list.batches()[0].texture, TextureSource::Theme);

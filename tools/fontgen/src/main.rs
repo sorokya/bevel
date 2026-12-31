@@ -364,13 +364,14 @@ struct PatchSection {
     weight: u16,
     scale: u8,
     point_size: Option<u16>,
+    derive: bool,
     glyphs: Vec<GlyphPatch>,
 }
 
 /// Parses a 1-bit glyph patch file.
 ///
-/// A section header is `@<weight> <scale> [<point_size>]` (for example `@400 1 8`).
-/// Each glyph starts with a quoted character (`'0'`) or `U+XXXX`, followed by optional
+/// A section header is `@<weight> <scale> [<point_size>] [derive]` (for example `@400 1 8`
+/// or `@700 1 8 derive`). Each glyph starts with a quoted character (`'0'`) or `U+XXXX`, followed by optional
 /// `advance=N`, `top=N` and `left=N` overrides, then its rows of `.` (empty) and `#` (ink).
 /// Blank lines and `//` comments are ignored.
 fn parse_patch(text: &str) -> Result<Vec<PatchSection>> {
@@ -413,9 +414,9 @@ fn parse_patch(text: &str) -> Result<Vec<PatchSection>> {
                 sections.push(section);
             }
             let fields: Vec<&str> = rest.split_whitespace().collect();
-            if fields.len() != 2 && fields.len() != 3 {
+            if fields.len() < 2 || fields.len() > 4 {
                 return Err(format!(
-                    "patch line {line_no}: expected @<weight> <scale> [<point_size>]"
+                    "patch line {line_no}: expected @<weight> <scale> [<point_size>] [derive]"
                 ));
             }
             let weight = fields[0]
@@ -427,18 +428,30 @@ fn parse_patch(text: &str) -> Result<Vec<PatchSection>> {
             if scale != 1 && scale != 2 {
                 return Err(format!("patch line {line_no}: scale must be 1 or 2"));
             }
-            let point_size = match fields.get(2) {
-                Some(value) => Some(
-                    value
-                        .parse::<u16>()
-                        .map_err(|_| format!("patch line {line_no}: bad point size {value:?}"))?,
-                ),
-                None => None,
-            };
+            let mut point_size = None;
+            let mut derive = false;
+            for field in &fields[2..] {
+                if *field == "derive" {
+                    if derive {
+                        return Err(format!("patch line {line_no}: derive repeated"));
+                    }
+                    derive = true;
+                } else if point_size.is_none() {
+                    point_size =
+                        Some(field.parse::<u16>().map_err(|_| {
+                            format!("patch line {line_no}: bad point size {field:?}")
+                        })?);
+                } else {
+                    return Err(format!(
+                        "patch line {line_no}: unexpected section field {field:?}"
+                    ));
+                }
+            }
             current = Some(PatchSection {
                 weight,
                 scale,
                 point_size,
+                derive,
                 glyphs: Vec::new(),
             });
         } else if line.starts_with('\'') || line.starts_with("U+") || line.starts_with("u+") {
@@ -538,60 +551,34 @@ fn parse_patch_char(token: &str) -> Result<char> {
 }
 
 /// Applies patch sections to the matching 1-bit strikes and returns the glyphs changed.
+///
+/// Plain sections replace the listed glyphs. A section marked `derive` first rebuilds every
+/// glyph of its matching strikes from the weight-400 strike of the same scale and point
+/// size: one pixel wider than the regular glyph (the regular pixels OR the same pixels moved
+/// one column right) with the advance raised by one, so a bold strike follows edits to the
+/// regular patch; any glyphs listed in the derive section then replace those derived glyphs
+/// (for opening holes that would close).
 fn apply_patches(strikes: &mut [Strike], sections: &[PatchSection]) -> Result<usize> {
     let mut total = 0;
-    for section in sections {
-        let mut matched = false;
-        for strike in strikes.iter_mut() {
-            if strike.weight != section.weight || strike.scale != section.scale {
-                continue;
-            }
-            if section
-                .point_size
-                .is_some_and(|size| size != strike.point_size)
-            {
-                continue;
-            }
-            matched = true;
-            if strike.bits != 1 {
-                return Err(
-                    "glyph patches apply only to 1-bit strikes; add --bits 1 or --mono".into(),
-                );
-            }
-            for patch in &section.glyphs {
-                let Some(glyph) = strike.glyphs.iter_mut().find(|glyph| glyph.c == patch.c) else {
-                    return Err(format!(
-                        "patch glyph {:?} is not present in the {}pt x{} {} strike",
-                        patch.c,
-                        strike.point_size,
-                        strike.scale,
-                        weight_name(strike.weight)
-                    ));
-                };
-                let width = patch.rows[0].chars().count() as u16;
-                let height = patch.rows.len() as u16;
-                glyph.width = width;
-                glyph.height = height;
-                glyph.coverage = patch
-                    .rows
-                    .iter()
-                    .flat_map(|row| row.chars().map(|pixel| if pixel == '#' { 255 } else { 0 }))
-                    .collect();
-                if let Some(advance) = patch.advance {
-                    glyph.advance = advance;
-                }
-                if let Some(top) = patch.top {
-                    glyph.top = top;
-                }
-                if let Some(left) = patch.left {
-                    glyph.left = left;
-                }
-                total += 1;
-            }
-        }
-        if !matched {
+    for section in sections.iter().filter(|section| !section.derive) {
+        total += apply_section_overrides(strikes, section)?;
+    }
+    for section in sections.iter().filter(|section| section.derive) {
+        let targets: Vec<usize> = strikes
+            .iter()
+            .enumerate()
+            .filter(|(_, strike)| {
+                strike.weight == section.weight
+                    && strike.scale == section.scale
+                    && section
+                        .point_size
+                        .is_none_or(|size| size == strike.point_size)
+            })
+            .map(|(index, _)| index)
+            .collect();
+        if targets.is_empty() {
             return Err(format!(
-                "patch section @{} {} {} matches no generated strike",
+                "patch section @{} {} {} derive matches no generated strike",
                 section.weight,
                 section.scale,
                 section
@@ -599,6 +586,147 @@ fn apply_patches(strikes: &mut [Strike], sections: &[PatchSection]) -> Result<us
                     .map_or_else(String::new, |size| size.to_string())
             ));
         }
+        for target_index in targets {
+            let (scale, point_size) = (
+                strikes[target_index].scale,
+                strikes[target_index].point_size,
+            );
+            if strikes[target_index].bits != 1 {
+                return Err(
+                    "glyph patches apply only to 1-bit strikes; add --bits 1 or --mono".into(),
+                );
+            }
+            let source_index = strikes
+                .iter()
+                .position(|strike| {
+                    strike.weight == 400 && strike.scale == scale && strike.point_size == point_size
+                })
+                .ok_or_else(|| {
+                    format!(
+                        "derive section @{} {} {} needs a 400-weight {}pt x{} strike",
+                        section.weight, section.scale, point_size, point_size, scale
+                    )
+                })?;
+            if source_index == target_index {
+                return Err("a derive section cannot derive a strike from itself".into());
+            }
+            let source = strikes[source_index].clone();
+            // Derive only glyphs the regular patch touched; unpatched glyphs (for example the
+            // deliberately kept rasterized ½ ¼ ¾ © ®) keep their rasterized bold strikes.
+            let patched_regular: std::collections::HashSet<char> = sections
+                .iter()
+                .filter(|candidate| {
+                    !candidate.derive
+                        && candidate.weight == 400
+                        && candidate.scale == scale
+                        && candidate.point_size.is_none_or(|size| size == point_size)
+                })
+                .flat_map(|candidate| candidate.glyphs.iter().map(|glyph| glyph.c))
+                .collect();
+            let target = &mut strikes[target_index];
+            for glyph in &mut target.glyphs {
+                if !patched_regular.contains(&glyph.c) {
+                    continue;
+                }
+                let Some(regular) = source
+                    .glyphs
+                    .iter()
+                    .find(|candidate| candidate.c == glyph.c)
+                else {
+                    continue;
+                };
+                let width = regular.width.saturating_add(1);
+                let height = regular.height;
+                let mut coverage = vec![0u8; usize::from(width) * usize::from(height)];
+                for y in 0..usize::from(regular.height) {
+                    for x in 0..usize::from(width) {
+                        let same = x < usize::from(regular.width)
+                            && regular.coverage[y * usize::from(regular.width) + x] != 0;
+                        let shifted = x > 0
+                            && x - 1 < usize::from(regular.width)
+                            && regular.coverage[y * usize::from(regular.width) + x - 1] != 0;
+                        if same || shifted {
+                            coverage[y * usize::from(width) + x] = 255;
+                        }
+                    }
+                }
+                glyph.width = width;
+                glyph.height = height;
+                glyph.left = regular.left;
+                glyph.top = regular.top;
+                glyph.advance = regular.advance.saturating_add(1);
+                glyph.coverage = coverage;
+                total += 1;
+            }
+            total += apply_glyph_overrides(target, section)?;
+        }
+    }
+    Ok(total)
+}
+
+fn apply_section_overrides(strikes: &mut [Strike], section: &PatchSection) -> Result<usize> {
+    let mut matched = false;
+    let mut total = 0;
+    for strike in strikes.iter_mut() {
+        if strike.weight != section.weight || strike.scale != section.scale {
+            continue;
+        }
+        if section
+            .point_size
+            .is_some_and(|size| size != strike.point_size)
+        {
+            continue;
+        }
+        matched = true;
+        if strike.bits != 1 {
+            return Err("glyph patches apply only to 1-bit strikes; add --bits 1 or --mono".into());
+        }
+        total += apply_glyph_overrides(strike, section)?;
+    }
+    if !matched {
+        return Err(format!(
+            "patch section @{} {} {} matches no generated strike",
+            section.weight,
+            section.scale,
+            section
+                .point_size
+                .map_or_else(String::new, |size| size.to_string())
+        ));
+    }
+    Ok(total)
+}
+
+fn apply_glyph_overrides(strike: &mut Strike, section: &PatchSection) -> Result<usize> {
+    let mut total = 0;
+    for patch in &section.glyphs {
+        let Some(glyph) = strike.glyphs.iter_mut().find(|glyph| glyph.c == patch.c) else {
+            return Err(format!(
+                "patch glyph {:?} is not present in the {}pt x{} {} strike",
+                patch.c,
+                strike.point_size,
+                strike.scale,
+                weight_name(strike.weight)
+            ));
+        };
+        let width = patch.rows[0].chars().count() as u16;
+        let height = patch.rows.len() as u16;
+        glyph.width = width;
+        glyph.height = height;
+        glyph.coverage = patch
+            .rows
+            .iter()
+            .flat_map(|row| row.chars().map(|pixel| if pixel == '#' { 255 } else { 0 }))
+            .collect();
+        if let Some(advance) = patch.advance {
+            glyph.advance = advance;
+        }
+        if let Some(top) = patch.top {
+            glyph.top = top;
+        }
+        if let Some(left) = patch.left {
+            glyph.left = left;
+        }
+        total += 1;
     }
     Ok(total)
 }
@@ -1808,19 +1936,89 @@ mod tests {
     }
 
     #[test]
+    fn derives_bold_from_the_patched_regular_strike() {
+        let patch =
+            parse_patch("@400 1 8\n'x' advance=4 top=0 left=1\n#..\n.#.\n@700 1 8 derive\n")
+                .unwrap();
+        let mut regular = tiny_strike();
+        regular.weight = 400;
+        regular.bits = 1;
+        regular.glyphs = vec![
+            Glyph {
+                c: 'x',
+                advance: 4,
+                left: 1,
+                top: 0,
+                width: 3,
+                height: 2,
+                coverage: vec![0; 6],
+            },
+            Glyph {
+                c: 'y',
+                advance: 2,
+                left: 1,
+                top: 0,
+                width: 1,
+                height: 1,
+                coverage: vec![255],
+            },
+        ];
+        let mut bold = regular.clone();
+        bold.weight = 700;
+        // The unpatched 'y' keeps its rasterized bold shape.
+        bold.glyphs[1].advance = 9;
+        let mut strikes = [regular, bold];
+        let count = apply_patches(&mut strikes, &patch).unwrap();
+        assert_eq!(count, 2, "one regular glyph and one derived bold");
+        let bold_x = &strikes[1].glyphs[0];
+        assert_eq!(
+            (
+                bold_x.advance,
+                bold_x.left,
+                bold_x.top,
+                bold_x.width,
+                bold_x.height
+            ),
+            (5, 1, 0, 4, 2)
+        );
+        // `#..` OR shifted one column right is `##..`; `.#.` becomes `.##.`.
+        assert_eq!(bold_x.coverage, vec![255, 255, 0, 0, 0, 255, 255, 0]);
+        assert_eq!(strikes[1].glyphs[1].advance, 9);
+    }
+
+    #[test]
     fn the_classic_patch_file_parses_and_covers_both_weights() {
         let text = include_str!("../../../crates/bevel-fonts/fonts/bevel-classic-sans.patch");
         let sections = parse_patch(text).unwrap();
         assert_eq!(sections.len(), 2);
         assert_eq!(sections[0].weight, 400);
         assert_eq!(sections[1].weight, 700);
-        assert_eq!(sections[0].glyphs.len(), 205);
-        assert_eq!(sections[1].glyphs.len(), 205);
+        assert!(!sections[0].derive);
+        assert!(sections[1].derive);
+        assert_eq!(sections[0].glyphs.len(), 202);
+        assert_eq!(sections[1].glyphs.len(), 21);
         for section in &sections {
             assert_eq!((section.scale, section.point_size), (1, Some(8)));
-            for c in ['0', '8', 'W', 'w', 'é', 'ż', 'Ł'] {
-                assert!(section.glyphs.iter().any(|glyph| glyph.c == c), "{c:?}");
-            }
+        }
+        for c in ['0', '8', 'W', 'w', 'é', 'ż', 'Ł'] {
+            assert!(sections[0].glyphs.iter().any(|glyph| glyph.c == c), "{c:?}");
+        }
+        for c in ['M', 'W', '@', '#'] {
+            assert!(sections[1].glyphs.iter().any(|glyph| glyph.c == c), "{c:?}");
+        }
+        for c in ['½', '¼', '¾', '©', '®'] {
+            assert!(!sections[0].glyphs.iter().any(|glyph| glyph.c == c));
+        }
+        for c in [' ', '\u{a0}'] {
+            assert_eq!(
+                sections[0]
+                    .glyphs
+                    .iter()
+                    .find(|glyph| glyph.c == c)
+                    .unwrap()
+                    .advance,
+                Some(4)
+            );
         }
     }
 

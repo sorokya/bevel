@@ -264,7 +264,7 @@ impl Date {
     }
 
     /// `Month YYYY`, the month calendar's title.
-    pub fn month_title(self, comma: bool) -> String {
+    pub fn month_caption(self, comma: bool) -> String {
         if comma {
             format!("{}, {}", month_name(self.month), self.year)
         } else {
@@ -273,11 +273,11 @@ impl Date {
     }
 
     /// `Month YYYY` with the month name from `strings`.
-    pub fn month_title_with(self, strings: &crate::strings::Strings, comma: bool) -> String {
-        self.month_title_with_calendar(&strings.calendar, comma)
+    pub fn month_caption_with(self, strings: &crate::strings::Strings, comma: bool) -> String {
+        self.month_caption_with_calendar(&strings.calendar, comma)
     }
 
-    pub(crate) fn month_title_with_calendar(
+    pub(crate) fn month_caption_with_calendar(
         self,
         calendar: &crate::strings::CalendarStrings,
         comma: bool,
@@ -664,8 +664,8 @@ mod tests {
         let date = Date::new(2026, 12, 12);
         assert_eq!(date.short(), "12/12/2026");
         assert_eq!(date.long(), "Saturday, December 12, 2026");
-        assert_eq!(date.month_title(false), "December 2026");
-        assert_eq!(date.month_title(true), "December, 2026");
+        assert_eq!(date.month_caption(false), "December 2026");
+        assert_eq!(date.month_caption(true), "December, 2026");
         assert_eq!(Time::new(22, 4, 1).format(), "10:04:01 PM");
         assert_eq!(Time::new(0, 0, 0).format(), "12:00:00 AM");
         assert_eq!(Time::new(12, 0, 0).format(), "12:00:00 PM");

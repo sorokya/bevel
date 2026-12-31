@@ -82,9 +82,10 @@ impl FileFilter {
 
 /// What an Open or Save As dialog opens with.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct FileDialogOptions {
     /// The dialog's caption.
-    pub title: String,
+    pub caption: String,
     /// The folder it opens in.
     pub initial_dir: Option<String>,
     /// The name shown in File name when it opens.
@@ -107,7 +108,7 @@ pub struct FileDialogOptions {
 impl Default for FileDialogOptions {
     fn default() -> Self {
         Self {
-            title: String::new(),
+            caption: String::new(),
             initial_dir: None,
             initial_name: String::new(),
             filters: vec![FileFilter::new(
@@ -130,8 +131,9 @@ impl FileDialogOptions {
     }
 
     /// Sets the dialog's caption.
-    pub fn title(mut self, title: impl Into<String>) -> Self {
-        self.title = title.into();
+    #[doc(alias = "title")]
+    pub fn caption(mut self, caption: impl Into<String>) -> Self {
+        self.caption = caption.into();
         self
     }
 
@@ -189,6 +191,7 @@ impl FileDialogOptions {
 
 /// What the file dialog asks its app to do after a user action.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FileDialogAction {
     /// The selected row changed (or was cleared): show its name in File name.
     Select(Option<usize>),
@@ -220,6 +223,7 @@ pub enum FileDialogAction {
 
 /// How the dialog ended; the typed result message the app receives.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FileDialogResult {
     /// The user chose a file to open.
     Open {
@@ -238,7 +242,7 @@ pub enum FileDialogResult {
         filter: usize,
     },
     /// The dialog was canceled or closed.
-    Cancelled,
+    Canceled,
     /// The picker could not give a usable answer (for example a path that is not valid
     /// Unicode), or the system picker failed. Cancel is separate.
     Failed {
@@ -267,8 +271,8 @@ fn prepare_file_options(
     if options.filter_index >= options.filters.len() {
         options.filter_index = 0;
     }
-    if options.title.is_empty() {
-        options.title = match mode {
+    if options.caption.is_empty() {
+        options.caption = match mode {
             FileDialogMode::Open => file_strings.open.as_ref().to_owned(),
             FileDialogMode::Save => file_strings.save_as.as_ref().to_owned(),
         };
@@ -295,7 +299,7 @@ pub(crate) struct BevelFileDialog<M> {
     look_paths: Vec<String>,
     name: Handle<ComboBox<M>>,
     read_only: Option<Handle<CheckBox<M>>>,
-    message: fn(FileDialogAction) -> M,
+    message: Rc<dyn Fn(FileDialogAction) -> M>,
     result: Rc<dyn Fn(FileDialogResult) -> M>,
 }
 
@@ -306,7 +310,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
         mode: FileDialogMode,
         options: FileDialogOptions,
         fs: Box<dyn FileSystem>,
-        message: fn(FileDialogAction) -> M,
+        message: Rc<dyn Fn(FileDialogAction) -> M>,
         result: impl Fn(FileDialogResult) -> M + 'static,
     ) -> Self {
         let options = prepare_file_options(&ui.strings, mode, options);
@@ -362,7 +366,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
 
         let mut form = ui
             .form()
-            .caption(options.title.clone())
+            .caption(options.caption.clone())
             .size(outer.width, outer.height)
             .border(BorderStyle::ResizableDialog)
             .modal(owner)
@@ -370,7 +374,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
             .help(true);
         let result = Rc::new(result);
         let cancel_result = result.clone();
-        form = form.on_result(move |_| cancel_result(FileDialogResult::Cancelled));
+        form = form.on_result(move |_| cancel_result(FileDialogResult::Canceled));
 
         let look_label = if mode == FileDialogMode::Open {
             file_strings.look_in.as_ref()
@@ -388,9 +392,12 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
                 .drop_down_count(14)
                 .bounds(99, look_y, 261, 22)
                 .anchors(Anchors::LEFT | Anchors::TOP)
-                .on_change(move |index| match index {
-                    Some(index) => message(FileDialogAction::LookIn(index)),
-                    None => message(FileDialogAction::Noop),
+                .on_change({
+                    let message = message.clone();
+                    move |index| match index {
+                        Some(index) => message(FileDialogAction::LookIn(index)),
+                        None => message(FileDialogAction::Noop),
+                    }
                 }),
         );
 
@@ -411,7 +418,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
             .align(crate::Align::None)
             .transparent(true)
             .flat(!themed)
-            .images(icons::toolbar_images())
+            .with_images(icons::toolbar_images())
             .bounds(
                 if themed { 367 } else { 371 },
                 if themed { toolbar_y } else { toolbar_y - 2 },
@@ -429,13 +436,19 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
                 ToolButton::new(file_strings.up.as_ref())
                     .image(1)
                     .hint(file_strings.up_hint.as_ref())
-                    .on_click(move || message(FileDialogAction::Up)),
+                    .on_click_with({
+                        let message = message.clone();
+                        move || message(FileDialogAction::Up)
+                    }),
             )
             .button(
                 ToolButton::new(file_strings.new_folder.as_ref())
                     .image(2)
                     .hint(file_strings.new_folder_hint.as_ref())
-                    .on_click(move || message(FileDialogAction::NewFolder)),
+                    .on_click_with({
+                        let message = message.clone();
+                        move || message(FileDialogAction::NewFolder)
+                    }),
             )
             .button(
                 ToolButton::drop_down(file_strings.views.as_ref(), view_menu)
@@ -452,7 +465,10 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
             PlacesBar::<M>::new(places.clone(), selected_place)
                 .bounds(places_x, places_y, places_w, (height - places_off).max(40))
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::BOTTOM)
-                .on_select(move |index| message(FileDialogAction::Place(index))),
+                .on_select({
+                    let message = message.clone();
+                    move |index| message(FileDialogAction::Place(index))
+                }),
         );
 
         let name_y = height - name_off;
@@ -461,17 +477,23 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
         let list_height = (height - list_bottom_off - 9 - list_y).max(60);
         let list = form.add(
             ListView::<M>::new()
-                .images(icons::list_images())
-                .column(Column::new(file_strings.column_name.as_ref()).width(160))
-                .column(Column::new(file_strings.column_size.as_ref()).width(64))
-                .column(Column::new(file_strings.column_type.as_ref()).width(88))
-                .column(Column::new(file_strings.column_modified.as_ref()).width(100))
+                .with_images(icons::list_images())
+                .column(Column::new(file_strings.column_name.as_ref()).with_width(160))
+                .column(Column::new(file_strings.column_size.as_ref()).with_width(64))
+                .column(Column::new(file_strings.column_type.as_ref()).with_width(88))
+                .column(Column::new(file_strings.column_modified.as_ref()).with_width(100))
                 .show_header(options.view == FileView::Details)
                 .row_select(false)
                 .bounds(list_x, list_y, (width - list_x - 6).max(150), list_height)
                 .anchors(Anchors::ALL)
-                .on_change(move |row| message(FileDialogAction::Select(row)))
-                .on_activate(move |row| message(FileDialogAction::Activate(row))),
+                .on_change({
+                    let message = message.clone();
+                    move |row| message(FileDialogAction::Select(row))
+                })
+                .on_activate({
+                    let message = message.clone();
+                    move |row| message(FileDialogAction::Activate(row))
+                }),
         );
 
         form.add(
@@ -485,7 +507,10 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
                 .drop_down_count(8)
                 .bounds(field_x, name_y, field_w, 22)
                 .anchors(Anchors::LEFT | Anchors::RIGHT | Anchors::BOTTOM)
-                .on_text(move |_| message(FileDialogAction::NameChanged)),
+                .on_text({
+                    let message = message.clone();
+                    move |_| message(FileDialogAction::NameChanged)
+                }),
         );
         form.ui()
             .get(name)
@@ -505,12 +530,13 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
             ComboBox::<M>::new()
                 .style(ComboStyle::DropDownList)
                 .items(filters)
-                .selected(options.filter_index)
+                .with_selected(options.filter_index)
                 .drop_down_count(10)
                 .bounds(field_x, filter_y, field_w, 22)
                 .anchors(Anchors::LEFT | Anchors::RIGHT | Anchors::BOTTOM)
-                .on_change(move |index| {
-                    message(FileDialogAction::FilterChanged(index.unwrap_or(0)))
+                .on_change({
+                    let message = message.clone();
+                    move |index| message(FileDialogAction::FilterChanged(index.unwrap_or(0)))
                 }),
         );
         if options.show_encoding {
@@ -524,7 +550,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
                 ComboBox::<M>::new()
                     .style(ComboStyle::DropDownList)
                     .items(file_strings.encodings.clone())
-                    .selected(0)
+                    .with_selected(0)
                     .drop_down_count(4)
                     .bounds(field_x, encoding_y, field_w, 22)
                     .anchors(Anchors::LEFT | Anchors::RIGHT | Anchors::BOTTOM),
@@ -668,7 +694,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
             }
             FileDialogAction::Cancel => {
                 ui.close(self.form);
-                let message = (self.result)(FileDialogResult::Cancelled);
+                let message = (self.result)(FileDialogResult::Canceled);
                 ui.sender().send(message);
             }
             FileDialogAction::Noop => {}
@@ -767,7 +793,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
         if let Some(combo) = ui.get(self.look) {
             combo.set_items(labels);
             combo.set_item_indents(indents);
-            combo.set_leading_image(Some(icons::folder_icon()));
+            combo.set_image(Some(icons::folder_icon()));
             combo.set_text(self.fs.display_name(&self.cwd));
         }
     }
@@ -833,7 +859,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
         if let Some(list) = ui.get(self.list) {
             list.set_show_header(details);
             if details {
-                let width = list.columns().iter().map(Column::get_width).sum::<i32>();
+                let width = list.columns().iter().map(Column::width).sum::<i32>();
                 list.set_column_width(0, 160.max(width - 252));
             } else {
                 list.set_column_width(0, 400);
@@ -842,13 +868,13 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
                 }
             }
             list.set_items(items);
-            list.select(None);
+            list.set_selected(None);
         }
         self.selected = None;
         if count == 0 {
             // Keep the list scroll position at the top for an empty folder.
             if let Some(list) = ui.get(self.list) {
-                list.select(None);
+                list.set_selected(None);
             }
         }
     }
@@ -870,7 +896,7 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
             {
                 self.selected = Some(row);
                 if let Some(list) = ui.get(self.list) {
-                    list.select(Some(row));
+                    list.set_selected(Some(row));
                 }
                 if let Some(combo) = ui.get(self.name) {
                     combo.set_text(name);
@@ -917,9 +943,9 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
             if self.fs.exists(&path) {
                 let name = self.fs.display_name(&path);
                 let text = crate::strings::fill_template(&file_strings.replace_prompt, &name);
-                let message = self.message;
+                let message = self.message.clone();
                 self.pending = Some(self.make_result(path, false));
-                ui.message_box(
+                ui.message_dialog(
                     self.form,
                     &text,
                     file_strings.confirm_save_as.as_ref(),
@@ -930,8 +956,8 @@ impl<M: Send + Clone + 'static> BevelFileDialog<M> {
                 return;
             }
         } else if !self.fs.exists(&path) {
-            let message = self.message;
-            ui.message_box(
+            let message = self.message.clone();
+            ui.message_dialog(
                 self.form,
                 file_strings.file_not_found.as_ref(),
                 file_strings.open.as_ref(),
@@ -986,7 +1012,7 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         owner: FormId,
         options: FileDialogOptions,
         fs: Box<dyn FileSystem>,
-        message: fn(FileDialogAction) -> M,
+        message: impl Fn(FileDialogAction) -> M + 'static,
         result: impl Fn(FileDialogResult) -> M + 'static,
     ) -> Self {
         Self::show_dialog(
@@ -1006,7 +1032,7 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         owner: FormId,
         options: FileDialogOptions,
         fs: Box<dyn FileSystem>,
-        message: fn(FileDialogAction) -> M,
+        message: impl Fn(FileDialogAction) -> M + 'static,
         result: impl Fn(FileDialogResult) -> M + 'static,
     ) -> Self {
         Self::show_dialog(
@@ -1026,15 +1052,17 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
         mode: FileDialogMode,
         options: FileDialogOptions,
         fs: Box<dyn FileSystem>,
-        message: fn(FileDialogAction) -> M,
+        message: impl Fn(FileDialogAction) -> M + 'static,
         result: impl Fn(FileDialogResult) -> M + 'static,
     ) -> Self {
+        let message: Rc<dyn Fn(FileDialogAction) -> M> = Rc::new(message);
         #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
         if ui.native_picker_available(owner) {
             let options = prepare_file_options(&ui.strings, mode, options);
             let result: Rc<dyn Fn(FileDialogResult) -> M> = Rc::new(result);
             let factory_options = options.clone();
             let factory_result = result.clone();
+            let fallback_message = message.clone();
             let fallback = Box::new(move |ui: &mut Ui<M>| {
                 BevelFileDialog::show(
                     ui,
@@ -1042,12 +1070,12 @@ impl<M: Send + Clone + 'static> FileDialog<M> {
                     mode,
                     factory_options,
                     fs,
-                    message,
+                    fallback_message,
                     move |result_value| factory_result(result_value),
                 )
             });
             let native = ui
-                .start_native_file_picker(owner, mode, options, result, fallback, message)
+                .start_native_file_picker(owner, mode, options, result, fallback, message.clone())
                 .expect("the native picker was available");
             return Self {
                 inner: FileDialogInner::Native(native),

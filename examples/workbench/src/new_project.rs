@@ -400,7 +400,7 @@ impl NewProjectDialog {
         );
         let types = form.add(
             TreeView::new()
-                .images(images)
+                .with_images(images)
                 .bounds(10, 22, 168, list_height)
                 .on_change(|node| Msg::NewItemAction(NewProjectAction::Category(node))),
         );
@@ -415,7 +415,7 @@ impl NewProjectDialog {
             first.get_or_insert(node);
         }
         if let Some(first) = first {
-            form.ui()[types].select(Some(first));
+            form.ui()[types].set_selected(Some(first));
         }
 
         form.add(Label::new("&Templates:").bounds(190, 6, 70, 13));
@@ -423,7 +423,7 @@ impl NewProjectDialog {
             ToolBar::new()
                 .align(Align::None)
                 .transparent(true)
-                .images(crate::glyphs::images())
+                .with_images(crate::glyphs::images())
                 .button_size(24, 22)
                 .bounds(466, 2, 58, 22)
                 .button(
@@ -432,7 +432,7 @@ impl NewProjectDialog {
                         .grouped(true)
                         .down(true)
                         .hint("Large Icons")
-                        .on_click(|| {
+                        .on_click_with(|| {
                             Msg::NewItemAction(NewProjectAction::Style(ListViewStyle::LargeIcon))
                         }),
                 )
@@ -441,18 +441,18 @@ impl NewProjectDialog {
                         .image(icon::VIEW_SMALL)
                         .grouped(true)
                         .hint("Small Icons")
-                        .on_click(|| {
+                        .on_click_with(|| {
                             Msg::NewItemAction(NewProjectAction::Style(ListViewStyle::SmallIcon))
                         }),
                 ),
         );
         let templates = form.add(
             ListView::new()
-                .style(ListViewStyle::LargeIcon)
-                .images(large)
+                .with_style(ListViewStyle::LargeIcon)
+                .with_images(large)
                 .small_images(small)
-                .column(Column::new("Name").width(150))
-                .column(Column::new("Description").width(200))
+                .column(Column::new("Name").with_width(150))
+                .column(Column::new("Description").with_width(200))
                 .bounds(190, 22, 334, list_height)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT)
                 .hide_selection(false)
@@ -632,7 +632,7 @@ impl NewProjectDialog {
             })
             .collect();
         ui[self.templates].set_items(items);
-        ui[self.templates].select(Some(0));
+        ui[self.templates].set_selected(Some(0));
         if let Some(template) = category.templates.first() {
             ui[self.description].set_caption(template.description);
         }

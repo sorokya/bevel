@@ -49,7 +49,7 @@ pub mod tree_icon {
 const CLEAR: Color = Color::new(0, 0, 0, 0);
 const INK: Color = Color::rgb(0x202020);
 const WHITE: Color = Color::rgb(0xffffff);
-const GREY: Color = Color::rgb(0x808080);
+const GRAY: Color = Color::rgb(0x808080);
 const SILVER: Color = Color::rgb(0xc0c0c0);
 const BLUE: Color = Color::rgb(0x000080);
 const LIGHT_BLUE: Color = Color::rgb(0x7a9cd8);
@@ -465,9 +465,9 @@ fn close() -> Bitmap {
 fn report() -> Bitmap {
     let mut b = page();
     b.fill(5, 4, 6, 2, NAVY);
-    b.fill(5, 8, 6, 1, GREY);
-    b.fill(5, 10, 6, 1, GREY);
-    b.fill(5, 12, 4, 1, GREY);
+    b.fill(5, 8, 6, 1, GRAY);
+    b.fill(5, 10, 6, 1, GRAY);
+    b.fill(5, 12, 4, 1, GRAY);
     b
 }
 

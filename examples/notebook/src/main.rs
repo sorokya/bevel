@@ -149,8 +149,10 @@ impl ThemeChoice {
     pub fn build(self) -> bevel::Theme {
         match self {
             ThemeChoice::Classic => bevel::Theme::classic(),
-            ThemeChoice::Xp => bevel::Theme::xp().expect("the embedded XP theme loads"),
-            ThemeChoice::Vista => bevel::Theme::vista().expect("the embedded Vista theme loads"),
+            ThemeChoice::Xp => bevel::Theme::try_xp().expect("the embedded XP theme loads"),
+            ThemeChoice::Vista => {
+                bevel::Theme::try_vista().expect("the embedded Vista theme loads")
+            }
         }
     }
 }
@@ -200,62 +202,62 @@ impl Application for Notebook {
         let main = form.id();
         let toolbar = form.add(
             ToolBar::new()
-                .images(glyphs::images())
+                .with_images(glyphs::images())
                 .button(
                     ToolButton::new("New")
                         .image(glyphs::icon::NEW)
                         .hint("New document")
-                        .on_click(|| Msg::New),
+                        .on_click(Msg::New),
                 )
                 .button(
                     ToolButton::new("Open")
                         .image(glyphs::icon::OPEN)
                         .hint("Open a file")
-                        .on_click(|| Msg::Open),
+                        .on_click(Msg::Open),
                 )
                 .button(
                     ToolButton::new("Save")
                         .image(glyphs::icon::SAVE)
                         .hint("Save the active document")
-                        .on_click(|| Msg::Save),
+                        .on_click(Msg::Save),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Cut")
                         .image(glyphs::icon::CUT)
                         .hint("Cut the selection")
-                        .on_click(|| Msg::Cut),
+                        .on_click(Msg::Cut),
                 )
                 .button(
                     ToolButton::new("Copy")
                         .image(glyphs::icon::COPY)
                         .hint("Copy the selection")
-                        .on_click(|| Msg::Copy),
+                        .on_click(Msg::Copy),
                 )
                 .button(
                     ToolButton::new("Paste")
                         .image(glyphs::icon::PASTE)
                         .hint("Paste")
-                        .on_click(|| Msg::Paste),
+                        .on_click(Msg::Paste),
                 )
                 .button(ToolButton::separator())
                 .button(
                     ToolButton::new("Cascade")
                         .image(glyphs::icon::CASCADE)
                         .hint("Cascade windows")
-                        .on_click(|| Msg::Cascade),
+                        .on_click(Msg::Cascade),
                 )
                 .button(
                     ToolButton::new("Tile Horizontal")
                         .image(glyphs::icon::TILE_HORIZONTAL)
                         .hint("Tile windows horizontally")
-                        .on_click(|| Msg::TileHorizontal),
+                        .on_click(Msg::TileHorizontal),
                 )
                 .button(
                     ToolButton::new("Tile Vertical")
                         .image(glyphs::icon::TILE_VERTICAL)
                         .hint("Tile windows vertically")
-                        .on_click(|| Msg::TileVertical),
+                        .on_click(Msg::TileVertical),
                 ),
         );
         let status = form.add(
@@ -312,7 +314,7 @@ impl Application for Notebook {
                             .and_then(|path| std::fs::read_to_string(path).ok())
                     };
                     let Some(text) = text else {
-                        ui.message_box(
+                        ui.message_dialog(
                             self.main,
                             &format!("Cannot open {} as text.", file.name),
                             "Bevel Notebook",
@@ -334,7 +336,7 @@ impl Application for Notebook {
                     return;
                 };
                 if result == ModalResult::Ok
-                    && let Some(index) = ui.get(dialog.list).and_then(|list| list.selection())
+                    && let Some(index) = ui.get(dialog.list).and_then(|list| list.selected())
                     && let Some((title, text)) = FILES.get(index)
                 {
                     self.add_document(ui, title, text);
@@ -347,7 +349,7 @@ impl Application for Notebook {
             }
             Msg::Save => {
                 if let Some(doc) = self.active_document(ui) {
-                    let title = ui[doc.child].title().to_owned();
+                    let title = ui[doc.child].caption().to_owned();
                     ui[self.status].set_text(STATUS_READY, format!("Saved {title}"));
                     return;
                 }
@@ -388,7 +390,7 @@ impl Application for Notebook {
                     return;
                 };
                 if result == ModalResult::Ok
-                    && let Some(index) = ui.get(dialog.list).and_then(|list| list.selection())
+                    && let Some(index) = ui.get(dialog.list).and_then(|list| list.selected())
                     && let Some(id) = dialog.order.get(index).copied()
                 {
                     ui.mdi_activate(self.host, id);
@@ -410,7 +412,7 @@ impl Application for Notebook {
                 }
             }
             Msg::About => {
-                ui.message_box(
+                ui.message_dialog(
                     self.main,
                     "Bevel Notebook\n\nAn MDI text editor built on bevel's MdiHost.",
                     "About Bevel Notebook",
@@ -458,7 +460,7 @@ impl Notebook {
         let mut kept: String = chars[..start].iter().collect();
         kept.extend(chars[end..].iter());
         ui[memo].set_text(kept);
-        ui[memo].select(start, start);
+        ui[memo].set_selection(start, start);
         ui.focus(memo);
     }
 
@@ -477,7 +479,7 @@ impl Notebook {
             self.host,
             MdiChild::new(title),
             Memo::new(text)
-                .scroll_bars(ScrollBars::Both)
+                .with_scroll_bars(ScrollBars::Both)
                 .on_files_dropped(|files| Some(Msg::FilesDropped(files.to_vec()))),
         );
         let id = ui.mdi_windows(self.host).last()?.id;
@@ -508,14 +510,14 @@ impl Notebook {
                     .docs
                     .iter()
                     .find(|doc| doc.id == window.id)
-                    .map(|doc| ui[doc.child].icon_image().clone());
+                    .map(|doc| ui[doc.child].icon().clone());
                 (
-                    format!("Bevel Notebook - [{}]", window.title),
+                    format!("Bevel Notebook - [{}]", window.caption),
                     icon,
                     vec![
-                        MenuBarButton::new(MenuBarButtonKind::Minimize, || Msg::MinimizeActive),
-                        MenuBarButton::new(MenuBarButtonKind::Restore, || Msg::RestoreActive),
-                        MenuBarButton::new(MenuBarButtonKind::Close, || Msg::CloseActive),
+                        MenuBarButton::new(MenuBarButtonKind::Minimize, Msg::MinimizeActive),
+                        MenuBarButton::new(MenuBarButtonKind::Restore, Msg::RestoreActive),
+                        MenuBarButton::new(MenuBarButtonKind::Close, Msg::CloseActive),
                     ],
                 )
             }
@@ -553,7 +555,7 @@ impl Notebook {
         let list = form.add(
             ListBox::new()
                 .items(FILES.iter().map(|(name, _)| *name))
-                .selected(0)
+                .with_selected(0)
                 .bounds(10, 28, 330, 150),
         );
         form.add(
@@ -585,10 +587,10 @@ impl Notebook {
             .on_result(Msg::MoreWindowsDone);
         form.add(Label::new("Select a &window:").bounds(10, 10, 140, 14));
         let mut list = ListBox::new()
-            .items(windows.iter().map(|window| window.title.clone()))
+            .items(windows.iter().map(|window| window.caption.clone()))
             .bounds(10, 28, 290, 200);
         if let Some(active) = active {
-            list = list.selected(active);
+            list = list.with_selected(active);
         }
         let list = form.add(list);
         form.add(
@@ -624,12 +626,12 @@ fn main_menu(window_items: Vec<MenuItem<Msg>>) -> Menu<Msg> {
             Menu::new()
                 .item(
                     MenuItem::new("&New")
-                        .shortcut(Shortcut::ctrl('N'))
+                        .with_shortcut(Shortcut::ctrl('N'))
                         .on_click(Msg::New),
                 )
                 .item(
                     MenuItem::new("&Open...")
-                        .shortcut(Shortcut::ctrl('O'))
+                        .with_shortcut(Shortcut::ctrl('O'))
                         .on_click(Msg::Open),
                 )
                 .separator()
@@ -640,7 +642,7 @@ fn main_menu(window_items: Vec<MenuItem<Msg>>) -> Menu<Msg> {
                 )
                 .item(
                     MenuItem::new("&Save")
-                        .shortcut(Shortcut::ctrl('S'))
+                        .with_shortcut(Shortcut::ctrl('S'))
                         .on_click(Msg::Save),
                 )
                 .separator()
@@ -653,23 +655,23 @@ fn main_menu(window_items: Vec<MenuItem<Msg>>) -> Menu<Msg> {
                 .separator()
                 .item(
                     MenuItem::new("Cu&t")
-                        .shortcut(Shortcut::ctrl('X'))
+                        .with_shortcut(Shortcut::ctrl('X'))
                         .on_click(Msg::Cut),
                 )
                 .item(
                     MenuItem::new("&Copy")
-                        .shortcut(Shortcut::ctrl('C'))
+                        .with_shortcut(Shortcut::ctrl('C'))
                         .on_click(Msg::Copy),
                 )
                 .item(
                     MenuItem::new("&Paste")
-                        .shortcut(Shortcut::ctrl('V'))
+                        .with_shortcut(Shortcut::ctrl('V'))
                         .on_click(Msg::Paste),
                 )
                 .separator()
                 .item(
                     MenuItem::new("Select &All")
-                        .shortcut(Shortcut::ctrl('A'))
+                        .with_shortcut(Shortcut::ctrl('A'))
                         .on_click(Msg::SelectAll),
                 ),
         )

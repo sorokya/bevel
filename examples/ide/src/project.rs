@@ -152,7 +152,7 @@ impl ProjectModel {
             .as_deref()
             .and_then(|key| tree.find(key))
             .or_else(|| tree.find("project"));
-        tree.select(selected);
+        tree.set_selected(selected);
     }
 
     pub fn unit(&self, key: &str) -> Option<&ProjectUnit> {
@@ -324,9 +324,9 @@ impl RemoveDialog {
             ListView::new()
                 .multi_select(true)
                 .row_select(true)
-                .column(Column::new("Unit").width(140))
-                .column(Column::new("Form").width(110))
-                .column(Column::new("Path").width(280))
+                .column(Column::new("Unit").with_width(140))
+                .column(Column::new("Form").with_width(110))
+                .column(Column::new("Path").with_width(280))
                 .items(items)
                 .bounds(10, 28, 450, 184)
                 .on_change(|_| Msg::Status("Remove From Project")),
@@ -345,7 +345,7 @@ impl RemoveDialog {
         );
         let form = form.id();
         if !rows.is_empty() {
-            ui[list].select(Some(0));
+            ui[list].set_selected(Some(0));
         }
         ui.focus(list);
         Self { form, list, rows }

@@ -24,7 +24,7 @@ fn increment_counts_clicks() {
 ```
 
 `Harness::new(width, height)` starts a desktop of that logical size. Use
-`Harness::with_scale(width, height, scale)` for a 2× display. `app()` borrows the app state,
+`Harness::scaled(width, height, scale)` for a 2× display. `app()` borrows the app state,
 `ui()` the `Ui`, and `send(message)` runs `update` with a message as if a widget had sent it.
 
 ## Input
@@ -56,7 +56,7 @@ with shortcuts should use `command_modifiers()` for command shortcuts, and raw
 Control+click context gesture).
 - IME: `ime_preedit` and `ime_commit`.
 - Clipboard: `clipboard()` and `set_clipboard(text)`.
-- Time: `run_timers`, `run_timers_after(elapsed)`, `fire_due_timers`;
+- Time: `run_timers`, `run_timers_after(elapsed)`, `run_due_timers`;
   `wait_for_message(timeout)` waits for a background task or sender.
 
 By handle: `click_widget(handle)`, `focus_widget(handle)`, `has_focus(handle)`,

@@ -32,9 +32,10 @@ use super::{
 
 /// What a Browse for Folder dialog opens with.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct FolderDialogOptions {
     /// The dialog's caption.
-    pub title: String,
+    pub caption: String,
     /// The folder it opens in.
     pub initial_dir: Option<String>,
     /// How the folder list starts: a list or details.
@@ -46,7 +47,7 @@ pub struct FolderDialogOptions {
 impl Default for FolderDialogOptions {
     fn default() -> Self {
         Self {
-            title: String::new(),
+            caption: String::new(),
             initial_dir: None,
             view: FileView::List,
             show_hidden: false,
@@ -61,8 +62,9 @@ impl FolderDialogOptions {
     }
 
     /// Sets the dialog's caption.
-    pub fn title(mut self, title: impl Into<String>) -> Self {
-        self.title = title.into();
+    #[doc(alias = "title")]
+    pub fn caption(mut self, caption: impl Into<String>) -> Self {
+        self.caption = caption.into();
         self
     }
 
@@ -87,6 +89,7 @@ impl FolderDialogOptions {
 
 /// What a folder dialog asks its app to do after a user action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum FolderDialogAction {
     /// The selected folder row changed (or was cleared).
     Select(Option<usize>),
@@ -112,6 +115,7 @@ pub enum FolderDialogAction {
 
 /// How a folder dialog ended; the typed result message the app receives.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FolderDialogResult {
     /// The user chose a folder.
     Folder {
@@ -119,7 +123,7 @@ pub enum FolderDialogResult {
         path: String,
     },
     /// The dialog was canceled or closed.
-    Cancelled,
+    Canceled,
     /// The picker could not give a usable answer (for example a path that is not valid
     /// Unicode), or the system picker failed. Cancel is separate.
     Failed {
@@ -152,13 +156,13 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
         owner: FormId,
         mut options: FolderDialogOptions,
         fs: Box<dyn FileSystem>,
-        message: fn(FolderDialogAction) -> M,
+        message: Rc<dyn Fn(FolderDialogAction) -> M>,
         result: impl Fn(FolderDialogResult) -> M + 'static,
     ) -> Self {
         let file_strings = ui.strings.file_dialog.clone();
         let ok_caption = ui.strings.buttons.ok.as_ref().to_owned();
-        if options.title.is_empty() {
-            options.title = file_strings.browse_folder.as_ref().to_owned();
+        if options.caption.is_empty() {
+            options.caption = file_strings.browse_folder.as_ref().to_owned();
         }
         let places = fs.places();
         let cwd = options
@@ -210,7 +214,7 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
 
         let mut form = ui
             .form()
-            .caption(options.title.clone())
+            .caption(options.caption.clone())
             .size(outer.width, outer.height)
             .border(BorderStyle::ResizableDialog)
             .modal(owner)
@@ -218,7 +222,7 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
             .help(true);
         let result = Rc::new(result);
         let cancel_result = result.clone();
-        form = form.on_result(move |_| cancel_result(FolderDialogResult::Cancelled));
+        form = form.on_result(move |_| cancel_result(FolderDialogResult::Canceled));
 
         form.add(
             Label::new(file_strings.look_in.as_ref())
@@ -231,9 +235,12 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
                 .drop_down_count(14)
                 .bounds(99, look_y, look_w, 22)
                 .anchors(Anchors::LEFT | Anchors::RIGHT | Anchors::TOP)
-                .on_change(move |index| match index {
-                    Some(index) => message(FolderDialogAction::LookIn(index)),
-                    None => message(FolderDialogAction::Noop),
+                .on_change({
+                    let message = message.clone();
+                    move |index| match index {
+                        Some(index) => message(FolderDialogAction::LookIn(index)),
+                        None => message(FolderDialogAction::Noop),
+                    }
                 }),
         );
 
@@ -254,7 +261,7 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
             .align(crate::Align::None)
             .transparent(true)
             .flat(!themed)
-            .images(icons::toolbar_images())
+            .with_images(icons::toolbar_images())
             .bounds(
                 toolbar_x,
                 if themed { toolbar_y } else { toolbar_y - 2 },
@@ -272,13 +279,19 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
                 ToolButton::new(file_strings.up.as_ref())
                     .image(1)
                     .hint(file_strings.up_hint.as_ref())
-                    .on_click(move || message(FolderDialogAction::Up)),
+                    .on_click_with({
+                        let message = message.clone();
+                        move || message(FolderDialogAction::Up)
+                    }),
             )
             .button(
                 ToolButton::new(file_strings.new_folder.as_ref())
                     .image(2)
                     .hint(file_strings.new_folder_hint.as_ref())
-                    .on_click(move || message(FolderDialogAction::NewFolder)),
+                    .on_click_with({
+                        let message = message.clone();
+                        move || message(FolderDialogAction::NewFolder)
+                    }),
             )
             .button(
                 ToolButton::drop_down(file_strings.views.as_ref(), view_menu)
@@ -295,23 +308,32 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
             PlacesBar::<M>::new(places.clone(), selected_place)
                 .bounds(places_x, places_y, places_w, (height - places_off).max(40))
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::BOTTOM)
-                .on_select(move |index| message(FolderDialogAction::Place(index))),
+                .on_select({
+                    let message = message.clone();
+                    move |index| message(FolderDialogAction::Place(index))
+                }),
         );
 
         let list_height = (height - bottom_off - 9 - list_y).max(60);
         let list = form.add(
             ListView::<M>::new()
-                .images(icons::list_images())
-                .column(Column::new(file_strings.column_name.as_ref()).width(160))
-                .column(Column::new(file_strings.column_size.as_ref()).width(64))
-                .column(Column::new(file_strings.column_type.as_ref()).width(88))
-                .column(Column::new(file_strings.column_modified.as_ref()).width(100))
+                .with_images(icons::list_images())
+                .column(Column::new(file_strings.column_name.as_ref()).with_width(160))
+                .column(Column::new(file_strings.column_size.as_ref()).with_width(64))
+                .column(Column::new(file_strings.column_type.as_ref()).with_width(88))
+                .column(Column::new(file_strings.column_modified.as_ref()).with_width(100))
                 .show_header(options.view == FileView::Details)
                 .row_select(false)
                 .bounds(list_x, list_y, (width - list_x - 6).max(150), list_height)
                 .anchors(Anchors::ALL)
-                .on_change(move |row| message(FolderDialogAction::Select(row)))
-                .on_activate(move |row| message(FolderDialogAction::Activate(row))),
+                .on_change({
+                    let message = message.clone();
+                    move |row| message(FolderDialogAction::Select(row))
+                })
+                .on_activate({
+                    let message = message.clone();
+                    move |row| message(FolderDialogAction::Activate(row))
+                }),
         );
 
         let ok_y = height - bottom_off;
@@ -425,7 +447,7 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
             FolderDialogAction::Accept => self.accept(ui),
             FolderDialogAction::Cancel => {
                 ui.close(self.form);
-                let message = (self.result)(FolderDialogResult::Cancelled);
+                let message = (self.result)(FolderDialogResult::Canceled);
                 ui.sender().send(message);
             }
             FolderDialogAction::Noop => {}
@@ -490,7 +512,7 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
         if let Some(combo) = ui.get(self.look) {
             combo.set_items(labels);
             combo.set_item_indents(indents);
-            combo.set_leading_image(Some(icons::folder_icon()));
+            combo.set_image(Some(icons::folder_icon()));
             combo.set_text(self.fs.display_name(&self.cwd));
         }
     }
@@ -527,7 +549,7 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
         if let Some(list) = ui.get(self.list) {
             list.set_show_header(details);
             if details {
-                let width = list.columns().iter().map(Column::get_width).sum::<i32>();
+                let width = list.columns().iter().map(Column::width).sum::<i32>();
                 list.set_column_width(0, 160.max(width - 252));
             } else {
                 list.set_column_width(0, 300);
@@ -536,7 +558,7 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
                 }
             }
             list.set_items(items);
-            list.select(None);
+            list.set_selected(None);
         }
         self.selected = None;
     }
@@ -558,7 +580,7 @@ impl<M: Send + Clone + 'static> BevelFolderDialog<M> {
             {
                 self.selected = Some(row);
                 if let Some(list) = ui.get(self.list) {
-                    list.select(Some(row));
+                    list.set_selected(Some(row));
                 }
             }
         }
@@ -588,30 +610,32 @@ impl<M: Send + Clone + 'static> FolderDialog<M> {
         owner: FormId,
         options: FolderDialogOptions,
         fs: Box<dyn FileSystem>,
-        message: fn(FolderDialogAction) -> M,
+        message: impl Fn(FolderDialogAction) -> M + 'static,
         result: impl Fn(FolderDialogResult) -> M + 'static,
     ) -> Self {
+        let message: Rc<dyn Fn(FolderDialogAction) -> M> = Rc::new(message);
         #[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
         if ui.native_picker_available(owner) {
             let mut options = options;
-            if options.title.is_empty() {
-                options.title = ui.strings.file_dialog.browse_folder.as_ref().to_owned();
+            if options.caption.is_empty() {
+                options.caption = ui.strings.file_dialog.browse_folder.as_ref().to_owned();
             }
             let result: Rc<dyn Fn(FolderDialogResult) -> M> = Rc::new(result);
             let factory_options = options.clone();
             let factory_result = result.clone();
+            let fallback_message = message.clone();
             let fallback = Box::new(move |ui: &mut Ui<M>| {
                 BevelFolderDialog::browse(
                     ui,
                     owner,
                     factory_options,
                     fs,
-                    message,
+                    fallback_message,
                     move |result_value| factory_result(result_value),
                 )
             });
             let native = ui
-                .start_native_folder_picker(owner, options, result, fallback, message)
+                .start_native_folder_picker(owner, options, result, fallback, message.clone())
                 .expect("the native picker was available");
             return Self {
                 inner: FolderDialogInner::Native(native),

@@ -591,6 +591,10 @@ impl ListCore {
 /// Give it rows with [`items`](Self::items), or let the app produce them on demand with
 /// [`virtual_rows`](Self::virtual_rows): only the visible rows are asked for, so a list can
 /// hold millions.
+///
+/// `ListBox<M>` is generic over the app's message type `M`; a stored handle is
+/// `Handle<ListBox<Msg>>`.
+#[doc(alias = "Listbox")]
 pub struct ListBox<M> {
     base: Base,
     core: ListCore,
@@ -617,7 +621,7 @@ impl<M: 'static> ListBox<M> {
     /// ```no_run
     /// # use bevel::{ListBox, Ui};
     /// # fn build(ui: &mut Ui<()>) {
-    /// ui.form().add(ListBox::new().items(["Alpha", "Beta", "Gamma"]).selected(0));
+    /// ui.form().add(ListBox::new().items(["Alpha", "Beta", "Gamma"]).with_selected(0));
     /// # }
     /// ```
     pub fn new() -> Self {
@@ -655,14 +659,14 @@ impl<M: 'static> ListBox<M> {
         self
     }
 
-    /// Selects `row` without sending a message.
-    pub fn selected(mut self, row: usize) -> Self {
-        self.select(Some(row));
+    /// Selects `row` without sending a message (`None` or `0`-style `Option` selects a row).
+    pub fn with_selected(mut self, row: impl Into<Option<usize>>) -> Self {
+        self.set_selected(row.into());
         self
     }
 
     /// Sends `message(row)` when the user changes the selection (VCL's `OnClick`). In a
-    /// multi-select list, `row` is the first selected row; see [`ListBox::selection`].
+    /// multi-select list, `row` is the first selected row; see [`ListBox::selected`].
     pub fn on_change(mut self, message: impl Fn(Option<usize>) -> M + 'static) -> Self {
         self.on_change = Some(Box::new(message));
         self
@@ -795,7 +799,8 @@ impl<M: 'static> ListBox<M> {
     }
 
     /// The selected row (the first one in a multi-select list).
-    pub fn selection(&self) -> Option<usize> {
+    #[doc(alias = "ItemIndex")]
+    pub fn selected(&self) -> Option<usize> {
         self.core.selection()
     }
 
@@ -805,7 +810,8 @@ impl<M: 'static> ListBox<M> {
     }
 
     /// Selects `row` alone (or nothing) and scrolls to it, without sending a message.
-    pub fn select(&mut self, row: Option<usize>) {
+    #[doc(alias = "ItemIndex")]
+    pub fn set_selected(&mut self, row: Option<usize>) {
         let row = row.filter(|r| *r < self.core.len());
         self.core.select(row);
         if let Some(row) = row {

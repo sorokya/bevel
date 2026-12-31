@@ -51,8 +51,8 @@ impl Application for Controls {
         let mut form = ui.form().caption("Large font controls").size(360, 180);
         let header = form.add(
             Header::new()
-                .column(Column::new("Name").width(120))
-                .column(Column::new("Kind").width(80))
+                .column(Column::new("Name").with_width(120))
+                .column(Column::new("Kind").with_width(80))
                 .bounds(8, 8, 200, 17),
         );
         let combo = form.add(

@@ -86,7 +86,7 @@ impl<M: 'static> SpinEdit<M> {
     /// ```no_run
     /// # use bevel::{SpinEdit, Ui};
     /// # fn build(ui: &mut Ui<()>) {
-    /// ui.form().add(SpinEdit::new().range(0, 100).value(25));
+    /// ui.form().add(SpinEdit::new().range(0, 100).with_value(25));
     /// # }
     /// ```
     pub fn new() -> Self {
@@ -117,7 +117,7 @@ impl<M: 'static> SpinEdit<M> {
     }
 
     /// The starting value, clamped to the range. Silent.
-    pub fn value(mut self, value: i32) -> Self {
+    pub fn with_value(mut self, value: i32) -> Self {
         self.set_value(value);
         self
     }
@@ -170,16 +170,16 @@ impl<M: 'static> SpinEdit<M> {
 
     /// Moves the caret to the char `index` without selecting, silently.
     pub fn set_caret(&mut self, index: usize) {
-        self.edit.select(index, index);
+        self.edit.set_selection(index, index);
     }
 
     /// Selects the char range `anchor`..`caret`, silently.
-    pub fn select(&mut self, anchor: usize, caret: usize) {
-        self.edit.select(anchor, caret);
+    pub fn set_selection(&mut self, anchor: usize, caret: usize) {
+        self.edit.set_selection(anchor, caret);
     }
 
     /// The current value.
-    pub fn get_value(&self) -> i32 {
+    pub fn value(&self) -> i32 {
         self.value
     }
 
@@ -367,7 +367,7 @@ impl<M: 'static> WidgetImpl<M> for SpinEdit<M> {
         let text = self.value.to_string();
         if self.edit.text() != text {
             self.edit.set_text(text);
-            self.edit.select(selection.0, selection.1);
+            self.edit.set_selection(selection.0, selection.1);
         }
         if result == TextCommit::Changed {
             self.report(cx);

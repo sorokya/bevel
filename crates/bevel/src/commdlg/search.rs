@@ -17,6 +17,7 @@ pub enum FindDirection {
 
 /// What the user asked the Find or Replace dialog for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FindRequest {
     /// The text to find.
     pub what: String,

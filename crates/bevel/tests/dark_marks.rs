@@ -17,7 +17,7 @@ use bevel::{
     Application, Bevel, CheckBox, CheckState, ComboBox, Date, Font, Handle, MonthCalendar,
     MouseButton, Panel, Point, RadioButton, Rect, ScrollBar, SpinEdit, StatusBar, Theme, TrackBar,
     TreeNode, TreeView, Ui,
-    testing::{Harness, Image},
+    testing::{Harness, Screenshot},
 };
 
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
@@ -46,10 +46,14 @@ fn register_fonts(ui: &mut Ui<()>) {
 fn dark_cases() -> [(&'static str, Theme, &'static str); 3] {
     [
         ("Classic Dark", Theme::classic(), "Classic Dark"),
-        ("Luna Dark", Theme::xp().expect("the XP theme"), "Luna Dark"),
+        (
+            "Luna Dark",
+            Theme::try_xp().expect("the XP theme"),
+            "Luna Dark",
+        ),
         (
             "Aero Dark",
-            Theme::vista().expect("the Vista theme"),
+            Theme::try_vista().expect("the Vista theme"),
             "Aero Dark",
         ),
     ]
@@ -87,7 +91,7 @@ fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
-fn mode_color(image: &Image, rect: Rect) -> Option<[u8; 3]> {
+fn mode_color(image: &Screenshot, rect: Rect) -> Option<[u8; 3]> {
     let mut counts: HashMap<[u8; 3], usize> = HashMap::new();
     for y in rect.y.max(0)..rect.bottom().min(image.height as i32) {
         for x in rect.x.max(0)..rect.right().min(image.width as i32) {
@@ -102,7 +106,7 @@ fn mode_color(image: &Image, rect: Rect) -> Option<[u8; 3]> {
         .map(|(c, _)| c)
 }
 
-fn max_contrast_in(image: &Image, rect: Rect, reference: [u8; 3]) -> f64 {
+fn max_contrast_in(image: &Screenshot, rect: Rect, reference: [u8; 3]) -> f64 {
     let mut best = 1.0_f64;
     for y in rect.y.max(0)..rect.bottom().min(image.height as i32) {
         for x in rect.x.max(0)..rect.right().min(image.width as i32) {
@@ -117,12 +121,12 @@ fn cell_rect(rect: Rect) -> Rect {
     Rect::new(rect.x, rect.y + (rect.height - 13) / 2, 13, 13)
 }
 
-fn surface_at(image: &Image, cell: Rect) -> [u8; 3] {
+fn surface_at(image: &Screenshot, cell: Rect) -> [u8; 3] {
     rgb(image.pixel((cell.x - 3) as u32, (cell.y + 6) as u32))
 }
 
 /// Contrast of a check box or radio button's edge or fill against the surface around it.
-fn edge_or_fill_contrast(image: &Image, cell: Rect) -> f64 {
+fn edge_or_fill_contrast(image: &Screenshot, cell: Rect) -> f64 {
     let surface = surface_at(image, cell);
     let mut interior: HashMap<[u8; 3], usize> = HashMap::new();
     let mut edge = 1.0_f64;
@@ -146,7 +150,7 @@ fn edge_or_fill_contrast(image: &Image, cell: Rect) -> f64 {
 
 /// Contrast between the lightest and darkest pixels inside the box: the mark, dot or dither
 /// against the fill. Gradients in the fills are low contrast in the dark schemes.
-fn mark_contrast(image: &Image, cell: Rect) -> f64 {
+fn mark_contrast(image: &Screenshot, cell: Rect) -> f64 {
     let inner = cell.inset(2);
     let mut min = [255u8; 3];
     let mut max = [0u8; 3];
@@ -453,52 +457,52 @@ impl Application for ArrowApp {
         let hscroll = form.add(
             ScrollBar::horizontal()
                 .range(100, 50)
-                .position(0)
+                .with_position(0)
                 .bounds(24, 24, 150, 16),
         );
         let hscroll_disabled = form.add(
             ScrollBar::horizontal()
                 .range(100, 50)
-                .position(0)
+                .with_position(0)
                 .enabled(false)
                 .bounds(24, 48, 150, 16),
         );
         let vscroll = form.add(
             ScrollBar::vertical()
                 .range(100, 50)
-                .position(0)
+                .with_position(0)
                 .bounds(24, 76, 16, 100),
         );
         let combo = form.add(
             ComboBox::new()
                 .items(["One", "Two", "Three"])
-                .selected(0)
+                .with_selected(0)
                 .bounds(200, 24, 150, 22),
         );
         let combo_disabled = form.add(
             ComboBox::new()
                 .items(["One", "Two"])
-                .selected(0)
+                .with_selected(0)
                 .enabled(false)
                 .bounds(200, 56, 150, 22),
         );
         let spin = form.add(
             SpinEdit::new()
                 .range(0, 100)
-                .value(42)
+                .with_value(42)
                 .bounds(200, 96, 150, 23),
         );
         let spin_disabled = form.add(
             SpinEdit::new()
                 .range(0, 100)
-                .value(42)
+                .with_value(42)
                 .enabled(false)
                 .bounds(200, 128, 150, 23),
         );
         let date = Date::new(2026, 12, 12);
         let calendar = form.add(
             MonthCalendar::new()
-                .date(date)
+                .with_date(date)
                 .today(date)
                 .bounds(400, 24, 180, 150),
         );
@@ -510,14 +514,14 @@ impl Application for ArrowApp {
         let tree = form.add(tree);
         let trackbar = form.add(
             TrackBar::horizontal()
-                .range(0, 10)
-                .position(5)
+                .with_range(0, 10)
+                .with_position(5)
                 .bounds(200, 190, 180, 45),
         );
         let trackbar_disabled = form.add(
             TrackBar::horizontal()
-                .range(0, 10)
-                .position(5)
+                .with_range(0, 10)
+                .with_position(5)
                 .enabled(false)
                 .bounds(200, 240, 180, 45),
         );
@@ -541,12 +545,12 @@ impl Application for ArrowApp {
     fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
 }
 
-fn glyph_contrast(image: &Image, region: Rect) -> f64 {
+fn glyph_contrast(image: &Screenshot, region: Rect) -> f64 {
     let background = mode_color(image, region).unwrap_or([0, 0, 0]);
     max_contrast_in(image, region, background)
 }
 
-fn contrast_inside_against_ring(image: &Image, inner: Rect, ring: i32) -> f64 {
+fn contrast_inside_against_ring(image: &Screenshot, inner: Rect, ring: i32) -> f64 {
     let outer = Rect::new(
         inner.x - ring,
         inner.y - ring,
@@ -792,15 +796,15 @@ impl Application for CompactThumbApp {
         let trackbar = form.add(
             TrackBar::horizontal()
                 .compact()
-                .range(10, 100)
-                .position(35)
+                .with_range(10, 100)
+                .with_position(35)
                 .bounds(20, 20, 48, 16),
         );
         let trackbar_disabled = form.add(
             TrackBar::horizontal()
                 .compact()
-                .range(10, 100)
-                .position(35)
+                .with_range(10, 100)
+                .with_position(35)
                 .enabled(false)
                 .bounds(20, 48, 48, 16),
         );
@@ -818,7 +822,7 @@ fn compact_thumb(rect: Rect) -> Rect {
     Rect::new(rect.x + 13, rect.y + 1, 11, 12)
 }
 
-fn thumb_body_and_edge(image: &Image, thumb: Rect, face: [u8; 3]) -> (f64, f64) {
+fn thumb_body_and_edge(image: &Screenshot, thumb: Rect, face: [u8; 3]) -> (f64, f64) {
     let mut edge = 1.0_f64;
     let mut counts: HashMap<[u8; 3], usize> = HashMap::new();
     for y in 0..thumb.height {

@@ -734,12 +734,13 @@ fn canvas_on_tooltip_names_the_pointed_row() {
         fn update(&mut self, _message: (), _ui: &mut Ui<()>) {}
     }
     let mut h = Harness::<TipApp>::new(320, 240).expect("GPU");
-    h.ui().set_tooltip_options(bevel::TooltipOptions {
-        initial: Duration::from_millis(10),
-        reshow: Duration::from_millis(10),
-        autopop: Duration::from_secs(5),
-        max_width: 0,
-    });
+    h.ui().set_tooltip_options(
+        bevel::TooltipOptions::default()
+            .initial(Duration::from_millis(10))
+            .reshow(Duration::from_millis(10))
+            .autopop(Duration::from_secs(5))
+            .max_width(0),
+    );
     let rect = h.widget_rect(h.app().canvas).unwrap();
     h.pointer_move(rect.origin() + Point::new(20, 25));
     assert_eq!(h.ui().tooltip_text(), Some("Second row"));
