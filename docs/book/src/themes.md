@@ -106,9 +106,9 @@ turns off mixing in bundled defaults. The free faces are also available as const
 widget can take its own face with `.font(font)` and `.font_size(10)`. The free faces are
 separate works with their own licenses; `bevel-fonts` offers the license texts as constants
 and helpers (`Face::license`, `license_texts`, `embedded_license_texts`) so an app can ship
-notices. The Wine face used by the workspace examples and snapshots lives in `assets/fonts/`
-and is not part of the `bevel-fonts` crate; it is LGPL-2.1-or-later and needs a source offer.
-No Microsoft font or artwork is included.
+notices. The Wine face stays in `assets/fonts/` for rendering tests and projects that need
+the original metrics and is not part of the `bevel-fonts` crate; it is LGPL-2.1-or-later and
+needs a source offer. No Microsoft font or artwork is included.
 
 The bundled faces cover **WGL4** (Latin, Greek, Cyrillic and Turkish). bevel does no complex
 shaping, bidirectional text or font fallback; supply your own strikes for other scripts.

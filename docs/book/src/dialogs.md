@@ -100,8 +100,9 @@ system picker with `Ui::set_native_picker` or `Harness::set_native_picker`.
 ```
 
 `ui.color_dialog` shows the ChooseColor sheet and sends the chosen `Color` through the
-callback. `ui.font_dialog` shows ChooseFont over the faces the app registered and sends a
-`FontChoice`. Both are modal centered forms and return their `FormId`.
+callback. `ui.font_dialog` shows ChooseFont over the faces the app registered or, with the
+default bundled fonts and no app font, the bundled faces, and sends a `FontChoice`. Both are
+modal centered forms and return their `FormId`.
 
 ## Traps
 

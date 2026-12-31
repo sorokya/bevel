@@ -55,15 +55,13 @@ View → Theme switches Classic, XP and Vista; start in another theme with `--th
 | Ctrl+Tab | Move between a page control's tabs |
 
 ## Theme fonts
+bevel's default `bundled-fonts` feature embeds the free faces from `bevel-fonts`, so this
+example sets no fonts and carries no font-loading code. Classic uses bevel Classic Sans;
+XP and Vista use the theme's default faces and runtime theme switches bring the right
+face with them. The faces are Apache-2.0 and SIL OFL-1.1 with their license texts in
+`crates/bevel-fonts/`; see `assets/fonts/README.md` for provenance and rebuild commands.
 
-bevel is MIT and ships no font data. This example enables `theme-xp` and `theme-vista` and
-loads the strikes from `crates/bevel-fonts/fonts/` (`bevel-xp-sans.bvf`, `bevel-ui-sans.bvf`,
-`bevel-vista-sans.bvf`, `bevel-caption-sans.bvf`, and `bevel-mono.bvf` for the log). Native
-builds search `$BEVEL_FONTS`, the current directory's `crates/bevel-fonts/fonts/`, the workspace's
-`crates/bevel-fonts/fonts/`, and the executable's `crates/bevel-fonts/fonts/` or `fonts/`; a missing family falls back
-to MS Sans Serif and is logged. The browser build embeds the same strikes. **Distribution:**
-shipping the app means shipping the strikes' licenses (Apache-2.0 for the XP face, OFL-1.1
-for the Vista, caption and mono faces); see `assets/fonts/README.md`.
+The message log uses the bundled fixed-width bevel Mono face.
 
 ## Tests
 

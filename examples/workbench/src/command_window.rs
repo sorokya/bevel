@@ -7,7 +7,7 @@
 
 use bevel::{
     Align, CompletionContext, CompletionItem, CompletionKind, CompletionStyle, DockHost, DockPanel,
-    DockSide, Font, FormBuilder, Handle, Memo, ScrollBars, Ui,
+    DockSide, FormBuilder, Handle, Memo, ScrollBars, Ui,
 };
 
 use crate::{Msg, debug, eval};
@@ -147,13 +147,10 @@ pub struct CommandWindow {
 
 impl CommandWindow {
     /// Adds the Command Window as a bottom tool tab, beside Output and the debug panes.
-    pub fn build(
-        form: &mut FormBuilder<'_, Msg>,
-        outer: Handle<DockHost<Msg>>,
-        mono: Option<&Font>,
-    ) -> Self {
-        let mut memo = Memo::new("> ")
+    pub fn build(form: &mut FormBuilder<'_, Msg>, outer: Handle<DockHost<Msg>>) -> Self {
+        let memo = Memo::new("> ")
             .align(Align::Client)
+            .monospace(true)
             .word_wrap(false)
             .with_scroll_bars(ScrollBars::Vertical)
             .want_tab(false)
@@ -174,9 +171,6 @@ impl CommandWindow {
                 }
             })
             .on_change(|text| Msg::Command(Event::Changed(text)));
-        if let Some(font) = mono {
-            memo = memo.font(font.clone()).font_size(10);
-        }
         let (panel, memo) = form.ui().dock_tool(
             outer,
             DockPanel::new("Command Window").id("command"),

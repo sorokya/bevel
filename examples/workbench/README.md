@@ -14,7 +14,7 @@ cargo run -p workbench
 ```
 
 Classic is the default theme. **View → Theme** switches the whole window between Classic, XP
-and Vista, using the same font strikes as the gallery. Classic returns pixel for pixel, as the
+and Vista, using bevel's bundled faces. Classic returns pixel for pixel, as the
 harness test checks. Start in another theme with `cargo run -p workbench -- --theme=xp` or
 `BEVEL_WORKBENCH_THEME=vista cargo run -p workbench`.
 
@@ -278,18 +278,13 @@ Derived, not seen in the references:
   descriptions are original stand-ins.
 
 ## Theme fonts
+bevel's default `bundled-fonts` feature embeds the free faces from `bevel-fonts`, so this
+example sets no fonts and carries no font-loading code. Classic uses bevel Classic Sans;
+XP and Vista use the theme's default faces and runtime theme switches bring the right
+face with them. The faces are Apache-2.0 and SIL OFL-1.1 with their license texts in
+`crates/bevel-fonts/`; see `assets/fonts/README.md` for provenance and rebuild commands.
 
-bevel is MIT and ships no font data. This example enables `theme-xp` and `theme-vista` and
-loads `bevel-xp-sans.bvf`, `bevel-ui-sans.bvf`, `bevel-vista-sans.bvf`,
-`bevel-caption-sans.bvf` and the editor's `bevel-mono.bvf` from `crates/bevel-fonts/fonts/`. Native builds
-search `$BEVEL_FONTS`, the current directory's `crates/bevel-fonts/fonts/`, the workspace's
-`crates/bevel-fonts/fonts/`, and the executable's `crates/bevel-fonts/fonts/` or `fonts/`; a missing family falls back
-to the classic UI face and is logged. The browser build embeds the same strikes with
-`include_bytes!`.
-
-**Distribution:** shipping the app means shipping the strikes' licenses: Apache-2.0 for the XP
-and Vista UI faces and OFL-1.1 for the Vista menu/caption faces and bevel Mono. See
-`assets/fonts/README.md`.
+The code editor takes its fixed-width `bevel Mono` face from the bundled faces.
 
 ## Tests
 

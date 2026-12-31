@@ -10,7 +10,7 @@ mod render;
 use std::time::Duration;
 
 use bevel::{
-    Align, Application, Bevel, BorderStyle, Button, Canvas, Color, Cursor, EdgeStyle, Font, FormId,
+    Align, Application, Bevel, BorderStyle, Button, Canvas, Color, Cursor, EdgeStyle, FormId,
     Handle, Key, Label, Menu, MenuItem, MessageButtons, MessageIcon, ModalResult, MouseButton,
     MouseEvent, MouseKind, Panel, Point, ProgressBar, Rect, ScrollBar, Shortcut, Size, Splitter,
     StatusBar, StatusPanel, Theme, TimerId, TrackBar, Ui, Viewport,
@@ -20,8 +20,6 @@ use render::{MapRenderer, TILE};
 
 #[path = "../../shared/app_icons.rs"]
 mod app_icons;
-
-const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
 /// The size of generated maps, in tiles.
 const GENERATED: (usize, usize) = (96, 72);
@@ -206,7 +204,6 @@ impl Application for Mapper {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
         let theme = initial_theme();
         ui.set_theme(theme.build());
         let map = Map::parse(map::SAMPLE).expect("the sample map is valid");

@@ -1,14 +1,13 @@
 # Fonts
 
-These fonts are **not part of the `bevel` crate** (which is MIT). The freely licensed faces
+These fonts are **not part of the `bevel` crate's MIT source**. The freely licensed faces
 (Apache-2.0 and OFL-1.1) live in the `bevel-fonts` workspace crate
 (`crates/bevel-fonts/fonts/`, published as `bevel-fonts`) and are embedded by `bevel`'s
-default `bundled-fonts` feature; the Wine face stays here for the workspace's snapshots,
-examples and EO Studio and is **never** part of `bevel-fonts`. The license texts are in
+default `bundled-fonts` feature; the Wine face stays here for rendering tests and projects
+that need the original metrics and is **never** part of `bevel-fonts`. The license texts are in
 `crates/bevel-fonts/licenses/` (the Wine text remains in this directory). `assets/fonts/`
-holds only the Wine face, its license and this README; apps such as EO Studio depend on
-`bevel-fonts` for the free faces and license texts. Every face is licensed separately, as
-described below.
+holds only the Wine face, its license and this README; the free faces and license texts ship
+in `bevel-fonts`. Every face is licensed separately, as described below.
 
 No Microsoft font is included. "MS Sans Serif", "Tahoma", "Segoe UI", "Trebuchet MS" and
 "Arial" are Microsoft/Monotype trademarks, used only to describe what a face stands in for,

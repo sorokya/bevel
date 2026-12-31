@@ -145,8 +145,9 @@ for example `/helpview/`.
 
 The examples that show XP and Vista enable the `theme-xp` and `theme-vista` features in their
 own `Cargo.toml`. Classic is always the default, so the first frame and the Classic snapshots
-do not move when theme art changes. The examples load the theme font strikes from
-`crates/bevel-fonts/fonts/` on the desktop and embed them for the browser; see [[theme-fonts|Theme fonts]].
+do not move when theme art changes. They set no fonts: bevel's default `bundled-fonts`
+feature draws Classic, XP and Vista text with the free faces from `bevel-fonts`; see
+[[theme-fonts|Theme fonts]].
 
 ## Tests
 
@@ -197,7 +198,7 @@ placed on a form.
 
 Widgets implement the keyboard, mouse, focus and popup behavior of their Win32 and VCL
 counterparts. Every widget also exposes an accessible role, name, value, state and bounds from
-day one; AccessKit wiring arrives later.
+day one; AccessKit wiring is available behind the opt-in `accessibility` feature.
 
 See also [[layout|Layout]], [[messages|Messages and update]] and [[themes|Themes]].
 ",
@@ -1049,26 +1050,28 @@ metrics, optional kerning and either 1-bit or 8-bit coverage, at 96 DPI and 192 
 
 ## The faces
 
-- **bevel XP Sans** (Droid Sans) for the XP UI.
-- **bevel UI Sans** (Selawik) for Vista's UI.
-- **bevel Vista UI Sans** for Vista's 9-point text.
-- **bevel Caption Sans** (Fira Sans Bold) for window captions.
-- **bevel Mono** (Cousine) for code and fixed-width text.
-- **MS Sans Serif** (Wine's LGPL face) for the Classic look.
+- **bevel Classic Sans** (Liberation Sans) for Classic and XP's MS Sans Serif role.
+- **bevel XP Sans** (Droid Sans) for XP menus.
+- **bevel Caption Sans** (Fira Sans Bold) for XP window captions.
+- **bevel Vista UI Sans** (Droid Sans) for Vista's controls.
+- **bevel UI Sans** (Selawik) for Vista's menus and captions.
+- **bevel Mono** and **bevel Mono Smooth** (Cousine) for code and fixed-width text.
 
-The WGL4 subset keeps the files small; the fonts are not part of the MIT crate and have their
-own licenses (`assets/fonts/README.md`). An application that embeds them ships the licenses.
+The WGL4 subset keeps the faces small. By default (`bundled-fonts`) bevel embeds the faces of
+the compiled-in themes, so an app sets no font and still draws Classic, XP and Vista text; a
+runtime `set_theme` switches the faces with the theme. The faces come from the `bevel-fonts`
+crate under Apache-2.0 and SIL OFL-1.1; see `assets/fonts/README.md`.
 
-## Loading
+## Supplying your own
 
 ```
-let bytes = std::fs::read(\"crates/bevel-fonts/fonts/bevel-ui-sans.bvf\")?;
-ui.set_theme_font(\"bevel UI Sans\", Font::from_bytes(&bytes)?);
+ui.set_font(Font::from_bytes(bevel_fonts::CLASSIC_SANS)?);
+ui.set_theme_font(\"bevel XP Sans\", Font::from_bytes(bevel_fonts::XP_SANS)?);
 ```
 
-A desktop app searches its own font directory (the examples try `$BEVEL_FONTS`, the workspace
-and the executable's directory); a browser build embeds the strikes and calls the same method.
-A family that is missing falls back to the scheme's default face and is logged.
+An app can embed its own `.bvf` strikes (the `bevel-fonts` crate exports the free faces as
+constants) and register them with `set_font` and `set_theme_font`; the same code works in the
+browser. A family that is not supplied falls back to the scheme's default face and is logged.
 
 ## Styles
 
@@ -1303,8 +1306,9 @@ cargo xtask web-test
 ## What changes
 
 The platform layer uses the browser's canvas and WebAssembly event loop. There are no native
-windows or file dialogs: examples use virtual windows and an in-memory `FileSystem`. Fonts must
-be embedded with `include_bytes!` because there is no filesystem to read.
+windows or file dialogs: examples use virtual windows and an in-memory `FileSystem`. bevel's
+bundled faces need no filesystem; an app that supplies its own faces embeds them with
+`include_bytes!` (the `bevel-fonts` constants already do).
 
 ## Rendering
 
@@ -1331,11 +1335,10 @@ font or theme art that carries another license.
 
 ## Fonts
 
-The `.bvf` strikes in `crates/bevel-fonts/fonts/` are not part of the crate. They come from open-source
-faces and keep their own licenses: Apache-2.0 for the XP face, OFL-1.1 for the Vista, caption
-and mono faces, and LGPL for the Classic Wine face. An application that embeds them must ship
-the licenses, and the LGPL Classic face also needs a source offer. See
-`assets/fonts/README.md`.
+bevel's default `bundled-fonts` feature embeds the free faces from the `bevel-fonts` crate
+under Apache-2.0 (XP and Vista Sans) and SIL OFL-1.1 (Classic, UI, Caption and Mono). An
+application shipping the bundled faces ships those license texts, which `bevel-fonts` offers
+as constants and through `embedded_license_notices()`. See `assets/fonts/README.md`.
 
 ## Art
 

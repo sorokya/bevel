@@ -10,7 +10,7 @@
 use bevel::{
     Align, Anchors, Application, Bevel, Button, CheckBox, CheckState, Color, ColorRole, ComboBox,
     Constraints, Date, DateTimePicker, DateTimeValue, DtpStyle, Edit, FileDialog, FileDialogAction,
-    FileDialogOptions, FileDialogResult, FileFilter, FileSystem, FileView, Font, FormId, Grid,
+    FileDialogOptions, FileDialogResult, FileFilter, FileSystem, FileView, FormId, Grid,
     GridColumn, GroupBox, Handle, Image, ImageList, KeyboardCues, Label, LinkLabel, Memo,
     MemoryFileSystem, Menu, MenuItem, MonthCalendar, Panel, PickList, PickRow, Point, RadioButton,
     Scheme, ScrollBars, Shortcut, SpinEdit, TextColor, Theme, Time, TreeNode, TreeView, Ui,
@@ -19,7 +19,6 @@ use bevel::{
 #[path = "../../shared/app_icons.rs"]
 mod app_icons;
 
-const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 const SANDSTONE: &str = include_str!("../../../assets/schemes/sandstone.ron");
 
 const DEMO_ITEMS: [(&str, &str); 8] = [
@@ -181,92 +180,6 @@ impl ClassicRow {
             ClassicRow::Label(handle) => ui[handle].set_visible(visible),
             ClassicRow::Radio(handle) => ui[handle].set_visible(visible),
         }
-    }
-}
-
-/// The theme faces the examples use. Fonts are not part of the MIT `bevel` crate
-/// (`assets/fonts/README.md`); an app that embeds one must ship its license.
-///
-/// Native builds read the `.bvf` strikes from `crates/bevel-fonts/fonts/` (the current directory, the
-/// workspace beside this source tree, or next to the executable). The browser build embeds
-/// them with `include_bytes!` because it has no file system.
-#[cfg(not(target_arch = "wasm32"))]
-mod theme_fonts {
-    use std::path::PathBuf;
-
-    use bevel::Font;
-
-    pub const FAMILIES: [(&str, &str); 4] = [
-        ("bevel XP Sans", "bevel-xp-sans.bvf"),
-        ("bevel UI Sans", "bevel-ui-sans.bvf"),
-        ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
-        ("bevel Caption Sans", "bevel-caption-sans.bvf"),
-    ];
-
-    /// Where an asset may be, in the order they are tried. `BEVEL_FONTS` wins so a packaged
-    /// app can point at its own directory; then the workspace layout (`cargo run` from the
-    /// root and `cargo test` from the example crate), then a copy installed beside the exe.
-    fn candidates(file: &str) -> Vec<PathBuf> {
-        let mut dirs = Vec::new();
-        if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
-            dirs.push(PathBuf::from(dir));
-        }
-        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
-        dirs.push(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../crates/bevel-fonts/fonts"
-        )));
-        if let Ok(exe) = std::env::current_exe()
-            && let Some(dir) = exe.parent()
-        {
-            dirs.push(dir.join("crates/bevel-fonts/fonts"));
-            dirs.push(dir.join("fonts"));
-        }
-        dirs.into_iter().map(|dir| dir.join(file)).collect()
-    }
-
-    /// Loads and registers the four theme faces, returning the families not found.
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        let mut missing = Vec::new();
-        for (family, file) in FAMILIES {
-            let font = candidates(file).into_iter().find_map(|path| {
-                let bytes = std::fs::read(path).ok()?;
-                Font::from_bytes(&bytes).ok()
-            });
-            match font {
-                Some(font) => ui.set_theme_font(family, font),
-                None => missing.push(family),
-            }
-        }
-        missing
-    }
-}
-
-/// The browser has no file system, so the example embeds the strikes (not bevel: the crate
-/// stays MIT and font-free).
-#[cfg(target_arch = "wasm32")]
-mod theme_fonts {
-    use bevel::Font;
-
-    const XP: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
-    const UI: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
-    const VISTA: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
-    const CAPTION: &[u8] =
-        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
-
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        for (family, bytes) in [
-            ("bevel XP Sans", XP),
-            ("bevel UI Sans", UI),
-            ("bevel Vista UI Sans", VISTA),
-            ("bevel Caption Sans", CAPTION),
-        ] {
-            ui.set_theme_font(
-                family,
-                Font::from_bytes(bytes).expect("the bundled strike is valid"),
-            );
-        }
-        Vec::new()
     }
 }
 
@@ -656,8 +569,6 @@ impl Application for Gallery {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
-        let missing_fonts = theme_fonts::register(ui);
         let file_scheme = file_scheme();
         let file_caption = match &file_scheme {
             Ok(scheme) => format!("&{} (RON file)", scheme.name),
@@ -762,17 +673,10 @@ impl Application for Gallery {
                 .align(Align::Bottom)
                 .bounds(0, 0, 0, 19),
         );
-        let status_text = if missing_fonts.is_empty() {
-            "Tab, arrows, Alt+letters, Enter and Esc all work.".to_string()
-        } else {
-            format!(
-                "Fonts not found ({}); using MS Sans Serif. See crates/bevel-fonts/fonts/.",
-                missing_fonts.join(", ")
-            )
-        };
+        let status_text = "Tab, arrows, Alt+letters, Enter and Esc all work.";
         let status = form.add_to(
             bottom,
-            Label::new(status_text.clone())
+            Label::new(status_text)
                 .auto_size(false)
                 .anchors(Anchors::LEFT | Anchors::TOP | Anchors::RIGHT)
                 .bounds(4, 2, 400, 13),
@@ -1016,7 +920,7 @@ impl Application for Gallery {
             theme: ThemeChoice::Classic,
             theme_schemes: Vec::new(),
             file_selected: false,
-            idle_status: status_text.clone(),
+            idle_status: status_text.to_owned(),
             status,
             echo: echo.expect("the echo row"),
             spin,

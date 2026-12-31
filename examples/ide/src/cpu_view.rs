@@ -13,7 +13,7 @@
 use std::sync::{Arc, Mutex};
 
 use bevel::{
-    Align, Bevel, Button, Color, Edit, Font, FormId, Handle, Key, Label, Memo, Menu, MenuItem,
+    Align, Bevel, Button, Color, Edit, FormId, Handle, Key, Label, Memo, Menu, MenuItem,
     ModalResult, Modifiers, Panel, Point, ScrollBars, Span, Splitter, Ui,
 };
 
@@ -122,7 +122,7 @@ pub struct CpuWindow {
 
 impl CpuWindow {
     /// Builds and shows the tool window, placed over the owner's upper-left area.
-    pub fn show(ui: &mut Ui<Msg>, owner: FormId, mono: Option<&Font>) -> Self {
+    pub fn show(ui: &mut Ui<Msg>, owner: FormId) -> Self {
         let position = ui
             .form_rect(owner)
             .map(|rect| (rect.x + 80, rect.y + 60))
@@ -163,6 +163,7 @@ impl CpuWindow {
         let bottom = form.add(Panel::new().align(Align::Client).bevel_outer(Bevel::None));
 
         let disassembly = Memo::new("")
+            .monospace(true)
             .align(Align::Left)
             .bounds(0, 0, 360, 0)
             .read_only(true)
@@ -172,6 +173,7 @@ impl CpuWindow {
             .with_scroll_bars(ScrollBars::Both)
             .with_tab_stops(8);
         let registers = Memo::new("")
+            .monospace(true)
             .align(Align::Left)
             .bounds(0, 0, 200, 0)
             .read_only(true)
@@ -179,12 +181,14 @@ impl CpuWindow {
             .word_wrap(false)
             .with_scroll_bars(ScrollBars::Vertical);
         let flags = Memo::new("")
+            .monospace(true)
             .align(Align::Client)
             .read_only(true)
             .window_background(true)
             .word_wrap(false)
             .with_scroll_bars(ScrollBars::Vertical);
         let memory = Memo::new("")
+            .monospace(true)
             .align(Align::Left)
             .bounds(0, 0, 540, 0)
             .read_only(true)
@@ -192,6 +196,7 @@ impl CpuWindow {
             .word_wrap(false)
             .with_scroll_bars(ScrollBars::Both);
         let stack = Memo::new("")
+            .monospace(true)
             .align(Align::Client)
             .read_only(true)
             .window_background(true)
@@ -239,13 +244,6 @@ impl CpuWindow {
         form.add_to(bottom, Splitter::new().align(Align::Left).min_size(120));
         let stack = form.add_to(bottom, stack);
         let form = form.id();
-
-        if let Some(font) = mono {
-            for handle in [disassembly, registers, flags, memory, stack] {
-                ui[handle].set_font(font.clone());
-                ui[handle].set_font_size(10);
-            }
-        }
 
         {
             let memo = &mut ui[disassembly];
@@ -705,14 +703,13 @@ pub fn open(
     ui: &mut Ui<Msg>,
     slot: &mut Option<CpuWindow>,
     owner: FormId,
-    mono: Option<&Font>,
     debugger: &debug::Debugger,
 ) {
     let is_open = slot
         .as_ref()
         .is_some_and(|window| ui.form_rect(window.form).is_some());
     if !is_open {
-        *slot = Some(CpuWindow::show(ui, owner, mono));
+        *slot = Some(CpuWindow::show(ui, owner));
     }
     if let Some(window) = slot {
         window.refresh(ui, debugger);

@@ -116,36 +116,14 @@ function decodePng(buffer: Buffer): DecodedPng {
 }
 
 /**
- * Every device pixel must be one of a 2×2 block of identical colors: the browser may not
- * resample bevel's 2× backing store (that is what bilinear CSS upscaling of a 1× canvas looks
- * like). A ±2 channel allowance covers the GPU interpolating the few gradient quads, the same
- * tolerance the in-process snapshot harness uses.
+ * The browser must not resample bevel's 2× backing store: bilinear CSS upscaling of a 1×
+ * canvas invents hundreds of intermediate colors along every edge, while a native 2× frame
+ * keeps the palette and gradient colors. The 2× font strikes are drawn at one glyph pixel
+ * per device pixel (not as doubled 1× blocks), so block equality is not a valid test.
  */
-function assertTwoTimesBlocks(png: DecodedPng) {
-  const { width, height, channels, pixels } = png;
-  const at = (x: number, y: number) => {
-    const i = (y * width + x) * channels;
-    return [pixels[i], pixels[i + 1], pixels[i + 2]];
-  };
-  let differing = 0;
-  let first = "";
-  for (let y = 0; y + 1 < height; y += 2) {
-    for (let x = 0; x + 1 < width; x += 2) {
-      const p = at(x, y);
-      for (const [dx, dy] of [
-        [1, 0],
-        [0, 1],
-        [1, 1],
-      ]) {
-        const q = at(x + dx, y + dy);
-        if (p.some((channel, i) => Math.abs(channel - q[i]) > 2)) {
-          if (differing === 0) first = `(${x},${y}) ${p} vs (${x + dx},${y + dy}) ${q}`;
-          differing++;
-        }
-      }
-    }
-  }
-  expect(differing, `blurred; first at ${first}`).toBe(0);
+function assertCrispAtTwoTimes(png: DecodedPng) {
+  const colors = uniqueColours(png);
+  expect(colors, `blurred: ${colors} distinct colors`).toBeLessThan(400);
 }
 
 /** How many distinct colors a screenshot has (a bilinear scale invents many new ones). */
@@ -197,7 +175,7 @@ test("gallery: theme at device scale factor 2", async ({ page }, info) => {
   // regression cannot be accepted again.
   const png = decodePng(fs.readFileSync(info.snapshotPath("gallery-2x.png")));
   expect([png.width, png.height]).toEqual([1480, 840]);
-  assertTwoTimesBlocks(png);
+  assertCrispAtTwoTimes(png);
   expect(problems).toEqual([]);
 });
 

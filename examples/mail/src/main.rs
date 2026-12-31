@@ -20,9 +20,6 @@ use bevel::{
 use data::{CONTACTS, Folder, ME_ADDR, ME_NAME, Message, Priority, When};
 use glyphs::{compose_toolbar_index, format_index, small_index, toolbar_index, tree_index};
 
-/// The fallback face, embedded so the demo starts even without `crates/bevel-fonts/fonts` on disk.
-const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
-
 const MAIN: (i32, i32) = (900, 600);
 /// The folder bar's gradient strip above the message list.
 const TITLE_HEIGHT: i32 = 20;
@@ -223,9 +220,6 @@ impl Application for Mail {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        ui.set_font(bevel::Font::from_bytes(FONT).expect("the bundled font is valid"));
-        register_theme_fonts(ui);
-
         let theme = initial_theme();
         ui.set_theme(theme.build());
         // Bold dates are wider than the regular face; size the column to
@@ -2032,89 +2026,6 @@ fn initial_theme() -> ThemeChoice {
         }
     }
     ThemeChoice::Classic
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-mod theme_fonts {
-    use std::path::PathBuf;
-
-    use bevel::Font;
-
-    pub const FAMILIES: [(&str, &str); 4] = [
-        ("bevel XP Sans", "bevel-xp-sans.bvf"),
-        ("bevel UI Sans", "bevel-ui-sans.bvf"),
-        ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
-        ("bevel Caption Sans", "bevel-caption-sans.bvf"),
-    ];
-
-    pub fn load(file: &str) -> Option<Font> {
-        let mut dirs = Vec::new();
-        if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
-            dirs.push(PathBuf::from(dir));
-        }
-        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
-        dirs.push(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../crates/bevel-fonts/fonts"
-        )));
-        if let Ok(exe) = std::env::current_exe()
-            && let Some(dir) = exe.parent()
-        {
-            dirs.push(dir.join("crates/bevel-fonts/fonts"));
-            dirs.push(dir.join("fonts"));
-        }
-        dirs.into_iter().find_map(|dir| {
-            let bytes = std::fs::read(dir.join(file)).ok()?;
-            Font::from_bytes(&bytes).ok()
-        })
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-mod theme_fonts {
-    use bevel::Font;
-
-    pub const FAMILIES: [(&str, &str); 4] = [
-        ("bevel XP Sans", "bevel-xp-sans.bvf"),
-        ("bevel UI Sans", "bevel-ui-sans.bvf"),
-        ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
-        ("bevel Caption Sans", "bevel-caption-sans.bvf"),
-    ];
-
-    pub fn load(file: &str) -> Option<Font> {
-        let bytes: &[u8] = match file {
-            "bevel-xp-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf")
-            }
-            "bevel-ui-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf")
-            }
-            "bevel-vista-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf")
-            }
-            "bevel-caption-sans.bvf" => {
-                include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf")
-            }
-            _ => return None,
-        };
-        Font::from_bytes(bytes).ok()
-    }
-}
-
-fn register_theme_fonts<M: Send + 'static>(ui: &mut Ui<M>) {
-    let mut missing = Vec::new();
-    for (family, file) in theme_fonts::FAMILIES {
-        match theme_fonts::load(file) {
-            Some(font) => ui.set_theme_font(family, font),
-            None => missing.push(family),
-        }
-    }
-    if !missing.is_empty() {
-        log::warn!(
-            "theme fonts not found ({}); falling back to the bundled face",
-            missing.join(", ")
-        );
-    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]

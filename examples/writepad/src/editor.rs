@@ -22,7 +22,7 @@ pub const INCH: i32 = 96;
 /// One eighth of an inch: the ruler's small tick spacing.
 pub const EIGHTH: i32 = 12;
 
-/// The four fixed document faces the demo registers. Index 0 is the app's default UI face.
+/// The four document faces the sample document uses; index 0 is the app's default UI face.
 pub const FACE_UI: u8 = 0;
 pub const FACE_XP: u8 = 1;
 pub const FACE_CAPTION: u8 = 2;

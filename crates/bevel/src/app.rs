@@ -1289,9 +1289,10 @@ impl<M: Send + 'static> Ui<M> {
         None
     }
 
-    /// The faces the app supplied, for a font chooser: the default face and every theme
-    /// font, with the point sizes their `.bvf` strikes contain. bevel's default bundled
-    /// faces are not listed here; an app that wants them in a chooser registers them.
+    /// The faces available to a font chooser, with the point sizes their `.bvf` strikes
+    /// contain: the faces the app supplied (its default face and every theme font), or
+    /// with the default `bundled-fonts` feature and no app fonts the bundled faces of the
+    /// compiled-in themes.
     pub fn font_families(&self) -> Vec<crate::font_dialog::FontFamily> {
         let mut out: Vec<crate::font_dialog::FontFamily> = Vec::new();
         let mut add = |name: &str, font: &Font| {
@@ -1311,11 +1312,18 @@ impl<M: Send + 'static> Ui<M> {
                 ));
             }
         };
-        if let Some(font) = &self.font {
-            add(font.name(), font);
-        }
-        for (name, font) in &self.theme_fonts {
-            add(name, font);
+        if self.app_fonts {
+            if let Some(font) = &self.font {
+                add(font.name(), font);
+            }
+            for (name, font) in &self.theme_fonts {
+                add(name, font);
+            }
+        } else {
+            #[cfg(feature = "bundled-fonts")]
+            for (name, font) in crate::bundled::families() {
+                add(name, font);
+            }
         }
         out
     }
@@ -5242,6 +5250,42 @@ mod tests {
             "bevel Classic Sans"
         );
         assert_eq!(ui.default_mono_font().unwrap().name(), "bevel Mono");
+    }
+
+    #[cfg(feature = "bundled-fonts")]
+    #[test]
+    fn bundled_faces_are_listed_for_a_font_chooser_until_the_app_sets_fonts() {
+        let mut ui = Ui::<()>::new(None);
+        let names: Vec<String> = ui
+            .font_families()
+            .into_iter()
+            .map(|family| family.name)
+            .collect();
+        assert!(names.iter().any(|name| name == "bevel Classic Sans"));
+        assert!(names.iter().any(|name| name == "bevel Mono"));
+        #[cfg(feature = "theme-xp")]
+        {
+            assert!(names.iter().any(|name| name == "bevel XP Sans"));
+            assert!(names.iter().any(|name| name == "bevel Caption Sans"));
+        }
+        #[cfg(feature = "theme-vista")]
+        {
+            assert!(names.iter().any(|name| name == "bevel Vista UI Sans"));
+            assert!(names.iter().any(|name| name == "bevel UI Sans"));
+            assert!(names.iter().any(|name| name == "bevel Mono Smooth"));
+        }
+
+        ui.set_font(crate::text::tiny_font());
+        let names: Vec<String> = ui
+            .font_families()
+            .into_iter()
+            .map(|family| family.name)
+            .collect();
+        assert_eq!(
+            names,
+            ["Tiny"],
+            "an app font keeps the chooser to app faces"
+        );
     }
 
     #[cfg(feature = "bundled-fonts")]

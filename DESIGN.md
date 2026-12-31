@@ -808,7 +808,7 @@ upstream source, and the source needed to rebuild it.
 | Vista caption/menu | Segoe UI 9pt | Selawik (Microsoft's open Segoe UI fallback) → "bevel UI Sans" | OFL-1.1, Reserved Font Name "Selawik" |
 | (apps) | Arial | Liberation Sans → "bevel Metric Sans" | OFL-1.1 |
 | Documents/IDE | Lucida Console 10pt (Notepad), Courier New 10pt (C++Builder/VS2002) | Cousine 10pt → "bevel Mono" (1-bit) / "bevel Mono Smooth" (8-bit) | OFL-1.1 |
-| Workspace examples/snapshots | MS Sans Serif 8pt (bitmap) | Wine's `sserife.fon` replacement (not in `bevel-fonts`) | LGPL-2.1-or-later |
+| Bevel rendering tests | MS Sans Serif 8pt (bitmap) | Wine's `sserife.fon` replacement (not in `bevel-fonts`) | LGPL-2.1-or-later |
 
 "MS Sans Serif", "Tahoma", "Trebuchet MS", "Segoe UI", "Droid", "Fira Sans", "Selawik",
 "Arial", "Lucida Console", "Courier New" and "Cousine" are trademarks of their owners, used
@@ -828,7 +828,8 @@ only to describe what a face stands in for, never as branding.
 - Several XP dialogs (Display Properties, Mouse) use MS Sans Serif through the "MS Shell Dlg"
   alias rather than Tahoma, so the free Classic face `bevel-classic-sans.bvf` supplies that
   role in the bundled fonts; the Wine `wine-ms-sans-serif.bvf` stays in `assets/fonts/` for
-  the workspace examples and snapshots and is never part of `bevel-fonts`. Notepad's menu is
+  rendering tests and projects that need the original metrics and is never part of
+  `bevel-fonts`. Notepad's menu is
   Tahoma. The theme font roles choose per dialog.
 - Wine's Tahoma replacement also credits Larry Snyder / Bitstream Vera for its outlines and is
   LGPL-2.1-or-later, but none of it is shipped. Wine's `marlett.ttf` (caption and scroll-bar
@@ -876,14 +877,15 @@ only to describe what a face stands in for, never as branding.
   face without touching letters. Candidates from Droid Sans, Liberation Sans and Selawik
   were rendered in a Classic dialog beside the Wine face; Liberation matched the compact MS
   Sans Serif dialog texture, has all 650 WGL4 glyphs and avoids the reserved name
-  "Liberation". The Wine `wine-ms-sans-serif.bvf` remains in `assets/fonts/` for existing
-  examples, EO Studio and snapshots that name it; its provenance is in
+  "Liberation". The Wine `wine-ms-sans-serif.bvf` remains in `assets/fonts/` for rendering
+  tests and projects that need the original metrics; its provenance is in
   `assets/fonts/README.md`.
 
 **Licensing and distribution (updated 2026-12-31 for `bevel-fonts`):** the converted free
 faces live in `crates/bevel-fonts/fonts/` with their license texts, provenance, input and
-output SHA-256 hashes and exact rebuild commands; the Wine face stays in `assets/fonts/` and
-is never part of `bevel-fonts` (LGPL, source offer required). Shipped strikes are subset to
+output SHA-256 hashes and exact rebuild commands; the Wine face stays in `assets/fonts/`
+for rendering tests and projects that need the original metrics and is never part of
+`bevel-fonts` (LGPL, source offer required). Shipped strikes are subset to
 WGL4 (`fontgen --charset wgl4`) so an app embeds only the ~650 characters XP-era UI fonts
 covered; characters a face lacks are skipped. The `bevel` crate stays MIT; the separate
 `bevel-fonts` crate (MIT code, `MIT AND Apache-2.0 AND OFL-1.1` package expression) holds the

@@ -3,22 +3,16 @@
 //! element, change its two colors or its metrics, then save the scheme as RON and load it
 //! back. The browser build shows the RON in a read-only edit box instead of writing a file.
 //!
-//! Fonts: the XP and Vista faces are not part of the MIT `bevel` crate. Native builds read the
-//! `.bvf` strikes from `crates/bevel-fonts/fonts` (the current directory, the workspace source tree, or
-//! beside the executable); the browser embeds them. See `README.md` for the license duty.
-
 use std::path::Path;
 
 use bevel::{
-    Align, Application, Button, Canvas, CheckBox, Color, ComboBox, Drawing, Edit, Font, FormId,
-    GroupBox, Handle, Label, ListBox, MouseButton, MouseKind, PageControl, Panel, ProgressBar,
-    RadioButton, Scheme, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton, Ui,
+    Align, Application, Button, Canvas, CheckBox, Color, ComboBox, Drawing, Edit, FormId, GroupBox,
+    Handle, Label, ListBox, MouseButton, MouseKind, PageControl, Panel, ProgressBar, RadioButton,
+    Scheme, StatusBar, StatusPanel, TabSheet, Theme, ToolBar, ToolButton, Ui,
 };
 
 #[path = "../../shared/app_icons.rs"]
 mod app_icons;
-
-const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
 /// The themes the editor can preview.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,82 +156,6 @@ pub struct Appearance {
     scheme_box: Handle<ComboBox<Msg>>,
     scheme_names: Vec<String>,
     toolbar: Handle<ToolBar<Msg>>,
-}
-
-/// The theme faces the example uses. Fonts are not part of the MIT `bevel` crate
-/// (`assets/fonts/README.md`); an app that embeds one must ship its license.
-#[cfg(not(target_arch = "wasm32"))]
-mod theme_fonts {
-    use std::path::PathBuf;
-
-    use bevel::Font;
-
-    pub const FAMILIES: [(&str, &str); 4] = [
-        ("bevel XP Sans", "bevel-xp-sans.bvf"),
-        ("bevel UI Sans", "bevel-ui-sans.bvf"),
-        ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
-        ("bevel Caption Sans", "bevel-caption-sans.bvf"),
-    ];
-
-    fn candidates(file: &str) -> Vec<PathBuf> {
-        let mut dirs = Vec::new();
-        if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
-            dirs.push(PathBuf::from(dir));
-        }
-        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
-        dirs.push(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../crates/bevel-fonts/fonts"
-        )));
-        if let Ok(exe) = std::env::current_exe()
-            && let Some(dir) = exe.parent()
-        {
-            dirs.push(dir.join("crates/bevel-fonts/fonts"));
-            dirs.push(dir.join("fonts"));
-        }
-        dirs.into_iter().map(|dir| dir.join(file)).collect()
-    }
-
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        let mut missing = Vec::new();
-        for (family, file) in FAMILIES {
-            let font = candidates(file).into_iter().find_map(|path| {
-                let bytes = std::fs::read(path).ok()?;
-                Font::from_bytes(&bytes).ok()
-            });
-            match font {
-                Some(font) => ui.set_theme_font(family, font),
-                None => missing.push(family),
-            }
-        }
-        missing
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-mod theme_fonts {
-    use bevel::Font;
-
-    const XP: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
-    const UI: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
-    const VISTA: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
-    const CAPTION: &[u8] =
-        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
-
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        for (family, bytes) in [
-            ("bevel XP Sans", XP),
-            ("bevel UI Sans", UI),
-            ("bevel Vista UI Sans", VISTA),
-            ("bevel Caption Sans", CAPTION),
-        ] {
-            ui.set_theme_font(
-                family,
-                Font::from_bytes(bytes).expect("the bundled strike is valid"),
-            );
-        }
-        Vec::new()
-    }
 }
 
 /// The Classic system colors, Win98 Appearance order and labels.
@@ -672,15 +590,6 @@ impl Application for Appearance {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
-        let missing_fonts = theme_fonts::register(ui);
-        if !missing_fonts.is_empty() {
-            log::warn!(
-                "theme fonts not found ({}); falling back to MS Sans Serif (crates/bevel-fonts/fonts)",
-                missing_fonts.join(", ")
-            );
-        }
-
         let theme = initial_theme();
         let built_theme = theme.build();
         let scheme_names: Vec<String> = built_theme
@@ -992,9 +901,6 @@ impl Application for Appearance {
             app.refresh_element_fields(ui);
             app.refresh_metrics(ui);
             app.refresh_ron(ui);
-            if !missing_fonts.is_empty() {
-                ui[status].set_text(1, format!("Fonts missing: {}", missing_fonts.join(", ")));
-            }
         }
         app
     }

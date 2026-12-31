@@ -222,20 +222,8 @@ pub struct OptionsDialog {
 }
 
 impl OptionsDialog {
-    pub fn show(
-        ui: &mut Ui<Msg>,
-        owner: FormId,
-        state: &WorkbenchOptionsState,
-        mono: Option<Font>,
-    ) -> Self {
-        let mut families = ui.font_families();
-        if let Some(mono) = mono {
-            let name = mono.name().to_owned();
-            if !families.iter().any(|family| family.name == name) {
-                let sizes: Vec<u16> = mono.sizes().collect();
-                families.insert(0, FontFamily::new(name, mono, sizes, true));
-            }
-        }
+    pub fn show(ui: &mut Ui<Msg>, owner: FormId, state: &WorkbenchOptionsState) -> Self {
+        let families = ui.font_families();
         let names: Vec<String> = families
             .iter()
             .map(|family| {

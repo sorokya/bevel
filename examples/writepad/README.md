@@ -72,15 +72,14 @@ sample, the Date and Time dialog and the snapshots are deterministic. Insert Dat
 uses that clock; nothing reads the system time.
 
 ## Fonts
+bevel's default `bundled-fonts` feature embeds the free faces from `bevel-fonts`, so this
+example sets no fonts and carries no font-loading code. Classic uses bevel Classic Sans;
+XP and Vista use the theme's default faces and runtime theme switches bring the right
+face with them. The faces are Apache-2.0 and SIL OFL-1.1 with their license texts in
+`crates/bevel-fonts/`; see `assets/fonts/README.md` for provenance and rebuild commands.
 
-bevel ships no font data. The example enables `theme-xp` and `theme-vista` and loads the
-strikes from `crates/bevel-fonts/fonts/`: `bevel-ui-sans.bvf` (the default face), `bevel-xp-sans.bvf`,
-`bevel-caption-sans.bvf` and `bevel-mono.bvf`. Native builds search `$BEVEL_FONTS`, the
-current directory's `crates/bevel-fonts/fonts/`, the workspace's `crates/bevel-fonts/fonts/` and the executable's
-`crates/bevel-fonts/fonts`/`fonts`; the browser embeds the same strikes. A missing family falls back to
-the embedded UI face. **Distribution:** shipping the app means shipping the strikes'
-licenses (Apache-2.0 for the XP face, OFL-1.1 for the UI, caption and mono faces); see
-`assets/fonts/README.md`.
+Write's format bar and Font dialog list the bundled faces; its sample document uses
+bevel UI Sans, XP Sans, Caption Sans and Mono.
 
 ## The editor module
 
@@ -91,7 +90,7 @@ wraps words, expands tabs to the paragraph's stops, aligns lines and records eac
 character-boundary x offsets for the caret and selection. `Canvas` gained one small API for
 this: `Drawing::text_with` draws a run in an app-supplied face and point size, the GDI
 `SelectObject` + `TextOut` pair; italic is synthesized in three sheared bands because the
-strikes have no italic face.
+faces have no italic style.
 
 ## Tests
 

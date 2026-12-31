@@ -671,7 +671,48 @@ fn transform_guide_html(html: &str, root: &Path, stage: &Path) -> Result<String>
             "<button id=\"site-guide-theme\" class=\"site-guide-theme\" type=\"button\" aria-label=\"Switch between light and dark\">Dark</button>",
         );
     }
-    rewrite_guide_links(&out, root, stage)
+    let out = rewrite_guide_links(&out, root, stage)?;
+    Ok(fill_guide_image_heights(&out, &stage.join("guide")))
+}
+
+/// Guide pictures are stored at 2× for sharp screens but their Markdown sets only the logical
+/// width. Add the matching height attribute so the page reserves the right box before the
+/// image loads and the site checker can see both dimensions.
+fn fill_guide_image_heights(html: &str, guide_dir: &Path) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(start) = rest.find("<img") {
+        out.push_str(&rest[..start]);
+        let end = rest[start..]
+            .find('>')
+            .map_or(rest.len(), |i| start + i + 1);
+        let tag = &rest[start..end];
+        if tag.contains("height=") {
+            out.push_str(tag);
+        } else {
+            let attr = |name: &str| {
+                parse_tags(tag)
+                    .first()
+                    .and_then(|t| t.attr(name).map(str::to_owned))
+            };
+            if let (Some(width), Some(src)) = (attr("width"), attr("src"))
+                && let Ok(width) = width.parse::<u32>()
+                && let Ok((png_width, png_height)) = png_size(&guide_dir.join(src))
+                && width > 0
+                && png_width > 0
+            {
+                let height = ((u64::from(png_height) * u64::from(width) + u64::from(png_width) / 2)
+                    / u64::from(png_width)) as u32;
+                let close = tag.len().saturating_sub(1);
+                out.push_str(&tag[..close]);
+                out.push_str(&format!(" height=\"{height}\""));
+            }
+            out.push_str(&tag[tag.len().saturating_sub(1)..]);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// mdBook leaves links to files outside the book relative to the Markdown source
@@ -1598,7 +1639,7 @@ fn inspect_site(stage: &Path) -> Result<Report> {
                     images.insert(resolved.clone(), dims);
                     if let (Some(w), Some(h)) = (tag.attr("width"), tag.attr("height"))
                         && let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>())
-                        && (w, h) != dims
+                        && (u64::from(w) * u64::from(dims.1) != u64::from(h) * u64::from(dims.0))
                     {
                         report.errors.push(format!(
                             "{rel}: {src} is declared {w}x{h}, PNG is {}x{}",

@@ -7,7 +7,7 @@
 //! today; see `README.md` for its limits.
 //!
 //! Classic is the default theme; View → Theme switches the whole app to XP or Vista and back,
-//! using the same font strikes as the gallery. The form designer is a real
+//! using bevel's bundled faces. The form designer is a real
 //! [`DesignSurface`]: the placed controls are live bevel widgets painted at design size, so
 //! they look exactly as they will at run time. Clicking selects, dragging and the eight
 //! handles move/resize with grid snapping, the keyboard nudges, and the palette places new
@@ -74,8 +74,6 @@ use glyphs::icon;
 
 #[path = "../../shared/app_icons.rs"]
 mod app_icons;
-
-const FONT: &[u8] = include_bytes!("../../../assets/fonts/wine-ms-sans-serif.bvf");
 
 /// The window's outer size. The snapshot harness and the browser test viewport match it.
 pub const WINDOW: (i32, i32) = (1040, 760);
@@ -874,9 +872,6 @@ pub struct Ide {
     current_error: Option<usize>,
     /// The editor line carrying the last jump's red build-error highlight.
     build_highlight: Option<usize>,
-    /// The code editor's fixed-width face, when the app found it. Fonts are not part of the
-    /// MIT crate; the gutter measures its numbers with the same face.
-    mono_font: Option<Font>,
     /// The modeless Find Text dialog, the Replace dialog and the modal file dialog.
     find_text: Option<FindTextDialog>,
     replace: Option<FindDialog<Msg>>,
@@ -910,96 +905,6 @@ enum FilePurpose {
     SaveAs,
     AddToProject,
     AddImage,
-}
-
-/// The theme faces are not part of the MIT `bevel` crate. Native builds read the strikes
-/// from `crates/bevel-fonts/fonts`; the browser embeds them. See `README.md` for the license duty.
-#[cfg(not(target_arch = "wasm32"))]
-mod theme_fonts {
-    use std::path::PathBuf;
-
-    use bevel::Font;
-
-    pub const FAMILIES: [(&str, &str); 4] = [
-        ("bevel XP Sans", "bevel-xp-sans.bvf"),
-        ("bevel UI Sans", "bevel-ui-sans.bvf"),
-        ("bevel Vista UI Sans", "bevel-vista-sans.bvf"),
-        ("bevel Caption Sans", "bevel-caption-sans.bvf"),
-    ];
-
-    fn candidates(file: &str) -> Vec<PathBuf> {
-        let mut dirs = Vec::new();
-        if let Some(dir) = std::env::var_os("BEVEL_FONTS") {
-            dirs.push(PathBuf::from(dir));
-        }
-        dirs.push(PathBuf::from("crates/bevel-fonts/fonts"));
-        dirs.push(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../crates/bevel-fonts/fonts"
-        )));
-        if let Ok(exe) = std::env::current_exe()
-            && let Some(dir) = exe.parent()
-        {
-            dirs.push(dir.join("crates/bevel-fonts/fonts"));
-            dirs.push(dir.join("fonts"));
-        }
-        dirs.into_iter().map(|dir| dir.join(file)).collect()
-    }
-
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        let mut missing = Vec::new();
-        for (family, file) in FAMILIES {
-            let font = candidates(file).into_iter().find_map(|path| {
-                let bytes = std::fs::read(path).ok()?;
-                Font::from_bytes(&bytes).ok()
-            });
-            match font {
-                Some(font) => ui.set_theme_font(family, font),
-                None => missing.push(family),
-            }
-        }
-        missing
-    }
-
-    /// The code editor's fixed-width face. It is not a theme role: the two code pages name
-    /// it per widget with `Memo::font`.
-    pub fn mono() -> Option<Font> {
-        candidates("bevel-mono.bvf").into_iter().find_map(|path| {
-            let bytes = std::fs::read(path).ok()?;
-            Font::from_bytes(&bytes).ok()
-        })
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-mod theme_fonts {
-    use bevel::Font;
-
-    const XP: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-xp-sans.bvf");
-    const UI: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-ui-sans.bvf");
-    const VISTA: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-vista-sans.bvf");
-    const CAPTION: &[u8] =
-        include_bytes!("../../../crates/bevel-fonts/fonts/bevel-caption-sans.bvf");
-    const MONO: &[u8] = include_bytes!("../../../crates/bevel-fonts/fonts/bevel-mono.bvf");
-
-    pub fn register<M: Send + 'static>(ui: &mut bevel::Ui<M>) -> Vec<&'static str> {
-        for (family, bytes) in [
-            ("bevel XP Sans", XP),
-            ("bevel UI Sans", UI),
-            ("bevel Vista UI Sans", VISTA),
-            ("bevel Caption Sans", CAPTION),
-        ] {
-            ui.set_theme_font(
-                family,
-                Font::from_bytes(bytes).expect("the bundled strike is valid"),
-            );
-        }
-        Vec::new()
-    }
-
-    pub fn mono() -> Option<Font> {
-        Font::from_bytes(MONO).ok()
-    }
 }
 
 /// The component palette's pages and their stand-in buttons. Real palettes have dozens of
@@ -4456,7 +4361,6 @@ impl Ide {
             ui,
             self.form,
             &self.editor_state,
-            self.mono_font.clone(),
         ));
     }
 
@@ -4518,15 +4422,13 @@ impl Ide {
             DockPanel::new(cpp.clone()).id(cpp_id.clone()),
             Panel::new().bevel_outer(Bevel::None),
         );
-        let mut cpp_editor = Memo::new(source)
+        let cpp_editor = Memo::new(source)
             .align(Align::Client)
+            .monospace(true)
             .word_wrap(false)
             .with_scroll_bars(ScrollBars::Both)
             .want_tab(true)
             .highlighter(cpp_highlighter);
-        if let Some(font) = &self.mono_font {
-            cpp_editor = cpp_editor.font(font.clone()).font_size(10);
-        }
         let cpp_memo = ui.add(cpp_page, cpp_editor);
 
         let (header_doc, header_page) = ui.dock_document(
@@ -4534,7 +4436,7 @@ impl Ide {
             DockPanel::new(header.clone()).id(header_id.clone()),
             Panel::new().bevel_outer(Bevel::None),
         );
-        let mut header_editor = Memo::new(format!(
+        let header_editor = Memo::new(format!(
             "//---------------------------------------------------------------------------\r\n\
              #ifndef {header_id}_H\r\n\
              #define {header_id}_H\r\n\
@@ -4542,13 +4444,11 @@ impl Ide {
              #endif\r\n"
         ))
         .align(Align::Client)
+        .monospace(true)
         .word_wrap(false)
         .with_scroll_bars(ScrollBars::Both)
         .want_tab(true)
         .highlighter(cpp_highlighter);
-        if let Some(font) = &self.mono_font {
-            header_editor = header_editor.font(font.clone()).font_size(10);
-        }
         let header_memo = ui.add(header_page, header_editor);
         self.search_docs.push(SearchDoc {
             name: cpp.clone(),
@@ -5342,15 +5242,6 @@ impl Application for Ide {
     type Message = Msg;
 
     fn init(ui: &mut Ui<Msg>) -> Self {
-        ui.set_font(Font::from_bytes(FONT).expect("the bundled font is valid"));
-        let missing_fonts = theme_fonts::register(ui);
-        let mono = theme_fonts::mono();
-        if !missing_fonts.is_empty() {
-            log::warn!(
-                "theme fonts not found ({}); falling back to MS Sans Serif (crates/bevel-fonts/fonts)",
-                missing_fonts.join(", ")
-            );
-        }
         let theme = initial_theme();
         ui.set_theme(theme.build());
         let images = glyphs::images();
@@ -5853,8 +5744,9 @@ impl Application for Ide {
             Panel::new().bevel_outer(Bevel::None),
         );
         let hover = hover_values.clone();
-        let mut editor = Memo::new(CPP_SOURCE.join("\r\n"))
+        let editor = Memo::new(CPP_SOURCE.join("\r\n"))
             .align(Align::Client)
+            .monospace(true)
             .word_wrap(false)
             .mark_margin(26)
             .line_numbers(false)
@@ -5870,9 +5762,6 @@ impl Application for Ide {
             .completion_style(CompletionStyle::CodeInsight)
             .completion_source(cpp_completion)
             .signature_source(cpp_signatures);
-        if let Some(font) = &mono {
-            editor = editor.font(font.clone()).font_size(10);
-        }
         let code_cpp = form.add_to(cpp_page, editor);
 
         let (header_doc, header_page) = form.ui().dock_document(
@@ -5880,8 +5769,9 @@ impl Application for Ide {
             DockPanel::new("Unit1.h").id("header"),
             Panel::new().bevel_outer(Bevel::None),
         );
-        let mut editor = Memo::new(HEADER_SOURCE.join("\r\n"))
+        let editor = Memo::new(HEADER_SOURCE.join("\r\n"))
             .align(Align::Client)
+            .monospace(true)
             .word_wrap(false)
             .mark_margin(26)
             .line_numbers(false)
@@ -5900,9 +5790,6 @@ impl Application for Ide {
             .completion_style(CompletionStyle::CodeInsight)
             .completion_source(cpp_completion)
             .signature_source(cpp_signatures);
-        if let Some(font) = &mono {
-            editor = editor.font(font.clone()).font_size(10);
-        }
         let code_h = form.add_to(header_page, editor);
         let form_id = form.id();
         for memo in [code_cpp, code_h] {
@@ -6047,7 +5934,6 @@ impl Application for Ide {
             build_timer: None,
             current_error: None,
             build_highlight: None,
-            mono_font: mono,
             find_text: None,
             replace: None,
             file: None,
@@ -6392,13 +6278,7 @@ impl Application for Ide {
                 ui[self.status].set_text(3, "Program reset");
             }
             Msg::ShowCpu => {
-                cpu_view::open(
-                    ui,
-                    &mut self.cpu,
-                    self.form,
-                    self.mono_font.as_ref(),
-                    &self.debugger,
-                );
+                cpu_view::open(ui, &mut self.cpu, self.form, &self.debugger);
                 ui[self.status].set_text(3, "CPU");
             }
             Msg::CpuContext(point) => {

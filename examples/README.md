@@ -1,8 +1,8 @@
 # bevel examples
 
 Each example is a workspace member exercising one slice of the library. Run one with
-`cargo run -p <name>`; the all-theme examples load the theme faces from `crates/bevel-fonts/fonts/` (see
-each README) and can be built for the browser with `cargo xtask web --example <name> --serve`.
+`cargo run -p <name>`; every example uses bevel's bundled free faces without font-loading code, so
+each can also be built for the browser with `cargo xtask web --example <name> --serve`.
 
 | Example | What it shows |
 |---|---|
@@ -23,7 +23,7 @@ each README) and can be built for the browser with `cargo xtask web --example <n
 | `setup` | A 2002-era installer wizard: Welcome, License, Customer, Setup Type, Custom Setup with feature menus and disk-space dialogs, Installing and Finish. |
 | `mail` | A 2002-era three-pane mail and news client: large-button toolbar, folder tree, contacts, sortable message list with read timers, preview pane, compose window, Send/Recv progress, Find, Address Book and Options. |
 | `reports` | A 2002-era banded report designer and print preview: rulers, seven bands, components, the Orders dataset, pagination and Report Settings. |
-| `spike-popup` | Research spike: popup and font checks. |
+| `spike-popup` | Research spike: a popup extending outside its parent window. |
 | `baseline-wgpu`, `baseline-softbuffer` | Measurement baselines, not demos. |
 
 The theme examples (`gallery`, `explorer`, `appearance`, `ide`, `workbench`, `datadesk`,

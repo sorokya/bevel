@@ -24,10 +24,10 @@ use crate::{
     widgets::GroupBox,
 };
 
-/// One face the app supplied, with its strike and the point sizes its `.bvf` file contains.
+/// One face offered by a font chooser (app-supplied or bundled), with its strike and the point sizes its `.bvf` file contains.
 #[derive(Debug, Clone)]
 pub struct FontFamily {
-    /// The family name the app registered.
+    /// The family name.
     pub name: String,
     /// The pre-drawn point sizes, ascending.
     pub sizes: Vec<u16>,
@@ -1349,7 +1349,8 @@ impl<M: 'static> Widget<M> for FontDialog<M> {}
 
 impl<M: Send + 'static> crate::Ui<M> {
     /// Shows a modal ChooseFont dialog over `owner`, using the faces [`crate::Ui::font_families`]
-    /// reports. OK sends the typed [`FontChoice`] through `on_ok` and closes the form;
+    /// reports (app-supplied faces, or the bundled faces when the app set no fonts). OK sends
+    /// the typed [`FontChoice`] through `on_ok` and closes the form;
     /// Cancel, Esc and the close button close it without a message.
     pub fn font_dialog(
         &mut self,

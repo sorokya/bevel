@@ -659,7 +659,11 @@ impl<M: 'static> ToolBar<M> {
                 }
                 let mut w = uniform;
                 if captions && self.list && !b.caption.is_empty() {
-                    w = 3 + 16 + 4 + measure(&b.caption) + 5;
+                    w = if has_images {
+                        3 + 16 + 4 + measure(&b.caption) + 5
+                    } else {
+                        measure(&b.caption) + 8
+                    };
                 }
                 if b.style == ToolButtonStyle::DropDown {
                     w += metrics.toolbar_arrow_width;
@@ -1099,7 +1103,7 @@ impl<M: 'static> ToolBar<M> {
         }
         if captions {
             let text = cx.measure(&button.caption, cx.ui_style());
-            let origin = if self.list {
+            let origin = if self.list && has_image {
                 Point::new(
                     image_origin.x + size.width + 4,
                     main.y + (main.height - text.height) / 2 + shift.y,
@@ -1282,7 +1286,7 @@ impl<M: 'static> ToolBar<M> {
         }
         if captions {
             let text = cx.measure(&button.caption, cx.ui_style());
-            let origin = if self.list {
+            let origin = if self.list && has_image {
                 Point::new(
                     image_origin.x + size.width + 4,
                     main.y + (main.height - text.height) / 2 + shift.y,
@@ -1761,6 +1765,33 @@ mod tests {
             )[0]
             .x,
             command_bar::GRIP_WIDTH
+        );
+    }
+
+    #[test]
+    fn text_only_list_buttons_do_not_reserve_an_image_slot() {
+        let bar = ToolBar::<u8>::new()
+            .show_captions(true)
+            .list(true)
+            .button(ToolButton::new("Classic"))
+            .button(ToolButton::new("XP"));
+        let style = TextStyle::default();
+        let widths: Vec<i32> = bar
+            .layout(
+                None,
+                style,
+                &ThemeMetrics::default(),
+                CommandBarStyle::Native,
+            )
+            .into_iter()
+            .map(|rect| rect.width)
+            .collect();
+        assert_eq!(
+            widths,
+            [
+                crate::text::measure(None, "Classic", style).width + 8,
+                crate::text::measure(None, "XP", style).width + 8,
+            ]
         );
     }
 
