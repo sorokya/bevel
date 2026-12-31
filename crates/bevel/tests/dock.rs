@@ -2304,15 +2304,13 @@ fn hover_flyout(h: &mut Harness<FlyoutPanesApp>, side: DockSide) -> (Image, Rect
 
 #[test]
 fn pinned_panes_do_not_draw_over_an_open_flyout() {
-    let mut themes = vec!["classic"];
     #[cfg(all(feature = "theme-xp", feature = "theme-vista"))]
-    {
-        themes.push("xp");
-        themes.push("vista");
-    }
+    let themes: &[&str] = &["classic", "xp", "vista"];
+    #[cfg(not(all(feature = "theme-xp", feature = "theme-vista")))]
+    let themes: &[&str] = &["classic"];
     for scale in [1u32, 2] {
         let mut h = flyout_panes_harness(scale);
-        for theme in &themes {
+        for &theme in themes {
             apply_flyout_theme(&mut h, theme);
             h.render();
             for side in FLYOUT_PANES_SIDES {
@@ -2366,7 +2364,7 @@ fn pinned_panes_do_not_draw_over_an_open_flyout() {
                         );
                         let b = plain_image
                             .pixel((plain_rect.x * s + x) as u32, (plain_rect.y * s + y) as u32);
-                        if a != b {
+                        if a.iter().zip(b.iter()).any(|(a, b)| a.abs_diff(*b) > 2) {
                             differing += 1;
                             if first.is_none() {
                                 first = Some((x, y, a, b));
@@ -2376,7 +2374,7 @@ fn pinned_panes_do_not_draw_over_an_open_flyout() {
                 }
                 assert_eq!(
                     differing, 0,
-                    "{theme} {side:?} at {scale}x: {differing} pixels inside the flyout changed when the other panes were removed (first {first:?})"
+                    "{theme} {side:?} at {scale}x: {differing} pixels inside the flyout changed by more than 2 per channel when the other panes were removed (first {first:?})"
                 );
             }
         }

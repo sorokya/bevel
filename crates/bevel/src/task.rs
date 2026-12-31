@@ -108,7 +108,7 @@ where
 
 /// Runs `future` on a background thread and ignores its output. Used by native dialogs,
 /// which report their outcome through their own completion queue.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "native-dialogs", not(target_arch = "wasm32")))]
 pub(crate) fn spawn_detached<F>(future: F) -> Task
 where
     F: Future<Output = ()> + MaybeSend + 'static,

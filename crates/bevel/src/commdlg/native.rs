@@ -397,29 +397,29 @@ pub(crate) fn filter_extensions(filter: &FileFilter) -> Vec<String> {
 
 /// Whether the system backend can open a picker for this parent window.
 pub(crate) fn system_available(parent: Option<&PickerParent>) -> bool {
-    if parent.is_none() {
-        return false;
-    }
-    #[cfg(any(
-        target_os = "linux",
-        target_os = "freebsd",
-        target_os = "dragonfly",
-        target_os = "netbsd",
-        target_os = "openbsd"
-    ))]
-    {
-        portal_available()
-    }
-    #[cfg(not(any(
-        target_os = "linux",
-        target_os = "freebsd",
-        target_os = "dragonfly",
-        target_os = "netbsd",
-        target_os = "openbsd"
-    )))]
-    {
-        true
-    }
+    parent.is_some() && system_picker_present()
+}
+
+#[cfg(any(
+    target_os = "linux",
+    target_os = "freebsd",
+    target_os = "dragonfly",
+    target_os = "netbsd",
+    target_os = "openbsd"
+))]
+fn system_picker_present() -> bool {
+    portal_available()
+}
+
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "freebsd",
+    target_os = "dragonfly",
+    target_os = "netbsd",
+    target_os = "openbsd"
+)))]
+fn system_picker_present() -> bool {
+    true
 }
 
 #[cfg(any(
@@ -600,6 +600,7 @@ pub(crate) struct NativePickerRegistry<M> {
     pub(crate) backend: Option<Box<dyn PickerBackend>>,
     /// Linux: a picker returned cancelled almost immediately, so the portal is unusable.
     /// Later requests go straight to bevel's own dialog for the rest of the session.
+    #[cfg(target_os = "linux")]
     pub(crate) linux_picker_broken: bool,
 }
 
@@ -611,6 +612,7 @@ impl<M> Default for NativePickerRegistry<M> {
             watch: None,
             completions: Arc::new(Mutex::new(Vec::new())),
             backend: None,
+            #[cfg(target_os = "linux")]
             linux_picker_broken: false,
         }
     }
@@ -930,7 +932,6 @@ impl<M: Send + 'static> Ui<M> {
         }
     }
 
-    #[cfg(target_os = "linux")]
     fn quick_cancel_needs_fallback(&self, started: web_time::Instant) -> bool {
         const QUICK_CANCEL: Duration = Duration::from_millis(300);
         self.now().saturating_duration_since(started) < QUICK_CANCEL
@@ -945,9 +946,11 @@ impl<M: Send + 'static> Ui<M> {
     ) {
         match outcome {
             PickerOutcome::Cancelled => {
-                #[cfg(target_os = "linux")]
                 if self.quick_cancel_needs_fallback(state.borrow().started) {
-                    self.native_pickers.linux_picker_broken = true;
+                    #[cfg(target_os = "linux")]
+                    {
+                        self.native_pickers.linux_picker_broken = true;
+                    }
                     let factory = {
                         let mut file_state = state.borrow_mut();
                         file_state.finished = true;
@@ -1080,9 +1083,11 @@ impl<M: Send + 'static> Ui<M> {
         let owner = state.borrow().owner;
         match outcome {
             PickerOutcome::Cancelled => {
-                #[cfg(target_os = "linux")]
                 if self.quick_cancel_needs_fallback(state.borrow().started) {
-                    self.native_pickers.linux_picker_broken = true;
+                    #[cfg(target_os = "linux")]
+                    {
+                        self.native_pickers.linux_picker_broken = true;
+                    }
                     let factory = {
                         let mut folder_state = state.borrow_mut();
                         folder_state.finished = true;

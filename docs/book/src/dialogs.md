@@ -123,9 +123,9 @@ Titles, start folders, suggested names and filters carry over; `*.ext` patterns 
 extension filters and `*.*` becomes the all-files filter. If the system has no picker (no
 portal running on Linux), on the web, or on a build without the feature, the call falls back
 to bevel's own dialog as before. A second request while one is open is ignored, and an
-answer for a closed form is ignored. On Linux, if the system picker returns cancelled within
-300 ms of opening, bevel treats the portal as unavailable, opens its own dialog instead,
-and skips the system picker for the rest of the session.
+answer for a closed form is ignored. If the system picker returns cancelled within 300 ms of
+opening (as when it could not open), bevel opens its own dialog instead; on Linux it also
+treats the portal as unavailable and skips the system picker for the rest of the session.
 
 `FileDialogResult::Failed { message }` and `FolderDialogResult::Failed { message }` are
 separate from `Cancelled` and show a clear message box for errors such as a chosen path
