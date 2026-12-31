@@ -37,7 +37,8 @@ exactly to `=0.31.0-beta.5`.
   is the separate `bevel-fonts` crate with the free (Apache-2.0/OFL-1.1) `.bvf` faces and their
   license texts, enabled per face by Cargo features; `bevel`'s default `bundled-fonts` feature
   embeds only the faces of compiled-in themes. The Wine face stays in `assets/fonts/` for
-  bevel's own rendering tests and is never part of `bevel-fonts`.
+  rendering tests and projects that need the original metrics and is never part of
+  `bevel-fonts`.
 - `examples/` — workspace members: `hello` (counter), `gallery` (the core widgets and the theme
   switcher), `explorer` (app widgets and a fake file system), `mapper` (Canvas/Viewport),
   `appearance` (scheme editor), `ide` (the 2002-era IDE shell and widget-gap driver),
@@ -240,8 +241,8 @@ and [docs/behavior.md](docs/behavior.md); follow these unless a design change is
   Sans Bold → "bevel Caption Sans", Cousine → "bevel Mono", WGL4 subset) with no runtime
   rasterizer. Free faces live in `crates/bevel-fonts/fonts/` and ship in the
   `bevel-fonts` crate (see [assets/fonts/README.md](assets/fonts/README.md)); the Wine face
-  stays in `assets/fonts/` for bevel's own rendering tests and is never part of
-  `bevel-fonts`. Apps that embed a face ship its license; the LGPL Wine face also needs its
+  stays in `assets/fonts/` for rendering tests and projects that need the original metrics
+  and is never part of `bevel-fonts`. Apps that embed a face ship its license; the LGPL Wine face also needs its
   source offer. `bevel`'s default `bundled-fonts` feature embeds only the free faces of the
   compiled-in themes and is off with `default-features = false`.
 - **Dependencies**: minimal, default features off where possible; measure size and startup.
