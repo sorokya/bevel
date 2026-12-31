@@ -721,6 +721,7 @@ pub(crate) mod tests {
 
     /// The advances of `text` at 96 DPI (the same sum [`measure`](crate::text::measure)
     /// uses), including kerning.
+    #[cfg(bevel_repo_tests)]
     fn advance_width(strike: &Strike, text: &str) -> u16 {
         let mut width = 0;
         let mut previous = None;
@@ -736,6 +737,7 @@ pub(crate) mod tests {
     }
 
     /// The height of a glyph's ink box in strike pixels, for checking cap and x-height.
+    #[cfg(bevel_repo_tests)]
     fn ink_height(strike: &Strike, c: char) -> u16 {
         let glyph = strike.glyph(c).unwrap();
         let mut top = u16::MAX;
@@ -751,6 +753,7 @@ pub(crate) mod tests {
         bottom - top + 1
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn xp_sans_asset_matches_the_xp_measurements() {
         // Droid Sans regular + bold, 11 px (8 pt) and 22 px at 1× and 2×, hinted and
@@ -834,6 +837,7 @@ pub(crate) mod tests {
         }
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn ui_sans_asset_is_eight_bit_coverage() {
         // Selawik regular + bold, 12 px (9 pt) and 24 px at 1× and 2×.
@@ -875,6 +879,7 @@ pub(crate) mod tests {
         }));
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn vista_ui_sans_asset_is_eight_bit_tahoma_metrics() {
         // Droid Sans regular + bold, 11 px (8 pt) and 22 px at 1× and 2×, 8-bit coverage.
@@ -912,6 +917,7 @@ pub(crate) mod tests {
         }));
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn caption_sans_asset_is_bold_eight_bit_coverage() {
         // Fira Sans Bold, 13 px (10 pt) and 26 px at 1× and 2×.
@@ -955,6 +961,7 @@ pub(crate) mod tests {
         }));
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn mono_asset_is_courier_new_metrics() {
         // Cousine regular + bold, 8 and 10 pt at 1× and 2×, hinted and thresholded to 1 bit.
@@ -1058,6 +1065,7 @@ pub(crate) mod tests {
         assert_eq!(regular.kerning('A', 'V'), 0);
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn mono_smooth_asset_is_eight_bit_coverage() {
         // The same Cousine strikes with hinted 8-bit coverage for Vista's smoothed text.
@@ -1080,6 +1088,7 @@ pub(crate) mod tests {
         assert!(font.strikes.iter().all(|strike| strike.bits == 8));
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn classic_sans_one_x_advances_match_the_wine_ms_sans_serif_table() {
         // Source: the 8 pt regular advances of the metric-compatible Wine MS Sans Serif
@@ -1362,6 +1371,7 @@ pub(crate) mod tests {
         }
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn classic_sans_one_x_has_one_column_bearings_spaces_and_accent_dots() {
         let font = Font::from_bytes(include_bytes!(
@@ -1445,6 +1455,7 @@ pub(crate) mod tests {
         }
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn classic_sans_one_x_pair_gaps_match_wine_within_one_column() {
         let font = Font::from_bytes(include_bytes!(
@@ -1531,6 +1542,7 @@ pub(crate) mod tests {
         }
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn classic_sans_two_x_advances_follow_one_x_without_overlap() {
         let font = Font::from_bytes(include_bytes!(
@@ -1591,6 +1603,7 @@ pub(crate) mod tests {
         }
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn version_one_asset_is_unchanged() {
         // Hash of the strike sizes, glyph metrics and every coverage byte in

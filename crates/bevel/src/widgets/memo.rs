@@ -5617,6 +5617,7 @@ mod tests {
         Layout::new(text, width, true, Some(&font), TextStyle::default())
     }
 
+    #[cfg(bevel_repo_tests)]
     fn mono() -> Font {
         Font::from_bytes(include_bytes!(
             "../../../../crates/bevel-fonts/fonts/bevel-mono.bvf"
@@ -5624,6 +5625,7 @@ mod tests {
         .expect("the bevel Mono strike")
     }
 
+    #[cfg(bevel_repo_tests)]
     fn mono_style() -> TextStyle {
         TextStyle {
             size: 10,
@@ -5631,6 +5633,7 @@ mod tests {
         }
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn monospace_is_opt_in_and_does_not_override_an_explicit_font() {
         let mut memo = Memo::<()>::new("text");
@@ -5651,6 +5654,7 @@ mod tests {
         assert_eq!(memo.base.font_size, Some(10));
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn a_mono_layout_uses_fixed_cells_caret_positions_and_eight_cell_tabs() {
         let font = mono();
@@ -5667,6 +5671,7 @@ mod tests {
         assert_eq!(l.index_at(0, 65), 3, "the cell after the tab starts at 64");
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn a_document_line_pitch_overrides_the_face_cell() {
         let font = mono();
@@ -5683,6 +5688,7 @@ mod tests {
         );
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn a_mono_wrapped_line_keeps_whole_cells() {
         let font = mono();
@@ -5698,6 +5704,7 @@ mod tests {
         );
     }
 
+    #[cfg(bevel_repo_tests)]
     #[test]
     fn highlighter_spans_are_cached_per_line_and_invalidated_by_an_edit() {
         let calls = Arc::new(AtomicUsize::new(0));
