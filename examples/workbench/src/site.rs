@@ -7,8 +7,8 @@ use bevel::testing::Harness;
 
 use super::{WINDOW, Workbench};
 
-const WIDTH: u32 = WINDOW.0 as u32 + 20;
-const HEIGHT: u32 = WINDOW.1 as u32 + 20;
+const WIDTH: u32 = WINDOW.0 as u32 + 16;
+const HEIGHT: u32 = WINDOW.1 as u32 + 16;
 
 #[test]
 #[ignore = "writes website captures"]
@@ -22,7 +22,7 @@ fn site_capture() {
             "examples/workbench",
             WIDTH,
             HEIGHT,
-            |_h: &mut Harness<Workbench>| capture::desktop(WIDTH, HEIGHT),
+            |h: &mut Harness<Workbench>| capture::scene(h),
         );
     }
 }

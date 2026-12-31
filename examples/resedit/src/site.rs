@@ -7,8 +7,8 @@ use bevel::testing::Harness;
 
 use super::ResourceEditor;
 
-const WIDTH: u32 = 920;
-const HEIGHT: u32 = 640;
+const WIDTH: u32 = 916;
+const HEIGHT: u32 = 636;
 
 #[test]
 #[ignore = "writes website captures"]
@@ -22,7 +22,7 @@ fn site_capture() {
             "examples/resedit",
             WIDTH,
             HEIGHT,
-            |_h: &mut Harness<ResourceEditor>| capture::desktop(WIDTH, HEIGHT),
+            |h: &mut Harness<ResourceEditor>| capture::scene(h),
         );
     }
 }

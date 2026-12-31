@@ -5,7 +5,7 @@ mod capture;
 
 use bevel::testing::Harness;
 
-use super::{Spy, WINDOW_SIZE};
+use super::{CLIENT_SIZE, Spy};
 
 #[test]
 #[ignore = "writes website captures"]
@@ -17,9 +17,9 @@ fn site_capture() {
         capture::capture(
             &out,
             "examples/spy",
-            WINDOW_SIZE.0,
-            WINDOW_SIZE.1,
-            |_h: &mut Harness<Spy>| capture::desktop(WINDOW_SIZE.0, WINDOW_SIZE.1),
+            CLIENT_SIZE.0 as u32 + 16,
+            CLIENT_SIZE.1 as u32 + 16,
+            |h: &mut Harness<Spy>| capture::scene(h),
         );
     }
 }

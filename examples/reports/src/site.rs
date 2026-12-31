@@ -7,8 +7,8 @@ use bevel::testing::Harness;
 
 use super::{Msg, Reports};
 
-const WIDTH: u32 = 1140;
-const HEIGHT: u32 = 740;
+const WIDTH: u32 = 1136;
+const HEIGHT: u32 = 736;
 
 #[test]
 #[ignore = "writes website captures"]
@@ -24,7 +24,7 @@ fn site_capture() {
             HEIGHT,
             |h: &mut Harness<Reports>| {
                 h.send(Msg::Ignore);
-                capture::desktop(WIDTH, HEIGHT)
+                capture::scene(h)
             },
         );
     }

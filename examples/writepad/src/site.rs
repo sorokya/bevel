@@ -7,8 +7,8 @@ use bevel::testing::Harness;
 
 use super::WriteApp;
 
-const WIDTH: u32 = 611;
-const HEIGHT: u32 = 430;
+const WIDTH: u32 = 607;
+const HEIGHT: u32 = 416;
 
 #[test]
 #[ignore = "writes website captures"]
@@ -22,7 +22,7 @@ fn site_capture() {
             "examples/writepad",
             WIDTH,
             HEIGHT,
-            |_h: &mut Harness<WriteApp>| capture::desktop(WIDTH, HEIGHT),
+            |h: &mut Harness<WriteApp>| capture::scene(h),
         );
     }
 }

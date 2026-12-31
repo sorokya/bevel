@@ -5,10 +5,10 @@ mod capture;
 
 use bevel::testing::Harness;
 
-use super::{Msg, Notebook, WINDOW_SIZE};
+use super::{CLIENT_SIZE, Msg, Notebook};
 
-const WIDTH: u32 = WINDOW_SIZE.0;
-const HEIGHT: u32 = WINDOW_SIZE.1;
+const WIDTH: u32 = CLIENT_SIZE.0 as u32 + 16;
+const HEIGHT: u32 = CLIENT_SIZE.1 as u32 + 16;
 
 #[test]
 #[ignore = "writes website captures"]
@@ -24,7 +24,7 @@ fn site_capture() {
             HEIGHT,
             |h: &mut Harness<Notebook>| {
                 h.send(Msg::Ignore);
-                capture::desktop(WIDTH, HEIGHT)
+                capture::scene(h)
             },
         );
     }

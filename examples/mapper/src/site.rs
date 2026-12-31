@@ -5,10 +5,10 @@ mod capture;
 
 use bevel::testing::Harness;
 
-use super::Mapper;
+use super::{Mapper, Msg};
 
-const WIDTH: u32 = 660;
-const HEIGHT: u32 = 500;
+const WIDTH: u32 = 656;
+const HEIGHT: u32 = 496;
 
 #[test]
 #[ignore = "writes website captures"]
@@ -22,7 +22,12 @@ fn site_capture() {
             "examples/mapper",
             WIDTH,
             HEIGHT,
-            |_h: &mut Harness<Mapper>| capture::desktop(WIDTH, HEIGHT),
+            |h: &mut Harness<Mapper>| {
+                // Start over the middle of the sample map: the road, forest, sand and mountain.
+                h.send(Msg::HScroll(512));
+                h.send(Msg::VScroll(256));
+                capture::scene(h)
+            },
         );
     }
 }

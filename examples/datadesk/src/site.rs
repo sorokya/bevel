@@ -7,8 +7,8 @@ use bevel::testing::Harness;
 
 use super::DataDesk;
 
-const WIDTH: u32 = 980;
-const HEIGHT: u32 = 610;
+const WIDTH: u32 = 976;
+const HEIGHT: u32 = 596;
 
 #[test]
 #[ignore = "writes website captures"]
@@ -22,7 +22,7 @@ fn site_capture() {
             "examples/datadesk",
             WIDTH,
             HEIGHT,
-            |_h: &mut Harness<DataDesk>| capture::desktop(WIDTH, HEIGHT),
+            |h: &mut Harness<DataDesk>| capture::scene(h),
         );
     }
     if capture::wanted("front/widget-grid") {

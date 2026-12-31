@@ -7,8 +7,8 @@ use bevel::testing::Harness;
 
 use super::{HelpViewer, Msg};
 
-const WIDTH: u32 = 760;
-const HEIGHT: u32 = 540;
+const WIDTH: u32 = 756;
+const HEIGHT: u32 = 526;
 
 #[test]
 #[ignore = "writes website captures"]
@@ -25,7 +25,7 @@ fn site_capture() {
             |h: &mut Harness<HelpViewer>| {
                 // Let the first layout's queued canvas resize message run, as in the tests.
                 h.send(Msg::Ignore);
-                capture::desktop(WIDTH, HEIGHT)
+                capture::scene(h)
             },
         );
     }

@@ -4,12 +4,12 @@
 #[path = "../../shared/site_capture.rs"]
 mod capture;
 
-use bevel::{Key, Modifiers, Point, Rect, testing::Harness};
+use bevel::{Key, Modifiers, Rect, testing::Harness};
 
 use super::{Explorer, Msg};
 
-const WIDTH: u32 = 660;
-const HEIGHT: u32 = 480;
+const WIDTH: u32 = 656;
+const HEIGHT: u32 = 476;
 
 #[test]
 #[ignore = "writes website captures"]
@@ -17,7 +17,6 @@ fn site_capture() {
     let Some(out) = capture::output_dir() else {
         return;
     };
-    let desktop = capture::desktop(WIDTH, HEIGHT);
 
     if capture::wanted("examples/explorer") {
         capture::capture(
@@ -25,7 +24,7 @@ fn site_capture() {
             "examples/explorer",
             WIDTH,
             HEIGHT,
-            |_h: &mut Harness<Explorer>| desktop,
+            |h: &mut Harness<Explorer>| capture::scene(h),
         );
     }
 
@@ -58,8 +57,26 @@ fn site_capture() {
             WIDTH,
             HEIGHT,
             |h: &mut Harness<Explorer>| {
-                let tree = h.widget_rect(h.app().tree).expect("the tree");
-                capture::around(tree, 4, desktop)
+                // Open every folder so the tree pane fills with content, parents before
+                // children, then cut it to the rows instead of the empty lower half.
+                let mut queue = std::collections::VecDeque::from([super::fs::Fs::ROOT]);
+                let mut folders = Vec::new();
+                while let Some(parent) = queue.pop_front() {
+                    for id in h.app().fs.subfolders(parent, false) {
+                        folders.push(id);
+                        queue.push_back(id);
+                    }
+                }
+                let tree = h.app().tree;
+                for id in folders {
+                    if let Some(node) = h.ui()[tree].find(&id.to_string()) {
+                        h.send(Msg::TreeExpand(node));
+                        h.ui()[tree].expand(node);
+                    }
+                }
+                let rect = h.widget_rect(tree).expect("the tree");
+                let trimmed = Rect::new(rect.x, rect.y, rect.width, rect.height.min(300));
+                capture::around(trimmed, 2, capture::desktop(WIDTH, HEIGHT))
             },
         );
     }
@@ -75,7 +92,9 @@ fn site_capture() {
                 h.send(Msg::Up);
                 h.send(Msg::Open(1));
                 h.send(Msg::Open(0));
-                desktop
+                let list = h.app().list;
+                let rect = h.widget_rect(list).expect("the list");
+                capture::around(rect, 2, capture::desktop(WIDTH, HEIGHT))
             },
         );
     }
@@ -88,8 +107,8 @@ fn site_capture() {
             HEIGHT,
             |h: &mut Harness<Explorer>| {
                 h.send(Msg::Options);
-                h.pointer_move(Point::new(0, 0));
-                desktop
+                let form = h.app().options.as_ref().expect("the Options dialog").form;
+                h.form_rect(form).expect("the dialog window")
             },
         );
     }

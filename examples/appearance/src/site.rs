@@ -7,8 +7,8 @@ use bevel::testing::Harness;
 
 use super::Appearance;
 
-const WIDTH: u32 = 740;
-const HEIGHT: u32 = 620;
+const WIDTH: u32 = 736;
+const HEIGHT: u32 = 616;
 
 #[test]
 #[ignore = "writes website captures"]
@@ -22,7 +22,7 @@ fn site_capture() {
             "examples/appearance",
             WIDTH,
             HEIGHT,
-            |_h: &mut Harness<Appearance>| capture::desktop(WIDTH, HEIGHT),
+            |h: &mut Harness<Appearance>| capture::scene(h),
         );
     }
 }

@@ -1,6 +1,5 @@
-//! The counter example from DESIGN.md §3.1: one form, a label, a button and one message.
-//!
-//! It sets no fonts and switches no themes; bevel's default bundled fonts draw the text.
+// A small counter: one form, a label showing the count, and an Increment button that
+// changes it.
 
 use bevel::{Application, Button, Handle, Label, Ui};
 
@@ -41,6 +40,3 @@ impl Application for App {
 fn main() -> Result<(), bevel::Error> {
     bevel::run::<App>()
 }
-
-#[cfg(all(test, not(target_arch = "wasm32")))]
-mod site;

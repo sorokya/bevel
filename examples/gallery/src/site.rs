@@ -8,8 +8,8 @@ use bevel::testing::Harness;
 
 use super::{Gallery, Msg, ThemeChoice, Which};
 
-const WIDTH: u32 = 740;
-const HEIGHT: u32 = 420;
+const WIDTH: u32 = 736;
+const HEIGHT: u32 = 416;
 
 fn scene(out: &std::path::Path, name: &str, send: impl Fn(&mut Harness<Gallery>)) {
     if !capture::wanted(name) {
@@ -17,7 +17,7 @@ fn scene(out: &std::path::Path, name: &str, send: impl Fn(&mut Harness<Gallery>)
     }
     capture::capture(out, name, WIDTH, HEIGHT, |h: &mut Harness<Gallery>| {
         send(h);
-        capture::desktop(WIDTH, HEIGHT)
+        capture::scene(h)
     });
 }
 
