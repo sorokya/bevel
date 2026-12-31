@@ -1,69 +1,104 @@
 # bevel
 
-A cross-platform (desktop + WASM) Rust GUI library for building apps that look and feel like
-classic 2002-era Win32 applications, the kind built with:
+bevel is a cross-platform Rust GUI library for building desktop and browser apps that look and feel like classic 2002-era Win32 programs.
 
-- Borland C++ Builder 5
-- Visual Studio 2002
+<img src="site/media/examples/ide.png" width="1040" alt="Bevel Studio, an example program: menus, toolbars, a component palette, an object inspector, a form designer and docked panes.">
 
-**Early development:** there is no usable API yet. See [DESIGN.md](DESIGN.md) for the plan.
+Bevel Studio, one of the [examples](examples/README.md).
 
-# Documentation
+## Hello
 
-- [The bevel book](docs/book/src/SUMMARY.md) — a guided tour from the first app to themes,
-  docking, custom drawing, testing and the browser. It is an [mdBook](https://rust-lang.github.io/mdBook/)
-  layout; run `mdbook serve docs/book` from the repository root, or read the Markdown.
-- The crate guide: `cargo doc --open -p bevel` covers the message model, layout, themes and
-  the module map.
-- [DESIGN.md](DESIGN.md) — the architecture and the design rules.
-- [docs/api-conventions.md](docs/api-conventions.md) and [CHANGELOG.md](CHANGELOG.md) — the
-  public API conventions and the pre-0.1.0 rename table.
-- [docs/README.md](docs/README.md) — the documentation index: theme measurements, behavior
-  rules, testing and performance.
-- [docs/testing.md](docs/testing.md) — the test matrix and how to run it.
-- The [examples](examples/README.md) are the executable reference.
+This is the complete program in [examples/hello/src/main.rs](examples/hello/src/main.rs):
 
-# Requirements
+```rust
+// A small counter: one form, a label showing the count, and an Increment button that
+// changes it.
 
-- Themes: The entire GUI should be customizable with some built in theme options (Classic, XP, Vista) and color schemes for each.
-- Simple developer experience: We don't want a complicated library to work with. Strive to keep the API simple but powerful enough to build
-  complex tools.
-- Beyond simple components: One particular use case will require arbitrary rendering into a space inside of the GUI. I may not
-  be explaining that clearly but in my head I see a "data studio" application that is rendering a 2d isometric map for a game. We
-  will also need to draw simple images within components like button icons, list cells, etc.
-- Performance: Apps built with the library should open fast and run smooth while consuming minimal system resources.
+use bevel::{Application, Button, Handle, Label, Ui};
 
-# Development
+#[derive(Debug, Clone)]
+enum Msg {
+    Increment,
+}
 
-```sh
-cargo run -p hello                    # run an example natively
-cargo run -p ide                      # the Bevel Studio IDE shell (examples/ide)
-cargo run -p workbench                # the Bevel Workbench .NET-style IDE shell (examples/workbench)
-cargo run -p writepad                 # the Bevel Write rich-text word processor (examples/writepad)
-cargo run -p mail                     # the Bevel Mail three-pane mail and news client (examples/mail)
-cargo run -p reports                  # the Bevel Reports banded report designer (examples/reports)
-cargo xtask web --serve               # build it for the browser, serve on http://127.0.0.1:8080/
-cargo xtask web --release --serve     # optimized browser build (runs wasm-opt if installed)
-cargo xtask size                      # report native and wasm artifact sizes
-cargo xtask measure                   # startup, idle memory and idle CPU vs. baselines (docs/performance.md)
-cargo xtask measure --web             # the same for the browser build in Chromium
+struct App {
+    count: i32,
+    label: Handle<Label>,
+}
+
+impl Application for App {
+    type Message = Msg;
+
+    fn init(ui: &mut Ui<Msg>) -> Self {
+        let mut form = ui.form().caption("Hello").size(300, 200);
+        let label = form.add(Label::new("0").bounds(10, 10, 100, 20));
+        form.add(
+            Button::new("&Increment")
+                .bounds(10, 40, 75, 23)
+                .on_click(Msg::Increment),
+        );
+        App { count: 0, label }
+    }
+
+    fn update(&mut self, msg: Msg, ui: &mut Ui<Msg>) {
+        match msg {
+            Msg::Increment => {
+                self.count += 1;
+                ui[self.label].set_caption(self.count.to_string());
+            }
+        }
+    }
+}
+
+fn main() -> Result<(), bevel::Error> {
+    bevel::run::<App>()
+}
 ```
 
-Testing, including Linux desktops in Docker, browsers, and remote Windows and macOS machines,
-is described in [docs/testing.md](docs/testing.md).
+<img src="docs/book/src/images/hello.png" width="300" alt="The hello window showing the count 2, an Increment button, and the Classic window frame.">
 
-Environment variables for development (desktop):
+```sh
+cargo add bevel
+cargo run
+```
 
-- `BEVEL_VIRTUAL_WINDOWS=1`: host all forms as virtual windows inside one OS window, as in the
-  browser.
-- `BEVEL_SCREENSHOT=<dir>`: render each window's first frame offscreen to `<dir>/*.png`, then
-  exit.
-- `RUST_LOG=info` (with an `env_logger`-style logger, as in the examples): logs the GPU adapter
-  and the time to the first frame.
+## What you get
 
-Browser builds need the wasm target (`rustup target add wasm32-unknown-unknown`). Install
-[binaryen](https://github.com/WebAssembly/binaryen) for `wasm-opt`, or point `WASM_OPT` at it.
+- **Widgets**: labels, links, text fields, memo, buttons, check boxes, radio buttons, list box, list view, tree view, grid, property grid, picker, tabs, calendar, date and time pickers, progress, track bars, scroll bars, toolbars, status bar, menus and dialogs.
+- **Themes**: Classic (drawn in code), XP and Vista (data-driven atlases), each with runtime color schemes including dark schemes. The `theme-xp` and `theme-vista` features add the XP and Vista data.
+- **Docking and MDI**: a Visual Studio 2002-style `DockHost` with tool panes, document tabs, auto-hide, floating panes and saved layouts, plus classic `MdiHost` child windows.
+- **Your own drawing**: a GDI-shaped `Canvas` for lines, text, images and edges, and a `Viewport` that renders with wgpu through bevel's re-exported `bevel::wgpu`.
+- **Images, fonts and accessibility**: `Image` and `ImageList` for bitmaps and icons; bundled free fonts out of the box; opt-in AccessKit accessibility behind the `accessibility` feature.
+- **Browser and tests**: the same app builds for `wasm32-unknown-unknown` as virtual windows, and `bevel::testing::Harness` runs apps offscreen with simulated input and pixel snapshots, no window or display needed.
+- **Small and quiet**: explicit layout with bounds, anchors, align and autosize; event-driven redraw with 0% CPU when idle.
 
-# License
+## What it can't do yet
 
-MIT
+- **Custom widgets.** The `Widget` trait is sealed for now. Compose the built-in widgets or draw your own control on a `Canvas` or `Viewport`.
+- **Flow layout.** There is no flow or grid container and no margin or padding box; positions come from bounds, anchors, align, autosize and splitter/scroll containers.
+- **Data binding.** The app owns its model; update widgets with silent setters when state changes.
+- **A visual form designer.** `DesignSurface` is a widget for building design tools, not a designer application.
+- **Complex text.** Bundled fonts cover WGL4 (Latin, Greek, Cyrillic and Turkish); there is no shaping, bidirectional layout, CJK or system font lookup. Your app supplies `.bvf` strikes for other faces.
+- **Custom bitmap cursors.** Named cursor shapes are available; custom cursor images are not.
+- **Pixel-exact Microsoft artwork.** The themes are original drawings; some widget states are derived rather than measured from Windows. See [docs/parity.md](docs/parity.md) for the open list.
+- **Native menu bars.** On macOS the menu bar is drawn inside the window rather than in the system menu bar; bevel draws its own window frames and controls on every platform.
+
+## Platforms and testing
+
+- **Runs on**: Windows, macOS, Linux (X11 and Wayland) and the browser (`wasm32-unknown-unknown`), with Rust 1.88 or newer.
+- **CI**: tests, clippy and rustdoc on Linux, Windows and macOS; wasm32 checks; Linux X11/Wayland desktop smoke tests in Docker; Chromium (WebGL2 and WebGPU) browser tests.
+- **By hand when needed**: Firefox browser builds and real Windows/macOS desktops (`cargo xtask remote ... -- cargo xtask desktop-test`).
+- **Full matrix**: [docs/testing.md](docs/testing.md).
+
+## Documentation
+
+- [The guide](docs/book/src/SUMMARY.md) walks from the first app through layout, widgets, dialogs, lists, docking, drawing, keyboard, themes, background work, translation, testing, the browser and packaging.
+- [API documentation](https://docs.rs/bevel): `cargo doc --open -p bevel` builds it locally; the crate docs cover the message model, layout, themes, input, tasks and the module map.
+- [Examples](examples/README.md): `hello`, `gallery`, `explorer`, `mapper`, `appearance`, `ide`, `workbench`, `datadesk`, `imagedit`, `helpview`, `writepad`, `resedit`, `spy`, `notebook`, `setup`, `mail`, `reports` and the measurement baselines.
+- [docs/README.md](docs/README.md): the documentation index (design, themes, parity, behavior, testing, performance).
+- [CONTRIBUTING.md](CONTRIBUTING.md): building, running tests, browser and desktop test layers, environment variables and development commands.
+- [CHANGELOG.md](CHANGELOG.md): pre-0.1.0 API renames.
+
+## License
+
+bevel is licensed under the [MIT License](LICENSE). The free font strikes in the separate [bevel-fonts](crates/bevel-fonts/README.md) crate are under their own SIL OFL 1.1 and Apache-2.0 licenses; its README and `licenses/` directory list them. No Microsoft font or artwork is included.

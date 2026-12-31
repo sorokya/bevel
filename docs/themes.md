@@ -1065,8 +1065,8 @@ change dialog shows the themed calendar with its title.
 Measured: sizes, band/row heights, cell pitch, frame colors, selection color, Vista title,
 rule, adjacent-day gray, today-box geometry/colors, arrow positions, XP dialog calendar has no
 title band. Derived: the Classic calendar (blue header, red today ring, sunken field);
-`MCS_NOTODAYCIRCLE` equivalent opt-out `today_circle(false)` (on by default; the small-month
-rule that hides a today circle when today is selected is not modeled); XP's title band and
+`MCS_NOTODAYCIRCLE` equivalent opt-out `today_circle(false)` (on by default; the today
+circle is hidden while today is selected, as on Windows); XP's title band and
 arrows (dialog hides them) including the twelve-month title menu; XP's dialog reaches months
 and years through separate controls, the calendar folds them into the title band (month text
 opens the twelve-month menu; arrows/Ctrl+PageUp/PageDown step months/years); Vista selection

@@ -1,281 +1,200 @@
 # Lists, trees and grids
 
-bevel has four data views. `ListBox` is the simple single-column list; `ListView` is the
-Win32 report/icon control; `TreeView` is the hierarchical tree; `Grid` is a full table with
-an optional row indicator, header sorting and in-place editing. `PropertyGrid` is the
-two-column name/value inspector used by IDE-style apps.
+bevel has five data views: `ListBox` (one column), `ListView` (report, icons and list
+styles), `TreeView` (hierarchy), `Grid` (a table with editors) and `PropertyGrid` (the
+two-column name/value inspector). `PickList` is the searchable popup picker used for
+"choose a record" and "go to anything" flows.
 
-## Mouse wheel
+All of them are views over data the app owns. The app fills rows or cells, receives user
+events as messages, and updates the view with silent setters when its model changes.
 
-Every scrolling widget uses the same lines-per-notch rule: one wheel notch scrolls three
-lines by default (rows in `ListBox`, `ListView`, `TreeView` and `Grid`; text lines in `Memo`
-and `PickList`; 8 px lines in `ScrollBox`; one row per notch in a closed `ComboBox`). On
-Windows the default comes from the system's `SPI_GETWHEELSCROLLLINES` setting; everywhere an
-app can change the app-wide setting with `ui.set_wheel_lines(n)` and read it back with
-`ui.wheel_lines()`. The same rule applies sideways to tilt-wheel and horizontal scrolling.
+## Mouse wheel and scrolling
 
-High-resolution wheels and touchpads send fractional or smooth pixel deltas. bevel
-accumulates them across events until they form whole lines, so many small deltas add up to
-the same distance as one notch. `top_row()` reports the first visible row in `ListBox`,
-`ListView`, `TreeView` and `Grid`.
+Every scrolling view follows one wheel rule: one notch scrolls three lines by default (rows
+in `ListBox`, `ListView`, `TreeView` and `Grid`; text lines in `Memo` and `PickList`; 8 px
+lines in `ScrollBox`). On Windows the default comes from `SPI_GETWHEELSCROLLLINES`.
+`ui.wheel_lines()` reads the setting and `ui.set_wheel_lines(n)` changes it. Smooth
+high-resolution and touchpad deltas accumulate into whole lines. `top_row()` reports the
+first visible row in the list views and the grid.
 
 ## ListBox
 
-```rust,ignore
-let list = form.add(
-    ListBox::new()
-        .items(["Alpha", "Beta", "Gamma"])
-        .with_selected(0)
-        .bounds(8, 8, 200, 140)
-        .on_change(Msg::Picked)
-        .on_double_click(Msg::Opened),
-);
-```
-
-`on_change` receives `Option<usize>` (`None` when the selection is cleared) and
-`on_double_click` the row. `multi_select(true)` adds check boxes; `selected_rows()` reports
-them. For large data sets use `virtual_rows(count, |row| text)`: the list asks for the text
-of visible rows only.
-
-## PickList
-
-`PickList` is the searchable picker popup: a VS.NET-style "Go to" list or a combo drop-down
-with a filter edit at the top. Add it to the form once, give it rows and callbacks, and open
-it anchored to a widget rectangle or a point in the form's client coordinates. It keeps the
-keyboard focus in its filter edit while open and shows a virtual list of rows with an optional
-image (16×16 or 32×32), primary text and optional right-aligned gray detail text.
-
-```rust,ignore
-let pick = form.add(
-    PickList::new()
-        .rows([
-            PickRow::new("Wooden sword").detail("Weapon").image(sword_icon),
-            PickRow::new("Health potion").detail("Consumable").image(potion_icon),
-        ])
-        .visible_rows(6)
-        .width(280)
-        .image_size(16) // or 32
-        .on_pick(Msg::Picked) // Fn(usize) -> M: index into the app's rows
-        .on_cancel(Msg::Canceled),
-);
-// In update, anchored to a widget's client rectangle:
-ui.open_pick_list_below(pick, open_button);
-// or to a point (the list flips above near the bottom of the window):
-ui.open_pick_list_at(pick, point);
-```
-
-By default the filter is a case-insensitive substring search over each row's primary and
-detail text, rerun on every keystroke. For large or custom searches install
-`.on_filter(Msg::Filter)` and answer the `String` message by calling `ui[pick].set_rows(...)`
-with the already-filtered rows. Only the visible rows are painted, so tens of thousands of
-rows stay cheap (10,000 rows filter in a few milliseconds on the CPU; see
-[performance.md](../../performance.md)).
-
-While open, Up/Down/PageUp/PageDown/Home/End move the selection, Enter picks it, Esc cancels,
-typing edits the filter, the pointer hovers and clicks rows, the wheel scrolls and a click
-outside cancels. `set_rows` and `set_row_image` update rows or delayed images while the list
-is open without losing the filter or selection. Every setter (`set_rows`, `set_row_image`,
-`set_selected`, `set_filter`, `set_visible_rows`, `set_width`, `set_image_size`) is silent, and
-`Ui::close_pick_list` closes the popup without sending `on_cancel`.
+`ListBox` is a single-column list. `.items(["Alpha", "Beta"])`, `.with_selected(0)`,
+`.virtual_rows(count, |row| text)`, `.multi_select(true)`, `.on_change(Fn(Option<usize>) ->
+M)` and `.on_double_click(Fn(usize) -> M)`. With `multi_select`, each row has a check box
+and `selected_rows()` reports the checked rows. `.headings(rows)`, `.row_indents(...)`,
+`.row_images(...)`, `.row_height(px)` and `.picture_column(width)` add section headings,
+indentation, small pictures in rows and fixed row metrics.
 
 ## ListView
 
-`ListView` rows are `ListItem`s with a caption and per-column `subitem`s. Columns are
-`Column`s from the header module; `ImageView`-style images come from an `ImageList`.
+<img src="images/lists.png" width="628" alt="The Library app: a category tree on the left and a filtered report list on the right with Title, Author, Category and Status columns.">
 
-```rust,ignore
-let mut list = ListView::new()
-    .with_style(ListViewStyle::Report)
-    .with_images(images.clone())
-    .multi_select(true)
-    .bounds(8, 8, 400, 200)
-    .on_change(Msg::Selected)
-    .on_activate(Msg::Open)
-    .on_column_click(Msg::SortBy);
-for (i, title) in ["Name", "Size", "Type"].iter().enumerate() {
-    list = list.column(Column::new(*title).with_width([180, 80, 120][i]));
-}
-let list = form.add(list);
-ui[list].set_items([
-    ListItem::new("readme.txt").image(0).subitem("1 KB").subitem("Text Document"),
-    ListItem::new("photo.bmp").image(1).subitem("48 KB").subitem("Bitmap Image"),
-]);
-ui[list].set_selected(Some(0));
+```rust
+{{#include ../samples/src/bin/list_tree.rs}}
 ```
 
-Styles are `Report` (default), `LargeIcon`, `SmallIcon` and `List`. `set_sort_indicator`
-shows the header arrow; `selected_rows` and `selected` report the selection. `set_selected` scrolls
-the row into view immediately, and `ensure_visible(row)` does the same without changing the
-selection; both are silent. Rows can also carry an image in a subitem column
-(`subitem_image`) and a bold caption (`bold`).
+<img src="images/lists-context.png" width="628" alt="The same Library app with the row context menu open over a selected row, offering Toggle read and Open.">
 
-`set_images(images)` replaces the image list after construction without rebuilding the rows
-or changing the selection or scroll position. Report, list, small-icon and large-icon views
-all resolve their rows' existing image indices against the new list; `images()` reads it
-back. Setter-only updates are silent, so an app can push a thumbnail into an `ImageList` and
-swap the list in place.
+- **Styles**: `ListViewStyle::Report` is the default table; `LargeIcon`, `SmallIcon` and
+  `List` are the icon views. `row_select(true)` highlights whole rows.
+- **Columns**: `Column::new("Title").with_width(190)` and `.with_alignment(Alignment::Right)`.
+- **Rows**: `ListItem::new(caption)` with `.subitem(text)`, `.subitem_image(column, index)`
+  (column 1 and later), `.image(index)`, `.bold(true)`, `.checked(bool)`, `.hint(text)` and
+  `.tooltip(Tooltip)`. For large data sets `set_virtual_rows(count, |row| ListItem)` and
+  `set_count(new_count)` ask for visible rows only.
+- **Events**: `on_change(Fn(Option<usize>) -> M)`, `on_activate(Fn(usize) -> M)` on
+  double-click/Enter, `on_click(Fn(usize) -> M)` on single click, `on_column_click(Fn(usize)
+  -> M)`, `on_hover(Fn(Option<usize>) -> M)`, `on_scroll(Fn(usize) -> M)` and
+  `on_context_menu(Fn(usize, Point) -> M)`. The point is relative to the list widget;
+  `Ui::popup_menu` wants a form-client point, so convert it with `Ui::widget_rect` minus the
+  window frame offset, as `client_point` in the sample does.
+- **Runtime**: `set_items`, `set_images`, `set_image(index, image)`, `set_selected`,
+  `set_selected_row`, `ensure_visible(row)`, `set_sort_indicator(Some((column, ascending)))`,
+  `set_row_checked`, `hit_test(point, font, metrics)`, `selected`, `selected_rows`.
 
-`on_hover(|row: Option<usize>| Msg)` reports the hovered row when it changes, and `None`
-when the pointer leaves the rows (over the header, scroll bars, empty area or out of the
-list). `hovered_row()` reads the same state. Per-row tooltips come from
-`ListItem::hint(text)` or `ListItem::tooltip(Tooltip)`; for content built lazily from the
-app's model, `tooltip_for(|row| Option<Tooltip>)` is evaluated synchronously when the pointer
-rests on the row. A callback `Some` wins over the row's tooltip, then hint, then the list's
-own hint. Line wrapping follows `TooltipOptions::max_width`.
-
-`hit_test(point, font, metrics)` returns the row under a widget-relative point, for custom
-hit testing. `on_context_menu(|row, point| ...)` reports the row and widget-relative point
-when the user right-clicks a row or presses the context-menu key / Shift+F10 with a row
-focused. (A form-level `on_context_menu` still takes precedence, as before.)
+The sample filters the list by rebuilding it with `set_items` in `update`. `ListView` has no
+built-in filter or sorting: the app sorts or filters its own rows and repopulates the view.
+Sorting needs to preserve the selection by index or key. `set_sort_indicator` only paints the
+header arrow.
 
 ## TreeView
 
-```rust,ignore
-let tree = form.add(
-    TreeView::new()
-        .with_images(images.clone())
-        .show_lines(true)
-        .show_buttons(true)
-        .bounds(8, 8, 200, 240)
-        .on_change(Msg::NodePicked)
-        .on_expand(Msg::ExpandNode)
-        .on_activate(Msg::OpenNode),
-);
-let root = ui[tree].add_root(TreeNode::new("Workspace").key("root").has_children(true));
-for name in ["src", "tests", "Cargo.toml"] {
-    ui[tree].add_child(root, TreeNode::new(name).key(name));
-}
-ui[tree].expand(root);
+```rust
+{{#include ../samples/src/bin/snippets.rs:tree-build}}
 ```
 
-`TreeNode` carries a caption, an optional gray secondary caption (`.detail("#1")`), an
-optional app key, image indices, bold/dimmed state and `has_children` for lazy loading: a
-node with `has_children(true)` shows a `+` before its children arrive, and expanding it sends
-`on_expand`. The detail text is drawn after the main caption in `gray_text` (or the selection
-text color when the row is selected) and is part of the row's label for hit testing and
-horizontal scrolling; `set_detail` updates it silently. Use `set_children` to fill it,
-`key(id)` and `find(key)` to map back to app data, `selected()`/`set_selected(Some(id))` and
-`selected_rows()`/`set_selected_rows(ids)` for the selection and
-`on_label_edit` for in-place renaming.
+The tree in the sample has a `Categories` root with child nodes. `TreeView::new()` takes
+`.with_images(ImageList)`, `.show_lines(bool)`, `.show_buttons(bool)`, `.show_root(bool)`,
+`.hide_selection(bool)`, `.on_change(Fn(Option<NodeId>) -> M)`,
+`.on_activate(Fn(NodeId) -> M)`, `.on_click(Fn(NodeId) -> M)`,
+`.on_expand(Fn(NodeId) -> M)`, `.on_collapse(Fn(NodeId) -> M)`,
+`.on_context_menu(Fn(NodeId, Point) -> M)`, `.on_hover(Fn(Option<NodeId>) -> M)`,
+`.editable_labels(bool)` with `.on_label_edit(Fn(NodeId, String) -> M)`, and `.on_drop(...)`.
 
-Images are shared in an `ImageList`. It can grow after creation: `ImageList::push(image)`
-appends an owned image and returns its index immediately, and `ImageList::add(&image)`
-returns the index of a copy. `TreeView::set_images(list)` replaces the tree's list and
-`set_node_image(node, index)` (or `set_image(node, Option<usize>)`) swaps one node's icon;
-both are silent and keep every node, its expansion state and the selection, so thumbnails
-that arrive later can replace row icons in place. `node_image(id)` and `images()` read
-them back.
+- `TreeNode::new(caption)` carries `.key("table:items")`, `.detail("#1")` (a secondary gray
+  caption), `.image(index)`, `.selected_image(index)`, `.has_children(true)`, `.bold(true)`,
+  `.dimmed(true)`, `.hint`, `.tooltip` and `.renameable(bool)`.
+- Add nodes with `add_root`, `add_child`, `set_children(id, children)` and remove them with
+  `remove(id)` or `clear()`. `NodeId` stays valid until its node is removed.
+- Lazy loading: a node with `has_children(true)` shows a `+` before children exist. Expanding
+  it sends `on_expand`; the app answers by calling `set_children(id, children)` once.
+- Runtime: `expand(id)`, `collapse(id)`, `is_expanded(id)`, `set_selected(Some(id))`,
+  `selected()`, `selected_rows()`, `set_selected_rows(ids)`, `find(key)`,
+  `set_node_image(id, index)`, `set_images(list)`, `set_detail(id, text)`, `set_bold`,
+  `set_dimmed`, `visible_nodes()`, `top_row()`.
 
-`on_hover(|node: Option<NodeId>| Msg)` reports the hovered node when it changes, and `None`
-when the pointer leaves the nodes (or the tree); `hovered_node()` reads the same state.
-Node tooltips come from `TreeNode::hint(text)` or `TreeNode::tooltip(Tooltip)`, and
-`tooltip_for(|node| Option<Tooltip>)` is evaluated synchronously on hover for rich content
-built lazily from the app's model. Precedence is `tooltip_for` when it returns `Some`, then
-the node's `tooltip`, then its `hint`, then the tree's own hint. The silently updated
-`set_node_hint`/`set_node_tooltip` setters change content for the next hover. Tooltip lines
-wrap at `TooltipOptions::max_width` and can include an image (see
-[tooltips](widgets.md#tooltips)).
+### Tree traps
 
-## Grid
+- There is no visibility filter. To filter, save the selection and expanded keys, `clear()`
+  and rebuild matching nodes, then expand and select again with `find(key)`. Expansion and
+  scroll position are lost unless the app stores them.
+- Every structural call rebuilds the visible row list. Add a large batch of children in one
+  `set_children` call rather than calling `add_child` in a loop for thousands of rows. The
+  tree paints only visible rows, but `find(key)` is a linear scan; cache `NodeId`s by key when
+  lookups are frequent.
+- Use the tree's `on_context_menu` for per-node menus; the handler gets the clicked `NodeId`
+  and a widget-relative point. Convert the point to form-client coordinates before
+  `Ui::popup_menu`, the same way as for `ListView`.
+- A double-click toggles expand when `on_activate` is not set; with `on_activate` it opens
+  the node instead.
 
-`Grid` is the data grid: headers, an optional row indicator, a caret, in-place editors and
-sorting hooks. The app owns the data and pushes a rectangular block of strings; the grid
-never holds model objects.
+## Grid and PropertyGrid
 
-```rust,ignore
-let grid = form.add(
-    Grid::new()
-        .row_select(true)
-        .bounds(8, 8, 500, 260)
-        .on_select(Msg::Selected)
-        .on_edit(Msg::CellEdited)
-        .on_header_click(Msg::SortBy),
-);
-ui[grid].set_columns([
-    GridColumn::new("Name").with_width(180),
-    GridColumn::new("Size").with_width(80).with_alignment(Alignment::Right),
-]);
-ui[grid].set_cells([
-    vec!["readme.txt".into(), "1024".into()],
-    vec!["photo.bmp".into(), "49152".into()],
-]);
-ui[grid].set_selected(Some((0, 0)));
-ui[grid].set_sort_indicator(Some((1, false)));
+<img src="images/grid.png" width="708" alt="The Inventory app: an editable grid with Name, Kind, Count and Fragile columns and a selected row, beside a PropertyGrid with Item and Notes categories.">
+
+```rust
+{{#include ../samples/src/bin/grid_property.rs}}
 ```
 
-`GridColumn` controls width, alignment and edit style (`GridEdit::Text`, `None`, `Check`,
-`Combo` or `App`; `.check()`, `.read_only()`, `.combo(...)`, `.app_edit()` and `.with_edit(...)`
-are the shortcuts). `set_cells` takes any iterator of rows (`Vec<String>` per row); `rows`,
-`cols`, `caret`, `selection` and `set_selected` are the query/setter pair. `set_selected` scrolls the cell
-into view immediately (clamping past the end), and `ensure_visible((row, column))` scrolls a
-cell into view without changing the selection; both are silent. `on_select` receives
-`(row, column)`, `on_edit` `(row, column, text)` and `on_header_click` the column.
-`set_insert_row` draws the insert row and `GridRowDetail` supplies an expandable detail row.
+**`Grid`** is a string table with columns, an optional row indicator, a caret and in-place
+editors. `GridColumn::new("Name")` takes `.with_width(px)`, `.with_alignment(...)`,
+`.edit(GridEdit)`, `.read_only()`, `.check()`, `.combo(values)` and `.app_edit()`. `GridEdit`
+is `Text`, `None`, `Check`, `Combo(Vec<String>)` or `App`; cells are only strings.
 
-A cell can also show an optional `Image` to the left of its text with
-`set_cell_image(row, col, Some(image))` (or clear it with `None`; `cell_image(row, col)`
-reads it back). The image is drawn at its own pixel size (16×16 is typical), vertically
-centered, with a 4 px gap before the text; selected rows draw the image unchanged. The setter
-is silent and keeps the selection, caret and scroll position, so background decoders can
-fill images in as they arrive. It works for owned and virtual cells. `set_cells` and
-`set_virtual_cells` clear the images; inserting or removing a row moves them with the rows.
+- Builders: `.column(...)`, `.header(bool)`, `.indicator(bool)`, `.indicator_width(px)`,
+  `.row_height(px)`, `.row_select(bool)`, `.hide_selection(bool)`, `.row_resize(bool)`,
+  `.entry_mode(bool)`, `.on_select(Fn(usize, usize) -> M)`,
+  `.on_edit(Fn(usize, usize, String) -> M)`, `.on_activate(Fn(usize, usize) -> M)`,
+  `.on_header_click(Fn(usize) -> M)`, `.on_expander(Fn(usize) -> M)`,
+  `.on_column_resized(Fn(usize, i32) -> M)`, `.on_column_autosize(Fn(usize) -> M)`,
+  `.on_context_menu(Fn(usize, usize, Point) -> M)`.
+- Data: `set_columns`, `set_cells(rows)`, `set_virtual_cells(rows, |row, col| text)`,
+  `set_text(row, col, text)`, `set_cell_image(row, col, Some(image))` (the sample puts a small
+item icon beside each Name),
+  `set_cell_color(row, col, Some(TextColor::Role(ColorRole::ErrorText)))`,
+  `set_cell_hint(row, col, Some(text))`, `insert_cells(row)`, `remove_cells(row)`,
+  `set_insert_row(Some(row))`, `set_row_details(GridRowDetail { .. })`.
+- Selection and scrolling: `set_selected(Some((row, col)))` scrolls into view silently;
+  `select_range(start, end)` selects a block; `ensure_visible((row, col))`;
+  `caret()`, `selection()`, `cell_bounds(row, col)`, `hit_test(point, font, metrics)`.
+- Spreadsheet entry: `.entry_mode(true)` makes Tab move between cells (skipping read-only
+  columns), Enter commit and move down, and Tab past the last cell or Down on the last row
+  call `on_append_row`; `.on_append_row_with`, `.on_insert_row`, `.on_duplicate_row`,
+  `.on_move_row` and `.on_escape` handle the row commands and Esc.
 
-A cell's text color is set the same silent way with `set_cell_color(row, col,
-Option<TextColor>)` (read back with `cell_color(row, col)`). A `TextColor` is a scheme role
-such as `TextColor::Role(ColorRole::ErrorText)` or `ColorRole::GrayText`, or an explicit
-`TextColor::Rgb(Color)`. Selected cells keep the selection text color, as Win32 does, and a
-disabled grid draws `gray_text`; clearing the cells clears the colors and inserting or
-removing a row moves them with their rows.
+`GridEdit::App` delegates editing to the app: F2, Enter, double-click, the drop button,
+Alt+Down or typing sends `on_app_edit(row, col, rect)` with the cell rectangle in
+form-client coordinates, or `on_app_edit_text(row, col, rect, text)` when that callback is
+installed. Open a `PickList` with `ui.open_pick_list(pick, rect)` and write the chosen value
+back with `set_text`/`set_cell_image`.
 
-A `GridEdit::App` column (`.app_edit()`) delegates editing to the app instead of starting a
-built-in editor. F2, Enter, a double click, a click on the cell's drop button, Alt+Down or
-typing sends `on_app_edit(row, col, rect)`, where `rect` is the cell's rectangle in the
-**form's client coordinates** — exactly what `Ui::open_pick_list(handle, rect)` expects.
-Typing sends `on_app_edit_text(row, col, rect, text)` when that callback is installed (so the
-app can open a picker pre-filtered), otherwise it falls back to `on_app_edit`. The grid
-draws a combo-style 17 px drop button on the focused or hovered app-editor cell and never
-starts an inline editor or sends `on_edit`; the app sets the cell's text and image with the
-normal setters after its picker reports a choice.
+`PropertyGrid` shows named rows grouped by category. `PropertyRow::text`, `integer(name,
+value, min, max)`, `bool`, `choice(name, options, selected)`, `color`, `set`, `ellipsis`,
+`picture`, `multiline`, `read_only` and `category(name, rows)` build rows. Modifiers:
+`.description(text)`, `.category_of(name)`, `.default_value(Value)`, `.image(Image)`,
+`.spin()`, `.dialog()`, `.id(PropertyId)`, `.child(...)`, `.children(...)`, `.expanded(bool)`.
+Runtime: `set_rows(rows)`, `set_value(id, value)`, `set_selected(id)`, `expand(id, bool)`,
+`set_sort(PropertySort)`, `set_name_width(px)`, `set_description_visible(bool)`,
+`on_change(Fn(PropertyId, Value) -> M)`, `on_activate(...)`, `on_select(...)`.
 
-```rust,ignore
-let grid = form.add(
-    Grid::new()
-        .column(GridColumn::new("Name").with_width(160))
-        .column(GridColumn::new("Kind").with_width(120).app_edit())
-        .on_app_edit(Msg::OpenKindPicker), // (row, col, rect)
-        .on_app_edit_text(Msg::OpenKindPickerFiltered), // (row, col, rect, text)
-);
-// In update: ui.open_pick_list(pick, rect); after on_pick: ui[grid].set_text(row, col, value);
+### Grid and PropertyGrid traps
+
+- A virtual `Grid` never writes an edited value back. In `on_edit(row, col, text)`, update
+  the app's data and call `set_text` (or `set_cells`/`set_virtual_cells`) so the display
+  changes.
+- Set an explicit `.id(PropertyId::new(n))` on rows when their order changes. Rows without an
+  id use their position, and selection/expansion then point at the wrong row after a
+  rebuild.
+- The app owns sorting. `set_sort_indicator(Some((col, ascending)))` only draws the arrow.
+- `PropertyKind` has no custom editor hook. An ellipsis or color-dialog row sends
+  `on_activate(id)`; open your own dialog and write the value back with `set_value`.
+- Grid cells are strings; use `set_cell_image` for a small icon and stay in a real widget
+  when cells need rich controls.
+- `Grid::on_context_menu` and `TreeView::on_context_menu` also report a widget-relative
+  point; convert it before `Ui::popup_menu`.
+
+## PickList
+
+<img src="images/picker.png" width="300" alt="The searchable picker opened below a button: a filter box and five rows with colored icons, book titles and right-aligned categories.">
+
+```rust
+{{#include ../samples/src/bin/pick_list.rs}}
 ```
 
-`hit_test(point, font, metrics)` returns the `(row, column)` cell under a widget-relative
-point (header, indicator and scroll bars return `None`). `on_context_menu(|row, column,
-point| ...)` reports the cell and widget-relative point on a right-click or the
-context-menu key / Shift+F10.
+`PickList` is a zero-size controller widget added to the form once. Its popup has a filter
+edit and a virtual list of rows. `PickRow::new(text)` takes `.detail(text)`, `.image(Image)`
+and `.heading(text)` (a non-selectable section heading). Builders: `.rows(...)`,
+`.visible_rows(n)`, `.width(px)`, `.image_size(16 | 32)`, `.with_placeholder(text)`,
+`.with_empty_text(text)`, `.on_pick(Fn(usize) -> M)`, `.on_cancel(M)` or
+`.on_cancel_with(...)`, and `.on_filter(Fn(String) -> M)` for app-side filtering.
 
-## PropertyGrid
+Open it with `ui.open_pick_list(handle, rect)` (anchored to a form-client cell rectangle),
+`ui.open_pick_list_below(pick, widget)` or `ui.open_pick_list_at(pick, point)`. While open,
+typing filters by default with a case-insensitive substring search over primary and detail
+text. Up/Down/PageUp/PageDown/Home/End move, Enter picks, Esc cancels, the wheel scrolls and
+a click outside cancels. `set_rows`, `set_row_image`, `set_selected`, `set_filter` and
+`Ui::update_pick_list` are silent. `Ui::close_pick_list` closes without `on_cancel`.
 
-```rust,ignore
-ui[props].set_rows([
-    PropertyRow::category(
-        "Appearance",
-        [
-            PropertyRow::color("Back color", Color::rgb(0xffffff)),
-            PropertyRow::bool("Visible", true),
-            PropertyRow::choice("Border style", ["None", "Fixed", "Sizeable"], 1),
-            PropertyRow::integer("Width", 320, 0, 4096).description("Width in pixels."),
-        ],
-    ),
-    PropertyRow::read_only("Name", "Form1"),
-]);
-```
+### PickList traps
 
-`on_change(id, value)` reports edits and `on_activate(id)` the `…` buttons.
-`PropertySort::Name` and `PropertySort::Category` give the VS2002 alphabetic and categorized
-views; `selected` and `selected_description` query the current row.
-
-The [gallery](../../../examples/gallery/src/main.rs), [explorer](../../../examples/explorer/src/main.rs)
-and [datadesk](../../../examples/datadesk/src/main.rs) examples exercise these controls with
-thousands of rows.
+- The `usize` passed to `on_pick` is the row's index in the app's original rows, not in the
+  filtered list.
+- The widget draws nothing until opened; leave it visible and enabled so it can hold focus
+  for its popup.
+- After closing, restore focus to the control that opened it with
+  `ui.focus_widget_id(previous.id())`; otherwise focus can stay on the hidden popup.
+- Use `on_filter` and `set_rows` when the dataset is large or the search is custom; the
+  built-in substring filter runs on every keystroke over the rows you passed in.
 
 Next: [docking and MDI](docking.md).
