@@ -39,14 +39,14 @@ const BORDER: i32 = 2;
 pub struct ComboBox<M> {
     base: Base,
     style: ComboStyle,
-    /// The rows and the selection (also the open list's).
+    /// The rows and the open list's highlighted row (closed: the selected row).
     core: ListCore,
+    /// The committed value: `selection()` returns this even while the list is open.
+    committed: Option<usize>,
     /// The edit box of a `DropDown` combo.
     edit: Edit<M>,
     /// How many rows the open list shows.
     drop_count: usize,
-    /// The selection when the list opened, restored by Esc.
-    before: Option<usize>,
     /// The edit box's text when the list opened, restored by Esc.
     before_text: String,
     open: bool,
@@ -70,7 +70,7 @@ impl<M> std::fmt::Debug for ComboBox<M> {
             .field("base", &self.base)
             .field("style", &self.style)
             .field("rows", &self.core.len())
-            .field("selected", &self.core.selection())
+            .field("selected", &self.committed)
             .finish_non_exhaustive()
     }
 }
@@ -97,9 +97,9 @@ impl<M: 'static> ComboBox<M> {
             base,
             style: ComboStyle::DropDown,
             core: ListCore::new(Rows::Owned(Vec::new())),
+            committed: None,
             edit: Edit::new("").frameless(Point::new(1, 2)),
             drop_count: 8,
-            before: None,
             before_text: String::new(),
             open: false,
             pushed: false,
@@ -151,11 +151,21 @@ impl<M: 'static> ComboBox<M> {
         self
     }
 
-    /// Replaces the list's items without sending a message.
+    /// Replaces the list's items without sending a message. The same items leave an open
+    /// list (and its highlight) untouched; other items keep the highlight when that row
+    /// still exists.
     pub fn set_items<S: Into<String>>(&mut self, items: impl IntoIterator<Item = S>) {
-        self.core.rows = Rows::Owned(items.into_iter().map(Into::into).collect());
+        let items: Vec<String> = items.into_iter().map(Into::into).collect();
+        if matches!(&self.core.rows, Rows::Owned(rows) if *rows == items) {
+            return;
+        }
+        self.core.rows = Rows::Owned(items);
         self.core.indents.clear();
+        self.committed = self.committed.filter(|row| *row < self.core.len());
         self.core.clamp();
+        if !self.open && self.core.selection() != self.committed {
+            self.core.select(self.committed);
+        }
     }
 
     /// Sets each row's text indent in pixels, for tree-shaped lists (no padding spaces).
@@ -202,18 +212,18 @@ impl<M: 'static> ComboBox<M> {
         self.core.len() == 0
     }
 
-    /// The selected row.
+    /// The committed row. While the list is open this stays the value until the user
+    /// commits, not the row under the pointer or keyboard highlight.
     pub fn selection(&self) -> Option<usize> {
-        self.core.selection()
+        self.committed
     }
 
-    /// The text shown: the edit box's, or the selected row's.
+    /// The text shown: the edit box's, or the committed row's.
     pub fn text(&self) -> String {
         match self.style {
             ComboStyle::DropDown => self.edit.text().to_owned(),
             ComboStyle::DropDownList => self
-                .core
-                .selection()
+                .committed
                 .map(|row| self.core.rows.text(row).into_owned())
                 .unwrap_or_default(),
         }
@@ -229,13 +239,21 @@ impl<M: 'static> ComboBox<M> {
         self.open
     }
 
-    /// Selects `row` (or nothing) without sending a message.
+    /// Selects `row` (or nothing) without sending a message. An open list keeps its
+    /// highlight.
     pub fn select(&mut self, row: Option<usize>) {
         let row = row.filter(|r| *r < self.core.len());
-        self.core.select(row);
+        self.committed = row;
+        if !self.open {
+            self.core.select(row);
+        }
         if let Some(row) = row {
             let text = self.core.rows.text(row).into_owned();
-            self.edit.set_text(text);
+            self.edit.set_text(text.clone());
+            if self.open && self.style == ComboStyle::DropDown {
+                // Esc returns to the app-selected value's text, not the old field text.
+                self.before_text = text;
+            }
         }
     }
 
@@ -289,18 +307,19 @@ impl<M: 'static> ComboBox<M> {
         let row = themed_row_height(cx.font(), &metrics);
         let (size, rows) = self.list_size(row);
         self.core.fit(rows * row, row);
-        // The list opens with the selection, or the row matching the typed text.
-        if self.style == ComboStyle::DropDown && self.core.selection().is_none() {
+        // The list opens with the committed row highlighted, or for a typed `DropDown`
+        // the row matching the text.
+        self.core.select(self.committed);
+        if self.style == ComboStyle::DropDown && self.committed.is_none() {
             let text = self.edit.text().to_lowercase();
             let found =
                 (0..self.core.len()).find(|r| self.core.rows.text(*r).to_lowercase() == text);
             self.core.select(found);
         }
         if let Some(sel) = self.core.selection() {
-            // The selected row at the top of the list, as Win32 shows it.
+            // The highlighted row at the top of the list, as Win32 shows it.
             self.core.scroll.set_pos(sel as i32);
         }
-        self.before = self.core.selection();
         self.before_text = self.edit.text().to_owned();
         self.open = true;
         let anchor = Rect::from_origin_size(Point::default(), self.base.size());
@@ -316,11 +335,12 @@ impl<M: 'static> ComboBox<M> {
         self.pushed = false;
         cx.close_popup();
         if commit {
-            if self.core.selection() != self.before {
+            if self.core.selection() != self.committed {
                 self.picked(cx);
             }
         } else {
-            self.core.select(self.before);
+            // Esc restores the committed value, including one the app changed while open.
+            self.core.select(self.committed);
             if self.style == ComboStyle::DropDown {
                 // Typing while the list was open changed the field; Esc puts it back too.
                 self.edit.set_text(self.before_text.clone());
@@ -332,6 +352,7 @@ impl<M: 'static> ComboBox<M> {
     /// The user picked the selected row: update the edit box and report it.
     fn picked(&mut self, cx: &mut EventCx<'_, M>) {
         let row = self.core.selection();
+        self.committed = row;
         if let Some(row) = row {
             let text = self.core.rows.text(row).into_owned();
             if self.style == ComboStyle::DropDown {
@@ -362,6 +383,9 @@ impl<M: 'static> ComboBox<M> {
             let text = self.edit.text().to_owned();
             let row = (0..self.core.len()).find(|r| self.core.rows.text(*r) == text);
             self.core.select(row);
+            if !self.open {
+                self.committed = row;
+            }
             if let Some(message) = &self.on_text {
                 cx.emit(message(text));
             }
@@ -446,7 +470,7 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
             ComboStyle::DropDownList => {
                 let found = (0..self.core.len()).find(|row| self.core.rows.text(*row) == value);
                 let Some(row) = found else { return false };
-                if self.core.selection() == Some(row) {
+                if self.committed == Some(row) {
                     return true;
                 }
                 self.core.select(Some(row));
@@ -595,7 +619,7 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
                 } else {
                     field_text
                 };
-                if let Some(sel) = self.core.selection() {
+                if let Some(sel) = self.committed {
                     let text = self.core.rows.text(sel);
                     let (mut text_x, text_y) = if themed {
                         (
@@ -735,7 +759,7 @@ impl<M: 'static> WidgetImpl<M> for ComboBox<M> {
         if self.open {
             self.open = false;
             self.pushed = false;
-            self.core.select(self.before);
+            self.core.select(self.committed);
             cx.request_redraw();
         }
     }

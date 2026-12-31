@@ -301,16 +301,27 @@ fn an_enter_over_the_open_list_keeps_the_keyboard_pick() {
     // the row there, not a move. It must not put the highlight back on that row: the row
     // Down chose is what Enter picks (a real mouse move over the list still highlights).
     h.pointer_enter(Point::new(r.x + 20, r.bottom() + 1 + 6));
-    assert_eq!(h.ui()[size].selection(), Some(3));
+    assert_eq!(
+        h.ui()[size].selection(),
+        Some(2),
+        "the committed value stays until Enter commits"
+    );
     h.press_key(Key::Enter, Modifiers::NONE);
     assert!(!h.ui()[size].is_dropped_down());
+    assert_eq!(h.ui()[size].selection(), Some(3));
     assert_eq!(h.app().log.last(), Some(&Msg::Size(Some(3))));
-    // A real move over the list still highlights the row under the pointer.
+    // A real move over the list still highlights the row under the pointer; the committed
+    // value stays until Enter, and Esc returns to it.
     h.press_key(Key::Down, Modifiers::ALT);
     h.pointer_move(Point::new(r.x + 20, r.bottom() + 1 + 13 * 2 + 6));
-    assert_eq!(h.ui()[size].selection(), Some(5));
+    assert_eq!(h.ui()[size].selection(), Some(3));
     h.press_key(Key::Escape, Modifiers::NONE);
     assert_eq!(h.ui()[size].selection(), Some(3));
+    h.press_key(Key::Down, Modifiers::ALT);
+    h.pointer_move(Point::new(r.x + 20, r.bottom() + 1 + 13 * 2 + 6));
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.app().log.last(), Some(&Msg::Size(Some(5))));
+    assert_eq!(h.ui()[size].selection(), Some(5));
 }
 
 #[test]
@@ -340,6 +351,151 @@ fn a_drop_down_combo_types_and_picks() {
     assert_eq!(h.ui()[name].text(), "MS Sans Serif");
     assert_eq!(h.ui()[name].selection(), Some(2));
     h.assert_snapshot("combo_edit_picked");
+}
+
+/// A two-row combo for the tests of an app syncing the committed value while the list is
+/// open (the effect-preview target list in EO Studio).
+struct ComboSync {
+    combo: Handle<ComboBox<Msg>>,
+    log: Vec<Msg>,
+}
+
+impl Application for ComboSync {
+    type Message = Msg;
+
+    fn init(ui: &mut Ui<Msg>) -> Self {
+        ui.set_font(bevel::Font::from_bytes(FONT).expect("valid font"));
+        let mut form = ui
+            .form()
+            .caption("Combo sync")
+            .position(4, 4)
+            .size(320, 180);
+        let combo = form.add(
+            ComboBox::new()
+                .style(ComboStyle::DropDownList)
+                .items(["On Character", "On NPC"])
+                .selected(0)
+                .on_change(Msg::Size)
+                .bounds(8, 8, 160, 21),
+        );
+        ComboSync {
+            combo,
+            log: Vec::new(),
+        }
+    }
+
+    fn update(&mut self, message: Msg, _ui: &mut Ui<Msg>) {
+        self.log.push(message);
+    }
+}
+
+fn combo_sync_harness() -> Harness<ComboSync> {
+    Harness::new(340, 220).expect("a GPU adapter")
+}
+
+fn open_combo_sync_list(h: &mut Harness<ComboSync>) -> Rect {
+    let combo = h.app().combo;
+    let r = h.widget_rect(combo).expect("combo shown");
+    h.click(Point::new(r.x + 20, r.y + 10));
+    assert!(h.ui()[combo].is_dropped_down(), "clicking opens the list");
+    r
+}
+
+fn combo_sync_row(r: Rect, row: usize) -> Point {
+    Point::new(r.x + 20, r.bottom() + 1 + row as i32 * 13 + 6)
+}
+
+fn app_syncs_combo(h: &mut Harness<ComboSync>) {
+    let combo = h.app().combo;
+    h.ui()[combo].select(Some(0));
+    h.ui()[combo].set_items(["On Character", "On NPC"]);
+}
+
+#[test]
+fn app_sync_during_an_open_list_keeps_the_mouse_pick() {
+    let mut h = combo_sync_harness();
+    let combo = h.app().combo;
+    let r = open_combo_sync_list(&mut h);
+    let row1 = combo_sync_row(r, 1);
+    h.pointer_move(row1);
+    app_syncs_combo(&mut h);
+    // The animation tick also lands while the button is held down.
+    h.pointer_down();
+    app_syncs_combo(&mut h);
+    h.pointer_up();
+    assert!(!h.ui()[combo].is_dropped_down());
+    assert_eq!(h.ui()[combo].selection(), Some(1));
+    assert_eq!(h.app().log, [Msg::Size(Some(1))]);
+}
+
+#[test]
+fn app_sync_during_an_open_list_keeps_the_keyboard_pick() {
+    let mut h = combo_sync_harness();
+    let combo = h.app().combo;
+    h.focus_widget(combo);
+    h.press_key(Key::F(4), Modifiers::NONE);
+    assert!(h.ui()[combo].is_dropped_down());
+    h.press_key(Key::Down, Modifiers::NONE);
+    app_syncs_combo(&mut h);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert!(!h.ui()[combo].is_dropped_down());
+    assert_eq!(h.ui()[combo].selection(), Some(1));
+    assert_eq!(h.app().log, [Msg::Size(Some(1))]);
+}
+
+#[test]
+fn escape_restores_the_committed_value_after_hovering() {
+    let mut h = combo_sync_harness();
+    let combo = h.app().combo;
+    let r = open_combo_sync_list(&mut h);
+    h.pointer_move(combo_sync_row(r, 1));
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert!(!h.ui()[combo].is_dropped_down());
+    assert_eq!(h.ui()[combo].selection(), Some(0));
+    assert!(h.app().log.is_empty());
+}
+
+#[test]
+fn app_select_while_open_survives_escape() {
+    let mut h = combo_sync_harness();
+    let combo = h.app().combo;
+    let r = open_combo_sync_list(&mut h);
+    h.pointer_move(combo_sync_row(r, 1));
+    h.ui()[combo].select(Some(1));
+    assert_eq!(h.ui()[combo].selection(), Some(1));
+    assert_eq!(h.ui()[combo].text(), "On NPC");
+    h.press_key(Key::Escape, Modifiers::NONE);
+    assert!(!h.ui()[combo].is_dropped_down());
+    assert_eq!(h.ui()[combo].selection(), Some(1));
+    assert_eq!(h.ui()[combo].text(), "On NPC");
+    assert!(h.app().log.is_empty());
+}
+
+#[test]
+fn app_select_while_open_does_not_move_the_highlight() {
+    let mut h = combo_sync_harness();
+    let combo = h.app().combo;
+    let r = open_combo_sync_list(&mut h);
+    h.pointer_move(combo_sync_row(r, 1));
+    // The app picks the first row while the pointer is over the second: the highlight
+    // stays on the pointer's row and Enter picks it.
+    h.ui()[combo].select(Some(0));
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.ui()[combo].selection(), Some(1));
+    assert_eq!(h.app().log, [Msg::Size(Some(1))]);
+}
+
+#[test]
+fn changed_items_keep_the_highlight_when_the_row_still_exists() {
+    let mut h = combo_sync_harness();
+    let combo = h.app().combo;
+    let r = open_combo_sync_list(&mut h);
+    h.pointer_move(combo_sync_row(r, 1));
+    h.ui()[combo].set_items(["Zero", "One", "Two"]);
+    h.press_key(Key::Enter, Modifiers::NONE);
+    assert_eq!(h.ui()[combo].selection(), Some(1));
+    assert_eq!(h.ui()[combo].text(), "One");
+    assert_eq!(h.app().log, [Msg::Size(Some(1))]);
 }
 
 #[test]
